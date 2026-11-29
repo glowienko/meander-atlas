@@ -130,7 +130,8 @@ class RunStartupIngestionSweepTest {
                             task.run();
                         },
                         Clock.fixed(Instant.parse("2026-11-27T12:00:00Z"), ZoneOffset.UTC));
-        return new RunStartupIngestionSweep(jobRepo, materialize, runEnrichmentBatch, userProvider);
+        return new RunStartupIngestionSweep(
+                jobRepo, materialize, runEnrichmentBatch, userProvider, true);
     }
 
     private static final class NoOpCatalogPort implements OpenPoiCatalogPort {

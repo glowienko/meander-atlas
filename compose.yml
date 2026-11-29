@@ -36,6 +36,11 @@ services:
       APP_IMPORTS_DIR: /data/imports
       APP_BOUNDARIES_DIR: /data/boundaries
       APP_ENRICHMENT_ENABLED: ${APP_ENRICHMENT_ENABLED:-true}
+      APP_ENRICHMENT_BATCH_SIZE: ${APP_ENRICHMENT_BATCH_SIZE:-25}
+      APP_ENRICHMENT_MAX_RETRIES: ${APP_ENRICHMENT_MAX_RETRIES:-3}
+      APP_ENRICHMENT_OVERPASS_URL: ${APP_ENRICHMENT_OVERPASS_URL:-https://overpass-api.de/api/interpreter}
+      APP_ENRICHMENT_PHOTON_URL: ${APP_ENRICHMENT_PHOTON_URL:-https://photon.komoot.io/api}
+      APP_ENRICHMENT_AUTO_DRAIN: ${APP_ENRICHMENT_AUTO_DRAIN:-true}
     volumes:
       - "${APP_IMPORTS_DIR:-${HOME}/meander-atlas-data/imports}:/data/imports:ro"
       - "${APP_BOUNDARIES_DIR:-${HOME}/meander-atlas-data/boundaries}:/data/boundaries:ro"

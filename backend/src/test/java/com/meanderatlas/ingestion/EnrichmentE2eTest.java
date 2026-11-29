@@ -107,7 +107,8 @@ class EnrichmentE2eTest {
         registry.add("app.enrichment.batch-size", () -> "10");
         registry.add("app.enrichment.max-retries", () -> "2");
         registry.add("app.enrichment.photon-min-interval-ms", () -> "0");
-        registry.add("app.enrichment.auto-drain", () -> "false");
+        registry.add("app.enrichment.drain-poll-interval-ms", () -> "600000");
+        registry.add("app.enrichment.requeue-poll-interval-ms", () -> "600000");
         registry.add("app.enrichment.overpass-url", () -> baseUrl + "/overpass");
         registry.add("app.enrichment.photon-url", () -> baseUrl + "/photon");
         registry.add("app.enrichment.wikimedia-commons-api-url", () -> baseUrl + "/commons");
