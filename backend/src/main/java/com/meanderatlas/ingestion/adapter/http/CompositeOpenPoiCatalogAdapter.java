@@ -84,12 +84,10 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
             EnrichmentLookupOutcome overpassFailure =
                     new EnrichmentLookupOutcome.TransientFailure(describe("overpass", ex));
             LOG.warn(
-                    "Overpass batch failed for {} targets ({}); falling back to Photon",
+                    "Overpass batch failed for {} targets ({}); retrying the batch via the job queue",
                     batch.size(),
                     overpassFailure);
-            return batch.stream()
-                    .map(target ->
-                            Map.entry(target.placeId(), resolveViaPhoton(target, overpassFailure)));
+            return batch.stream().map(target -> Map.entry(target.placeId(), overpassFailure));
         }
         return batch.stream()
                 .map(target ->
@@ -134,6 +132,10 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
             String source, Supplier<EnrichmentLookupOutcome> action) {
         try {
             return action.get();
+        } catch (OpenDataHttp.RateLimitedException ex) {
+            String provider = Objects.requireNonNullElse(ex.getMessage(), source);
+            LOG.info("Enrichment lookup deferred for {} minute budget", provider);
+            return new EnrichmentLookupOutcome.RateLimited(provider);
         } catch (RestClientException | OpenDataResponseException ex) {
             String error = describe(source, ex);
             LOG.warn("Enrichment lookup failed: {}", error);

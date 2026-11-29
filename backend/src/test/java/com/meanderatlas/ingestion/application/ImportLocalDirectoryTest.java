@@ -386,7 +386,16 @@ class ImportLocalDirectoryTest {
         @Override
         public ImportStatusSummary fetchStatus(UserId userId) {
             return new ImportStatusSummary(
-                    jobs.size(), jobs.size(), 0, 0, 0, 0, completedBatches.size(), List.of(), null);
+                    jobs.size(),
+                    jobs.size(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    completedBatches.size(),
+                    List.of(),
+                    null);
         }
     }
 

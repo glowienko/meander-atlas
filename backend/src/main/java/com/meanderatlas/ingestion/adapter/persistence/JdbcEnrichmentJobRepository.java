@@ -3,6 +3,7 @@ package com.meanderatlas.ingestion.adapter.persistence;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository;
 import com.meanderatlas.ingestion.domain.source.ImportRecordKind;
 import com.meanderatlas.ingestion.domain.source.ResolutionJobType;
+import com.meanderatlas.ingestion.domain.source.ResolutionOutcome;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
 import java.sql.Array;
@@ -95,6 +96,7 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                 """
                 UPDATE resolution_jobs
                 SET status = 'COMPLETED',
+                    outcome = 'MATCHED',
                     place_id = :placeId,
                     updated_at = now()
                 WHERE id = :jobId
@@ -240,6 +242,7 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                 """
                 UPDATE resolution_jobs
                 SET status = 'COMPLETED',
+                    outcome = 'MATCHED',
                     place_id = COALESCE(CAST(:placeId AS uuid), place_id),
                     last_error = NULL,
                     updated_at = now()
@@ -257,6 +260,7 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                 """
                 UPDATE resolution_jobs
                 SET status = 'FAILED',
+                    outcome = 'TRANSPORT_FAILURE',
                     last_error = :lastError,
                     next_run_at = CAST(:nextRunAt AS timestamptz),
                     updated_at = now()
@@ -272,18 +276,63 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
     }
 
     @Override
-    public void markJobSkipped(UUID jobId, String reason) {
+    public void markJobDeferred(UUID jobId, String reason, Instant nextRunAt) {
         jdbcTemplate.update(
                 """
                 UPDATE resolution_jobs
-                SET status = 'SKIPPED',
+                SET status = 'PENDING',
+                    attempts = GREATEST(0, attempts - 1),
+                    next_run_at = CAST(:nextRunAt AS timestamptz),
                     last_error = :lastError,
                     updated_at = now()
                 WHERE id = :jobId
                 """,
                 new MapSqlParameterSource()
                         .addValue("jobId", jobId)
-                        .addValue("lastError", truncateError(reason)));
+                        .addValue("lastError", truncateError(reason))
+                        .addValue(
+                                "nextRunAt",
+                                OffsetDateTime.ofInstant(nextRunAt, ZoneOffset.UTC),
+                                Types.TIMESTAMP_WITH_TIMEZONE));
+    }
+
+    @Override
+    public void markJobSkipped(UUID jobId, String reason, ResolutionOutcome outcome) {
+        jdbcTemplate.update(
+                """
+                UPDATE resolution_jobs
+                SET status = 'SKIPPED',
+                    outcome = :outcome,
+                    last_error = :lastError,
+                    updated_at = now()
+                WHERE id = :jobId
+                """,
+                new MapSqlParameterSource()
+                        .addValue("jobId", jobId)
+                        .addValue("lastError", truncateError(reason))
+                        .addValue("outcome", outcome.name()));
+    }
+
+    @Override
+    public int requeueRetryableJobs(UserId userId, Instant exhaustedBefore) {
+        return jdbcTemplate.update(
+                """
+                UPDATE resolution_jobs
+                SET status = 'PENDING',
+                    attempts = 0,
+                    next_run_at = now(),
+                    updated_at = now()
+                WHERE user_id = :userId
+                  AND outcome = 'TRANSPORT_FAILURE'
+                  AND status = 'SKIPPED'
+                  AND updated_at <= CAST(:exhaustedBefore AS timestamptz)
+                """,
+                new MapSqlParameterSource()
+                        .addValue("userId", userId.value())
+                        .addValue(
+                                "exhaustedBefore",
+                                OffsetDateTime.ofInstant(exhaustedBefore, ZoneOffset.UTC),
+                                Types.TIMESTAMP_WITH_TIMEZONE));
     }
 
     @Override
@@ -296,6 +345,7 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                 UPDATE resolution_jobs
                 SET status = CASE WHEN attempts <= 1 THEN 'PENDING' ELSE 'FAILED' END,
                     attempts = GREATEST(0, attempts - 1),
+                    outcome = NULL,
                     updated_at = now()
                 WHERE id = ANY(:jobIds)
                   AND status = 'IN_PROGRESS'

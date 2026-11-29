@@ -2,6 +2,7 @@ package com.meanderatlas.ingestion.application;
 
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository;
 import com.meanderatlas.ingestion.domain.source.ResolutionJobType;
+import com.meanderatlas.ingestion.domain.source.ResolutionOutcome;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
 import java.time.Clock;
@@ -89,6 +90,11 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
         return state == null ? 0 : state.attempts;
     }
 
+    @Nullable String outcomeOf(UUID jobId) {
+        JobState state = jobs.get(jobId);
+        return state == null ? null : state.outcome;
+    }
+
     @Nullable PlaceId completedPlaceId(UUID jobId) {
         JobState state = jobs.get(jobId);
         return state == null ? null : state.placeId;
@@ -114,6 +120,8 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
         JobState state = jobs.get(jobId);
         if (state != null) {
             state.status = "COMPLETED";
+            state.outcome = "MATCHED";
+            state.updatedAt = clock.instant();
             state.placeId = placeId;
         }
     }
@@ -191,6 +199,8 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
         JobState state = jobs.get(jobId);
         if (state != null) {
             state.status = "COMPLETED";
+            state.outcome = "MATCHED";
+            state.updatedAt = clock.instant();
             if (placeId != null) {
                 state.placeId = placeId;
             }
@@ -203,18 +213,51 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
         JobState state = jobs.get(jobId);
         if (state != null) {
             state.status = "FAILED";
+            state.outcome = "TRANSPORT_FAILURE";
             state.lastError = error;
             state.nextRunAt = nextRunAt;
+            state.updatedAt = clock.instant();
         }
     }
 
     @Override
-    public void markJobSkipped(UUID jobId, String reason) {
+    public void markJobDeferred(UUID jobId, String reason, Instant nextRunAt) {
+        JobState state = jobs.get(jobId);
+        if (state != null) {
+            state.status = "PENDING";
+            state.attempts = Math.max(0, state.attempts - 1);
+            state.lastError = reason;
+            state.nextRunAt = nextRunAt;
+            state.updatedAt = clock.instant();
+        }
+    }
+
+    @Override
+    public void markJobSkipped(UUID jobId, String reason, ResolutionOutcome outcome) {
         JobState state = jobs.get(jobId);
         if (state != null) {
             state.status = "SKIPPED";
+            state.outcome = outcome.name();
             state.lastError = reason;
+            state.updatedAt = clock.instant();
         }
+    }
+
+    @Override
+    public int requeueRetryableJobs(UserId userId, Instant exhaustedBefore) {
+        int requeued = 0;
+        for (JobState state : jobs.values()) {
+            if ("SKIPPED".equals(state.status)
+                    && "TRANSPORT_FAILURE".equals(state.outcome)
+                    && !state.updatedAt.isAfter(exhaustedBefore)) {
+                state.status = "PENDING";
+                state.attempts = 0;
+                state.nextRunAt = Instant.EPOCH;
+                state.updatedAt = clock.instant();
+                requeued++;
+            }
+        }
+        return requeued;
     }
 
     @Override
@@ -245,7 +288,9 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
         private String status;
         private int attempts;
         private @Nullable String lastError;
+        private @Nullable String outcome;
         private Instant nextRunAt;
+        private Instant updatedAt = Instant.EPOCH;
 
         private JobState(
                 UUID jobId,

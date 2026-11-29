@@ -31,6 +31,7 @@ describe("Ingestion components", () => {
           enrichedPlaceCount: 85,
           approximatePlaceCount: 540,
           failedOrUnresolvableCount: 3,
+          retryableFailureCount: 7,
           enrichmentRunning: true,
           completedBatches: 2,
           accounts: ["personal", "work"],
@@ -42,7 +43,7 @@ describe("Ingestion components", () => {
     const badge = screen.getByTestId("import-status-badge");
     expect(badge).toHaveTextContent("1284 mapped");
     expect(badge).toHaveTextContent("15 awaiting coordinates");
-    expect(badge).toHaveTextContent("85 enriched · 540 approximate · 3 skipped");
+    expect(badge).toHaveTextContent("85 enriched · 540 approximate · 3 skipped · 7 retrying");
     expect(badge).toHaveTextContent("2 batches");
     expect(badge).toHaveTextContent("Accounts: personal · work");
 
@@ -68,6 +69,7 @@ describe("Ingestion components", () => {
           enrichedPlaceCount: 95,
           approximatePlaceCount: 0,
           failedOrUnresolvableCount: 0,
+          retryableFailureCount: 0,
           enrichmentRunning: false,
           completedBatches: 1,
           accounts: ["personal"],
@@ -91,6 +93,7 @@ describe("Ingestion components", () => {
           enrichedPlaceCount: 120,
           approximatePlaceCount: 4,
           failedOrUnresolvableCount: 0,
+          retryableFailureCount: 0,
           enrichmentRunning: false,
           completedBatches: 1,
           accounts: ["personal"],

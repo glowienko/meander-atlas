@@ -19,13 +19,19 @@ class PhotonPoiClient {
 
     private static final int DEFAULT_LIMIT = 5;
     private static final int REVERSE_LIMIT = 3;
+    private static final String PROVIDER = "photon";
 
     private final OpenDataHttp http;
     private final EnrichmentProperties properties;
+    private final PhotonRequestBudget budget;
 
-    PhotonPoiClient(RestClient.Builder builder, EnrichmentProperties properties) {
+    PhotonPoiClient(
+            RestClient.Builder builder,
+            EnrichmentProperties properties,
+            PhotonRequestBudget budget) {
         this.http = new OpenDataHttp(builder, properties.wikimediaUserAgent());
         this.properties = properties;
+        this.budget = budget;
     }
 
     List<OpenPoiCandidate> search(String query, @Nullable GeoPoint anchor) {
@@ -41,7 +47,7 @@ class PhotonPoiClient {
                     .queryParam("lon", OpenDataHttp.formatCoordinate(anchor.longitude()));
         }
         URI uri = builder.queryParam("limit", DEFAULT_LIMIT).build().encode().toUri();
-        return parseResponse(http.get(uri));
+        return parseResponse(authorize(uri));
     }
 
     List<OpenPoiCandidate> reverse(GeoPoint point) {
@@ -53,7 +59,14 @@ class PhotonPoiClient {
                         .build()
                         .encode()
                         .toUri();
-        return parseResponse(http.get(uri));
+        return parseResponse(authorize(uri));
+    }
+
+    private JsonNode authorize(URI uri) {
+        if (!budget.tryAcquire()) {
+            throw new OpenDataHttp.RateLimitedException(PROVIDER);
+        }
+        return http.get(uri);
     }
 
     static String resolveReverseUrl(String photonUrl) {

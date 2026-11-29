@@ -25,7 +25,11 @@ public interface EnrichmentJobRepository {
 
     void markJobFailed(UUID jobId, String error, Instant nextRunAt);
 
-    void markJobSkipped(UUID jobId, String reason);
+    void markJobDeferred(UUID jobId, String reason, Instant nextRunAt);
+
+    void markJobSkipped(UUID jobId, String reason, ResolutionOutcome outcome);
+
+    int requeueRetryableJobs(UserId userId, Instant exhaustedBefore);
 
     void releaseDryRunClaims(List<UUID> jobIds);
 

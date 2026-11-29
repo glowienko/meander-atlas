@@ -604,6 +604,24 @@
         "tags" : [ "import-controller" ]
       }
     },
+    "/api/v1/imports/enrichment/retry" : {
+      "post" : {
+        "operationId" : "retryRetryableEnrichments",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResolutionRetryView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "import-controller" ]
+      }
+    },
     "/api/v1/imports/local" : {
       "post" : {
         "operationId" : "importLocal",
@@ -1066,6 +1084,10 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "deferredCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "dryRun" : {
             "type" : "boolean"
           },
@@ -1104,7 +1126,7 @@
             "format" : "int32"
           }
         },
-        "required" : [ "alreadyRunning", "claimedCount", "dryRun", "enabled", "failedCount", "matchedCount", "photosAddedCount", "remainingPendingCount", "skippedCount", "startedInBackground", "upgradedCategoryCount", "upgradedCoordsCount" ]
+        "required" : [ "alreadyRunning", "claimedCount", "deferredCount", "dryRun", "enabled", "failedCount", "matchedCount", "photosAddedCount", "remainingPendingCount", "skippedCount", "startedInBackground", "upgradedCategoryCount", "upgradedCoordsCount" ]
       },
       "ImportStatusView" : {
         "type" : "object",
@@ -1149,9 +1171,13 @@
           "pendingResolutionCount" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "retryableFailureCount" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         },
-        "required" : [ "accounts", "approximatePlaceCount", "completedBatches", "enrichedPlaceCount", "enrichmentRunning", "failedOrUnresolvableCount", "pendingCoordinateLookupCount", "pendingEnrichmentCount", "pendingResolutionCount" ]
+        "required" : [ "accounts", "approximatePlaceCount", "completedBatches", "enrichedPlaceCount", "enrichmentRunning", "failedOrUnresolvableCount", "pendingCoordinateLookupCount", "pendingEnrichmentCount", "pendingResolutionCount", "retryableFailureCount" ]
       },
       "LocalImportSummaryView" : {
         "type" : "object",
@@ -1452,6 +1478,16 @@
           }
         },
         "required" : [ "code", "completionRatio", "countryCode", "id", "level", "maxLat", "maxLng", "minLat", "minLng", "name", "needsTriagePlaces", "totalPlaces", "unvisitedPlaces", "visitedPlaces" ]
+      },
+      "ResolutionRetryView" : {
+        "type" : "object",
+        "properties" : {
+          "requeuedJobCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "requeuedJobCount" ]
       },
       "RestoreVisitStatesRequest" : {
         "type" : "object",

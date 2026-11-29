@@ -106,6 +106,8 @@ class EnrichmentE2eTest {
         registry.add("app.enrichment.enabled", () -> "true");
         registry.add("app.enrichment.batch-size", () -> "10");
         registry.add("app.enrichment.max-retries", () -> "2");
+        registry.add("app.enrichment.photon-min-interval-ms", () -> "0");
+        registry.add("app.enrichment.auto-drain", () -> "false");
         registry.add("app.enrichment.overpass-url", () -> baseUrl + "/overpass");
         registry.add("app.enrichment.photon-url", () -> baseUrl + "/photon");
         registry.add("app.enrichment.wikimedia-commons-api-url", () -> baseUrl + "/commons");
@@ -333,6 +335,75 @@ class EnrichmentE2eTest {
         assertThat(status.pendingCoordinateLookupCount()).isZero();
         assertThat(status.pendingEnrichmentCount()).isZero();
         assertThat(status.enrichedPlaceCount()).isEqualTo(1);
+    }
+
+    @Test
+    void requeuesOnlyTransportFailedSkipsThroughTheRetryEndpoint() {
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        UUID throttledPlaceId =
+                insertPlace(
+                        "Throttled Castle",
+                        50.05,
+                        19.93,
+                        "TAKEOUT_S2_APPROX",
+                        "UNCATEGORIZED",
+                        "HEURISTIC");
+        UUID unmatchedPlaceId =
+                insertPlace(
+                        "Nowhere Spot",
+                        50.06,
+                        19.94,
+                        "TAKEOUT_S2_APPROX",
+                        "UNCATEGORIZED",
+                        "HEURISTIC");
+        insertSkippedEnrichJob(
+                throttledPlaceId, "TRANSPORT_FAILURE", "photon-anchored: I/O error on GET request");
+        insertSkippedEnrichJob(unmatchedPlaceId, "NO_MATCH", "No confident match in Overpass");
+
+        ImportStatusView before =
+                client.get().uri("/api/v1/imports/status").retrieve().body(ImportStatusView.class);
+        assertThat(before).isNotNull();
+        assertThat(before.retryableFailureCount()).isEqualTo(1);
+        assertThat(before.failedOrUnresolvableCount()).isEqualTo(2);
+
+        ResolutionRetryView retried =
+                client.post()
+                        .uri("/api/v1/imports/enrichment/retry")
+                        .retrieve()
+                        .body(ResolutionRetryView.class);
+
+        assertThat(retried).isNotNull();
+        assertThat(retried.requeuedJobCount()).isEqualTo(1);
+        assertThat(jobStates()).containsExactlyInAnyOrder("PENDING:0", "SKIPPED:3");
+        ImportStatusView after =
+                client.get().uri("/api/v1/imports/status").retrieve().body(ImportStatusView.class);
+        assertThat(after).isNotNull();
+        assertThat(after.retryableFailureCount()).isZero();
+        assertThat(after.pendingEnrichmentCount()).isEqualTo(1);
+    }
+
+    private void insertSkippedEnrichJob(UUID placeId, String outcome, String reason) {
+        jdbc.update(
+                """
+                INSERT INTO resolution_jobs (
+                    id, user_id, place_id, job_type, status, attempts, outcome, last_error
+                )
+                VALUES (
+                    :id, :userId, :placeId, 'OPEN_CATALOG_ENRICH', 'SKIPPED', 3, :outcome, :reason
+                )
+                """,
+                Map.of(
+                        "id",
+                        UUID.randomUUID(),
+                        "userId",
+                        USER_ID,
+                        "placeId",
+                        placeId,
+                        "outcome",
+                        outcome,
+                        "reason",
+                        reason));
     }
 
     private Map<String, @Nullable Object> placeColumns(UUID placeId) {

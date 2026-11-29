@@ -41,7 +41,9 @@ public final class OpenCatalogTestData {
                 COMMONS_URL,
                 "https://{lang}.wikipedia.example/api/rest_v1",
                 "https://wikidata.example/w/api.php",
-                USER_AGENT);
+                USER_AGENT,
+                0,
+                30);
     }
 
     public static AnchoredEnrichmentTarget anchoredTarget(

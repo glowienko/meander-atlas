@@ -1,7 +1,6 @@
 package com.meanderatlas.ingestion.adapter.http;
 
 import static com.meanderatlas.ingestion.OpenCatalogTestData.COMMONS_URL;
-import static com.meanderatlas.ingestion.OpenCatalogTestData.NO_FEATURES;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.OVERPASS_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.WAWEL_THUMB_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.anchoredTarget;
@@ -22,6 +21,8 @@ import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.Enrichmen
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.UnanchoredLookupTarget;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.PlaceCategory;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -134,7 +135,7 @@ class CompositeOpenPoiCatalogAdapterTest {
     }
 
     @Test
-    void callsEachProviderOnceAndReportsTransientFailureWhenOverpassFailsAndPhotonHasNoMatch() {
+    void reportsTransientFailureForTheWholeBatchInsteadOfHammeringPhotonWhenOverpassFails() {
         AnchoredEnrichmentTarget wawel =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, null);
         AnchoredEnrichmentTarget eiffel =
@@ -145,38 +146,17 @@ class CompositeOpenPoiCatalogAdapterTest {
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-        photonServer
-                .expect(
-                        requestTo(
-                                "https://photon.example/api?q=Eiffel%20Tower&lat=48.858400&lon=2.294500&limit=5"))
-                .andRespond(
-                        withSuccess(
-                                photonResponse(
-                                        photonPoi(
-                                                "W/5013364",
-                                                "tourism=attraction",
-                                                "Eiffel Tower",
-                                                "Paris",
-                                                "fr",
-                                                48.8584,
-                                                2.2945)),
-                                MediaType.APPLICATION_JSON));
-        photonServer
-                .expect(
-                        requestTo(
-                                "https://photon.example/api?q=Wawel&lat=50.054000&lon=19.935400&limit=5"))
-                .andRespond(withSuccess(NO_FEATURES, MediaType.APPLICATION_JSON));
 
         Map<?, EnrichmentLookupOutcome> outcomes =
                 adapter.enrichAnchoredBatch(List.of(wawel, eiffel));
 
         verifyAll();
         assertThat(outcomes.get(wawel.placeId()))
-                .isInstanceOf(EnrichmentLookupOutcome.TransientFailure.class);
-        assertThat(outcomes.get(eiffel.placeId()))
                 .isInstanceOfSatisfying(
-                        EnrichmentLookupOutcome.Matched.class,
-                        matched -> assertThat(matched.match().cityName()).isEqualTo("Paris"));
+                        EnrichmentLookupOutcome.TransientFailure.class,
+                        failure -> assertThat(failure.error()).contains("overpass"));
+        assertThat(outcomes.get(eiffel.placeId()))
+                .isInstanceOf(EnrichmentLookupOutcome.TransientFailure.class);
     }
 
     @Test
@@ -239,7 +219,10 @@ class CompositeOpenPoiCatalogAdapterTest {
     private CompositeOpenPoiCatalogAdapter adapter(EnrichmentProperties props) {
         return new CompositeOpenPoiCatalogAdapter(
                 new OverpassPoiClient(overpassBuilder, props),
-                new PhotonPoiClient(photonBuilder, props),
+                new PhotonPoiClient(
+                        photonBuilder,
+                        props,
+                        new PhotonRequestBudget(Clock.systemUTC(), Duration.ZERO)),
                 new WikimediaPhotoClient(wikiBuilder, props));
     }
 

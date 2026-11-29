@@ -34,6 +34,7 @@ public class GetImportStatus {
                 summary.enrichedPlaceCount(),
                 summary.approximatePlaceCount(),
                 summary.failedOrUnresolvableCount(),
+                summary.retryableFailureCount(),
                 runEnrichmentBatch.isRunning(),
                 summary.completedBatches(),
                 summary.accounts(),

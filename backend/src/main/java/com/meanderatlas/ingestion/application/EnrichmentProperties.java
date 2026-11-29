@@ -15,4 +15,6 @@ public record EnrichmentProperties(
         @DefaultValue("https://commons.wikimedia.org/w/api.php") String wikimediaCommonsApiUrl,
         @DefaultValue("https://{lang}.wikipedia.org/api/rest_v1") String wikipediaRestUrlTemplate,
         @DefaultValue("https://www.wikidata.org/w/api.php") String wikidataApiUrl,
-        @DefaultValue("MeanderAtlas/0.1 (local-personal-atlas)") String wikimediaUserAgent) {}
+        @DefaultValue("MeanderAtlas/0.1 (local-personal-atlas)") String wikimediaUserAgent,
+        @DefaultValue("1100") long photonMinIntervalMs,
+        @DefaultValue("30") long requeueCooldownMinutes) {}

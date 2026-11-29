@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/enrichment/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retryRetryableEnrichments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/imports/local": {
         parameters: {
             query?: never;
@@ -429,6 +445,8 @@ export interface components {
             alreadyRunning: boolean;
             /** Format: int32 */
             claimedCount: number;
+            /** Format: int32 */
+            deferredCount: number;
             dryRun: boolean;
             enabled: boolean;
             /** Format: int32 */
@@ -466,6 +484,8 @@ export interface components {
             pendingEnrichmentCount: number;
             /** Format: int32 */
             pendingResolutionCount: number;
+            /** Format: int32 */
+            retryableFailureCount: number;
         };
         LocalImportSummaryView: {
             accounts: components["schemas"]["AccountImportSummaryView"][];
@@ -590,6 +610,10 @@ export interface components {
             unvisitedPlaces: number;
             /** Format: int32 */
             visitedPlaces: number;
+        };
+        ResolutionRetryView: {
+            /** Format: int32 */
+            requeuedJobCount: number;
         };
         RestoreVisitStatesRequest: {
             snapshots: components["schemas"]["VisitStateSnapshotView"][];
@@ -1001,6 +1025,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnrichmentBatchResultView"];
+                };
+            };
+        };
+    };
+    retryRetryableEnrichments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolutionRetryView"];
                 };
             };
         };

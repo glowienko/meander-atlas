@@ -11,8 +11,11 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.OpenDataResponseException;
+import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.RateLimitedException;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
 import com.meanderatlas.shared.GeoPoint;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -27,7 +30,7 @@ class PhotonPoiClientTest {
     void queriesAnchoredAndUnanchoredAndNormalizesOsmGeoJsonFeatures() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        PhotonPoiClient client = new PhotonPoiClient(builder, properties());
+        PhotonPoiClient client = new PhotonPoiClient(builder, properties(), unrestrictedBudget());
 
         server.expect(
                         requestTo(
@@ -110,5 +113,27 @@ class PhotonPoiClientTest {
         assertThat(reversed).hasSize(1);
         assertThat(reversed.getFirst().name()).isEqualTo("Marktplein");
         assertThat(reversed.getFirst().cityName()).isEqualTo("Hilversum");
+    }
+
+    @Test
+    void refusesToSpendMoreThanOneRequestPerInterval() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        PhotonRequestBudget budget =
+                new PhotonRequestBudget(Clock.systemUTC(), Duration.ofMinutes(10));
+        PhotonPoiClient client = new PhotonPoiClient(builder, properties(), budget);
+
+        server.expect(requestTo("https://photon.example/api?q=Eiffel%20Tower&limit=5"))
+                .andRespond(withSuccess(photonResponse(), MediaType.APPLICATION_JSON));
+
+        assertThat(client.search("Eiffel Tower", null)).isEmpty();
+        server.verify();
+        assertThatThrownBy(() -> client.search("Eiffel Tower", null))
+                .isInstanceOf(RateLimitedException.class)
+                .hasMessage("photon");
+    }
+
+    private static PhotonRequestBudget unrestrictedBudget() {
+        return new PhotonRequestBudget(Clock.systemUTC(), Duration.ZERO);
     }
 }
