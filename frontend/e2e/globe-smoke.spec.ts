@@ -70,6 +70,18 @@ test.describe
       await expect(mapContainer).toHaveAttribute("data-projection", "globe");
       await expect(mapContainer).toHaveAttribute("data-basemap", "atlas");
       await expect(page.getByTestId("places-count-badge")).toContainText("0 pins");
+      await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/logo-mark.png");
+      const brandLogoButton = page.getByTestId("brand-logo-button");
+      await expect(brandLogoButton).toBeVisible();
+      const brandLogoImg = brandLogoButton.locator("img");
+      await expect(brandLogoImg).toHaveJSProperty("complete", true);
+      await expect
+        .poll(() =>
+          brandLogoImg.evaluate((el) =>
+            Number((el as { naturalWidth?: number }).naturalWidth ?? 0),
+          ),
+        )
+        .toBeGreaterThan(0);
 
       await page.getByTestId("sync-local-folder-button").click();
       await expect(page.getByTestId("atlas-undo-toast")).toContainText(
