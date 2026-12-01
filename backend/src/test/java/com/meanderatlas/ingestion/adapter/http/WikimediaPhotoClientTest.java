@@ -1,8 +1,13 @@
 package com.meanderatlas.ingestion.adapter.http;
 
+import static com.meanderatlas.ingestion.OpenCatalogTestData.BARBAKAN_THUMB_URL;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.EMPTY_GEOSEARCH;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.USER_AGENT;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.WAWEL_THUMB_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.commonsThumbResponse;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geosearchHit;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geosearchResponse;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.pageImagesResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.properties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -12,6 +17,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.PhotoLookupResult;
+import com.meanderatlas.shared.GeoPoint;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -129,5 +136,108 @@ class WikimediaPhotoClientTest {
                 .isInstanceOf(HttpClientErrorException.NotFound.class);
 
         server.verify();
+    }
+
+    @Test
+    void resolvesThumbnailViaWikipediaGeosearchWhenNearbyPageMatchesTitle() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        WikimediaPhotoClient client = new WikimediaPhotoClient(builder, properties());
+        GeoPoint barbakanCoords = new GeoPoint(50.0654, 19.9416);
+
+        assertThat(
+                        WikimediaPhotoClient.resolveWikipediaActionApiUrl(
+                                "https://{lang}.wikipedia.org/api/rest_v1", "en"))
+                .isEqualTo("https://en.wikipedia.org/w/api.php");
+        assertThat(
+                        WikimediaPhotoClient.resolveWikipediaActionApiUrl(
+                                "http://127.0.0.1:8080/wiki/{lang}/", "en"))
+                .isEqualTo("http://127.0.0.1:8080/wiki/en/w/api.php");
+        assertThat(client.resolveByGeosearch(List.of("   "), barbakanCoords).photoUrl()).isNull();
+
+        server.expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&list=geosearch&gscoord=50.065400%7C19.941600&gsradius=250&gslimit=3&format=json"))
+                .andExpect(header(HttpHeaders.USER_AGENT, USER_AGENT))
+                .andRespond(
+                        withSuccess(
+                                geosearchResponse(
+                                        geosearchHit(101, "Main Square, Kraków", 180.0),
+                                        geosearchHit(202, "Kraków Barbican", 12.0)),
+                                MediaType.APPLICATION_JSON));
+        server.expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&pageids=202&prop=pageimages&pithumbsize=800&format=json&formatversion=2"))
+                .andExpect(header(HttpHeaders.USER_AGENT, USER_AGENT))
+                .andRespond(
+                        withSuccess(
+                                pageImagesResponse(202, BARBAKAN_THUMB_URL),
+                                MediaType.APPLICATION_JSON));
+
+        PhotoLookupResult resolved =
+                client.resolveByGeosearch(List.of("Barbakan", "Kraków Barbican"), barbakanCoords);
+        server.verify();
+        server.reset();
+        assertThat(resolved.photoUrl()).isEqualTo(BARBAKAN_THUMB_URL);
+        assertThat(resolved.source()).isEqualTo("wikipedia_geosearch");
+
+        server.expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&list=geosearch&gscoord=50.065400%7C19.941600&gsradius=250&gslimit=3&format=json"))
+                .andRespond(
+                        withSuccess(
+                                geosearchResponse(geosearchHit(101, "Main Square, Kraków", 40.0)),
+                                MediaType.APPLICATION_JSON));
+        assertThat(client.resolveByGeosearch(List.of("Cafe Camelot"), barbakanCoords).photoUrl())
+                .isNull();
+        server.verify();
+        server.reset();
+
+        server.expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&list=geosearch&gscoord=50.065400%7C19.941600&gsradius=250&gslimit=3&format=json"))
+                .andRespond(
+                        withSuccess(
+                                geosearchResponse(geosearchHit(202, "Kraków Barbican", 140.0)),
+                                MediaType.APPLICATION_JSON));
+        assertThat(client.resolveByGeosearch(List.of("Kraków Barbican"), barbakanCoords).photoUrl())
+                .isNull();
+        server.verify();
+        server.reset();
+
+        server.expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&list=geosearch&gscoord=50.065400%7C19.941600&gsradius=250&gslimit=3&format=json"))
+                .andRespond(withSuccess(EMPTY_GEOSEARCH, MediaType.APPLICATION_JSON));
+        assertThat(client.resolveByGeosearch(List.of("Barbakan"), barbakanCoords).photoUrl())
+                .isNull();
+        server.verify();
+    }
+
+    @Test
+    void rejectsAmbiguousOrGenericGeosearchTitleMatchesAndAcceptsConfidentLandmarks() {
+        assertThat(
+                        WikimediaPhotoClient.confidentTitleMatchScore(
+                                "Wawel Royal Castle", "Wawel Castle"))
+                .isPresent();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Colosseum", "Colosseum"))
+                .isPresent();
+
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Park", "Park Krakowski"))
+                .isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Park", "Park")).isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Cafe", "Cafe Camelot")).isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Church", "Church of St. Mary"))
+                .isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Wawel", "Wawel Dragon"))
+                .isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Kraków", "Main Square, Kraków"))
+                .isEmpty();
+        assertThat(
+                        WikimediaPhotoClient.confidentTitleMatchScore(
+                                "St. Mary's Basilica", "St. Mary's Church"))
+                .isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Old Church", "Old Church Square"))
+                .isEmpty();
     }
 }

@@ -1,6 +1,6 @@
 # MeanderAtlas — Agent & Engineering Guide
 
-> **Status:** Phase 0 (PRs #1–#4) & v0.1 Slice 1 (PR #7) merged on `master`; v0.1 Slices 2–6, Coverage Gate & Review Fixes stacked (PRs #9–#14). Decisions locked in `docs/adr/0004-v01-living-atlas-schema-and-resolution.md` and Google Drive Architecture Plan Section 8.
+> **Status:** Phase 0, v0.1 (Slices 1–7), v0.1.5 UX Polish & Enrichment Pacing merged on `master` (PRs #1–#18); v0.1.6 hardening in progress. Decisions locked in `docs/adr/0004-v01-living-atlas-schema-and-resolution.md` and Google Drive Architecture Plan Section 8.
 
 ## Pinned Toolchain & Stack
 - **Java:** 25 LTS (pure Java, no Lombok; records + JSpecify `@NullMarked` / `@Nullable`; extract `static final` constants for reused values, thresholds, and pinned versions in `libs.versions.toml` → `TestEnvironment`, but inline single-use error/validation messages and field names)
@@ -40,7 +40,7 @@
 - **Jackson 3:** Use `tools.jackson.*` packages (never legacy `com.fasterxml.jackson.*`).
 - **Modular starters:** Explicitly use `spring-boot-starter-webmvc` (not `web`) and `spring-boot-starter-flyway` + `flyway-database-postgresql`.
 - **Nullability:** Use JSpecify `org.jspecify.annotations.NullMarked` per package and `@Nullable` (never `org.springframework.lang.*`); enforced as compile errors via Error Prone + NullAway.
-- **Paths & Resilience:** Never use unexpanded `~/` in Java/Compose paths (use `${user.home}` / `${HOME}`); no in-process retry/backoff/circuit breakers (no Resilience4j) — external failures surface as job outcomes and retry via the `resolution_jobs` queue; no `Thread.sleep`, raw `Thread`/`Executors`, or no-arg `*.now()` in production (use the Spring `AsyncTaskExecutor` and an injected `Clock`; enforced by `ArchitectureTest`).
+- **Paths & Resilience:** Never use unexpanded `~/` in Java/Compose paths (use `${user.home}` / `${HOME}`); no in-process retry/backoff/circuit breakers (no Resilience4j; bounded, no-sleep failover across distinct configured Overpass mirrors is permitted at most once per mirror per logical request) — external failures surface as job outcomes and retry via the `resolution_jobs` queue; no `Thread.sleep`, raw `Thread`/`Executors`, or no-arg `*.now()` in production (use the Spring `AsyncTaskExecutor` and an injected `Clock`; enforced by `ArchitectureTest`).
 - **Testcontainers 2.x:** `org.testcontainers.postgresql.PostgreSQLContainer` (non-generic) with `@ServiceConnection`.
 
 ## Code, Testing & Agent Skills

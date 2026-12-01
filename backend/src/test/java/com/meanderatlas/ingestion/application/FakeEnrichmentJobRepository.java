@@ -100,6 +100,11 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
         return state == null ? null : state.placeId;
     }
 
+    @Nullable Instant nextRunAtOf(UUID jobId) {
+        JobState state = jobs.get(jobId);
+        return state == null ? null : state.nextRunAt;
+    }
+
     @Override
     public List<PendingCoordinateJob> findPendingCoordinateLookups(
             UserId userId, @Nullable UUID afterJobId, int limit) {
@@ -226,6 +231,7 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
         if (state != null) {
             state.status = "PENDING";
             state.attempts = Math.max(0, state.attempts - 1);
+            state.outcome = null;
             state.lastError = reason;
             state.nextRunAt = nextRunAt;
             state.updatedAt = clock.instant();

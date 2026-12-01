@@ -10,6 +10,7 @@ import com.meanderatlas.ingestion.domain.classification.PlaceClassification;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentLookupOutcome;
+import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiMatch;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.UnanchoredLookupTarget;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiMatcher;
@@ -156,7 +157,11 @@ public class RunEnrichmentBatch {
             boolean keepGoing = true;
             while (keepGoing && !stopRequested.get()) {
                 EnrichmentBatchResultView batch = runSingleBatch(userId, batchLimit, dryRun);
-                keepGoing = !dryRun && batch.claimedCount() > 0 && countClaimable(userId) > 0;
+                keepGoing =
+                        !dryRun
+                                && batch.claimedCount() > 0
+                                && batch.deferredCount() == 0
+                                && countClaimable(userId) > 0;
             }
         } catch (RuntimeException ex) {
             LOG.error("Background enrichment drain aborted unexpectedly", ex);
@@ -308,11 +313,17 @@ public class RunEnrichmentBatch {
                 enrichmentJobRepository.markJobSkipped(job.jobId(), reason, entry.noMatchOutcome());
                 yield BatchStats.SKIPPED;
             }
-            case EnrichmentLookupOutcome.RateLimited(String provider) -> {
+            case EnrichmentLookupOutcome.RateLimited rateLimited -> {
+                EnrichmentProvider provider = rateLimited.provider();
+                long delayMs =
+                        switch (provider) {
+                            case OVERPASS -> properties.overpassMinIntervalMs();
+                            case PHOTON -> properties.photonMinIntervalMs();
+                        };
                 enrichmentJobRepository.markJobDeferred(
                         job.jobId(),
-                        "Deferred: " + provider + " request budget exhausted",
-                        clock.instant().plusMillis(properties.photonMinIntervalMs()));
+                        "Deferred: " + provider.label() + " request budget exhausted",
+                        clock.instant().plusMillis(delayMs));
                 yield BatchStats.DEFERRED;
             }
             case EnrichmentLookupOutcome.TransientFailure(String error) -> failOrSkip(job, error);

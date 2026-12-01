@@ -1,12 +1,16 @@
 package com.meanderatlas.ingestion.adapter.http;
 
+import static com.meanderatlas.ingestion.OpenCatalogTestData.BARBAKAN_THUMB_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.COMMONS_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.OVERPASS_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.WAWEL_THUMB_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.anchoredTarget;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.commonsThumbResponse;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geosearchHit;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geosearchResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.overpassResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.overpassWay;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.pageImagesResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.photonPoi;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.photonResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.properties;
@@ -18,6 +22,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentLookupOutcome;
+import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.UnanchoredLookupTarget;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.PlaceCategory;
@@ -47,6 +52,27 @@ class CompositeOpenPoiCatalogAdapterTest {
                                     "name", "Wawel Castle",
                                     "historic", "castle",
                                     "wikimedia_commons", "File:Wawel.jpg")));
+    private static final String BARBAKAN_OVERPASS_RESPONSE =
+            overpassResponse(
+                    overpassWay(
+                            99,
+                            50.0654,
+                            19.9416,
+                            Map.of(
+                                    "name", "Barbakan",
+                                    "name:en", "Kraków Barbican",
+                                    "historic", "fort")));
+    private static final String BARBAKAN_EXTERNAL_IMAGE_RESPONSE =
+            overpassResponse(
+                    overpassWay(
+                            99,
+                            50.0654,
+                            19.9416,
+                            Map.of(
+                                    "name", "Barbakan",
+                                    "name:en", "Kraków Barbican",
+                                    "historic", "fort",
+                                    "image", "https://external.example/barbakan.jpg")));
 
     private final RestClient.Builder overpassBuilder = RestClient.builder();
     private final RestClient.Builder photonBuilder = RestClient.builder();
@@ -57,10 +83,11 @@ class CompositeOpenPoiCatalogAdapterTest {
             MockRestServiceServer.bindTo(photonBuilder).build();
     private final MockRestServiceServer wikiServer =
             MockRestServiceServer.bindTo(wikiBuilder).build();
-    private final CompositeOpenPoiCatalogAdapter adapter = adapter(properties());
+    private final CompositeOpenPoiCatalogAdapter adapter =
+            adapter(properties(), new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO));
 
     @Test
-    void usesOverpassFirstAttachesPhotoAndFallsBackToPhotonForUnmatchedTargets() {
+    void usesOverpassFirstAttachesPhotoAndFallsBackToPhotonWithoutGeosearchCalls() {
         AnchoredEnrichmentTarget wawel =
                 anchoredTarget(
                         "Wawel Castle", 50.0540, 19.9354, CoordSource.TAKEOUT_S2_APPROX, "PL");
@@ -110,6 +137,7 @@ class CompositeOpenPoiCatalogAdapterTest {
                             assertThat(matched.match().category())
                                     .isEqualTo(PlaceCategory.CAFE_BAR);
                             assertThat(matched.match().cityName()).isEqualTo("Krakow");
+                            assertThat(matched.match().photoUrl()).isNull();
                         });
     }
 
@@ -132,6 +160,117 @@ class CompositeOpenPoiCatalogAdapterTest {
                 .isInstanceOfSatisfying(
                         EnrichmentLookupOutcome.Matched.class,
                         matched -> assertThat(matched.match().photoUrl()).isNull());
+    }
+
+    @Test
+    void resolvesPhotoViaGeosearchWhenOsmTagsYieldNoPhotoAndToleratesGeosearchErrors() {
+        AnchoredEnrichmentTarget barbakan =
+                anchoredTarget("Kraków Barbican", 50.0654, 19.9416, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withSuccess(BARBAKAN_OVERPASS_RESPONSE, MediaType.APPLICATION_JSON));
+        wikiServer
+                .expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&list=geosearch&gscoord=50.065400%7C19.941600&gsradius=250&gslimit=3&format=json"))
+                .andRespond(
+                        withSuccess(
+                                geosearchResponse(geosearchHit(202, "Kraków Barbican", 12.0)),
+                                MediaType.APPLICATION_JSON));
+        wikiServer
+                .expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&pageids=202&prop=pageimages&pithumbsize=800&format=json&formatversion=2"))
+                .andRespond(
+                        withSuccess(
+                                pageImagesResponse(202, BARBAKAN_THUMB_URL),
+                                MediaType.APPLICATION_JSON));
+
+        EnrichmentLookupOutcome resolved =
+                adapter.enrichAnchoredBatch(List.of(barbakan)).get(barbakan.placeId());
+        verifyAll();
+        overpassServer.reset();
+        wikiServer.reset();
+        assertThat(resolved)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Matched.class,
+                        matched ->
+                                assertThat(matched.match().photoUrl())
+                                        .isEqualTo(BARBAKAN_THUMB_URL));
+
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(
+                        withSuccess(BARBAKAN_EXTERNAL_IMAGE_RESPONSE, MediaType.APPLICATION_JSON));
+        wikiServer
+                .expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&list=geosearch&gscoord=50.065400%7C19.941600&gsradius=250&gslimit=3&format=json"))
+                .andRespond(
+                        withSuccess(
+                                geosearchResponse(geosearchHit(202, "Kraków Barbican", 12.0)),
+                                MediaType.APPLICATION_JSON));
+        wikiServer
+                .expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&pageids=202&prop=pageimages&pithumbsize=800&format=json&formatversion=2"))
+                .andRespond(
+                        withSuccess(
+                                pageImagesResponse(202, BARBAKAN_THUMB_URL),
+                                MediaType.APPLICATION_JSON));
+
+        EnrichmentLookupOutcome fallbackFromExternalImage =
+                adapter.enrichAnchoredBatch(List.of(barbakan)).get(barbakan.placeId());
+        verifyAll();
+        overpassServer.reset();
+        wikiServer.reset();
+        assertThat(fallbackFromExternalImage)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Matched.class,
+                        matched ->
+                                assertThat(matched.match().photoUrl())
+                                        .isEqualTo(BARBAKAN_THUMB_URL));
+
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withSuccess(BARBAKAN_OVERPASS_RESPONSE, MediaType.APPLICATION_JSON));
+        wikiServer
+                .expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&list=geosearch&gscoord=50.065400%7C19.941600&gsradius=250&gslimit=3&format=json"))
+                .andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+        EnrichmentLookupOutcome nonFatal =
+                adapter.enrichAnchoredBatch(List.of(barbakan)).get(barbakan.placeId());
+        verifyAll();
+        assertThat(nonFatal)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Matched.class,
+                        matched -> assertThat(matched.match().photoUrl()).isNull());
+    }
+
+    @Test
+    void reportsRateLimitedOnBudgetExhaustionAndHttp429() {
+        CompositeOpenPoiCatalogAdapter pacedAdapter =
+                adapter(
+                        properties(),
+                        new OverpassRequestBudget(Clock.systemUTC(), Duration.ofMinutes(5)));
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        AnchoredEnrichmentTarget eiffel =
+                anchoredTarget("Eiffel Tower", 48.8584, 2.2945, CoordSource.TAKEOUT, "FR");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+        Map<?, EnrichmentLookupOutcome> outcomes =
+                pacedAdapter.enrichAnchoredBatch(List.of(wawel, eiffel));
+
+        verifyAll();
+        assertThat(outcomes.get(eiffel.placeId()))
+                .isEqualTo(new EnrichmentLookupOutcome.RateLimited(EnrichmentProvider.OVERPASS));
+        assertThat(outcomes.get(wawel.placeId()))
+                .isEqualTo(new EnrichmentLookupOutcome.RateLimited(EnrichmentProvider.OVERPASS));
     }
 
     @Test
@@ -160,7 +299,7 @@ class CompositeOpenPoiCatalogAdapterTest {
     }
 
     @Test
-    void reverseGeocodesCoordinateOnlyNamesAndResolvesUnanchoredTitlesViaPhoton() {
+    void reverseGeocodesCoordinateOnlyNamesAndResolvesUnanchoredTitlesViaPhotonWithoutGeosearch() {
         AnchoredEnrichmentTarget coordOnly =
                 anchoredTarget(
                         "52.226346,5.177603", 52.226346, 5.177603, CoordSource.TAKEOUT, "NL");
@@ -216,9 +355,10 @@ class CompositeOpenPoiCatalogAdapterTest {
                         matched -> assertThat(matched.match().cityName()).isEqualTo("Rome"));
     }
 
-    private CompositeOpenPoiCatalogAdapter adapter(EnrichmentProperties props) {
+    private CompositeOpenPoiCatalogAdapter adapter(
+            EnrichmentProperties props, OverpassRequestBudget overpassBudget) {
         return new CompositeOpenPoiCatalogAdapter(
-                new OverpassPoiClient(overpassBuilder, props),
+                new OverpassPoiClient(overpassBuilder, props, overpassBudget),
                 new PhotonPoiClient(
                         photonBuilder,
                         props,

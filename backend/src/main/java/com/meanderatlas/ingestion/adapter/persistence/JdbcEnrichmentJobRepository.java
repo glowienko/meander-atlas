@@ -282,6 +282,7 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                 UPDATE resolution_jobs
                 SET status = 'PENDING',
                     attempts = GREATEST(0, attempts - 1),
+                    outcome = NULL,
                     next_run_at = CAST(:nextRunAt AS timestamptz),
                     last_error = :lastError,
                     updated_at = now()

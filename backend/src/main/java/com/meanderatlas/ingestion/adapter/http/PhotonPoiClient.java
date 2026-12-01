@@ -2,6 +2,7 @@ package com.meanderatlas.ingestion.adapter.http;
 
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
+import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
 import com.meanderatlas.shared.GeoPoint;
 import java.net.URI;
@@ -19,7 +20,6 @@ class PhotonPoiClient {
 
     private static final int DEFAULT_LIMIT = 5;
     private static final int REVERSE_LIMIT = 3;
-    private static final String PROVIDER = "photon";
 
     private final OpenDataHttp http;
     private final EnrichmentProperties properties;
@@ -64,7 +64,7 @@ class PhotonPoiClient {
 
     private JsonNode authorize(URI uri) {
         if (!budget.tryAcquire()) {
-            throw new OpenDataHttp.RateLimitedException(PROVIDER);
+            throw new OpenDataHttp.RateLimitedException(EnrichmentProvider.PHOTON);
         }
         return http.get(uri);
     }

@@ -1,10 +1,15 @@
 package com.meanderatlas.ingestion;
 
+import static com.meanderatlas.ingestion.OpenCatalogTestData.BARBAKAN_THUMB_URL;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.EMPTY_GEOSEARCH;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.NO_FEATURES;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.WAWEL_THUMB_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.commonsThumbResponse;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geosearchHit;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geosearchResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.overpassResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.overpassWay;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.pageImagesResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.photonPoi;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.photonResponse;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
@@ -68,6 +74,9 @@ class EnrichmentE2eTest {
     private static HttpServer mockApiServer;
     private static int mockPort;
     private static volatile boolean overpassTimedOut;
+    private static volatile boolean overpassMirror1BadGateway;
+    private static final AtomicInteger OVERPASS_MIRROR_1_CALLS = new AtomicInteger();
+    private static final AtomicInteger OVERPASS_MIRROR_2_CALLS = new AtomicInteger();
 
     @LocalServerPort private int port;
 
@@ -83,7 +92,8 @@ class EnrichmentE2eTest {
                                 InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), 0),
                         0);
         mockPort = mockApiServer.getAddress().getPort();
-        mockApiServer.createContext("/overpass", EnrichmentE2eTest::handleOverpass);
+        mockApiServer.createContext("/overpass-mirror-1", EnrichmentE2eTest::handleOverpassMirror1);
+        mockApiServer.createContext("/overpass-mirror-2", EnrichmentE2eTest::handleOverpassMirror2);
         mockApiServer.createContext("/photon", EnrichmentE2eTest::handlePhoton);
         mockApiServer.createContext("/commons", EnrichmentE2eTest::handleCommons);
         mockApiServer.createContext("/wiki", EnrichmentE2eTest::handleWikipedia);
@@ -107,10 +117,14 @@ class EnrichmentE2eTest {
         registry.add("app.enrichment.enabled", () -> "true");
         registry.add("app.enrichment.batch-size", () -> "10");
         registry.add("app.enrichment.max-retries", () -> "2");
+        registry.add("app.enrichment.overpass-min-interval-ms", () -> "0");
         registry.add("app.enrichment.photon-min-interval-ms", () -> "0");
         registry.add("app.enrichment.drain-poll-interval-ms", () -> "600000");
         registry.add("app.enrichment.requeue-poll-interval-ms", () -> "600000");
-        registry.add("app.enrichment.overpass-url", () -> baseUrl + "/overpass");
+        registry.add("app.enrichment.overpass-url", () -> "");
+        registry.add(
+                "app.enrichment.overpass-mirrors",
+                () -> baseUrl + "/overpass-mirror-1," + baseUrl + "/overpass-mirror-2");
         registry.add("app.enrichment.photon-url", () -> baseUrl + "/photon");
         registry.add("app.enrichment.wikimedia-commons-api-url", () -> baseUrl + "/commons");
         registry.add("app.enrichment.wikipedia-rest-url-template", () -> baseUrl + "/wiki/{lang}");
@@ -127,6 +141,9 @@ class EnrichmentE2eTest {
         jdbc.update("DELETE FROM places WHERE user_id = :userId", Map.of("userId", USER_ID));
         jdbc.update("DELETE FROM region_boundaries", Map.of());
         overpassTimedOut = false;
+        overpassMirror1BadGateway = false;
+        OVERPASS_MIRROR_1_CALLS.set(0);
+        OVERPASS_MIRROR_2_CALLS.set(0);
     }
 
     @Test
@@ -457,6 +474,8 @@ class EnrichmentE2eTest {
         assertThat(firstAttempt).isNotNull();
         assertThat(firstAttempt.failedCount()).isEqualTo(1);
         assertThat(jobOutcomeOf(placeId)).isEqualTo("TRANSPORT_FAILURE");
+        assertThat(OVERPASS_MIRROR_1_CALLS.get()).isEqualTo(1);
+        assertThat(OVERPASS_MIRROR_2_CALLS.get()).isEqualTo(1);
 
         jdbc.update(
                 "UPDATE resolution_jobs SET next_run_at = now() WHERE user_id = :userId",
@@ -482,6 +501,44 @@ class EnrichmentE2eTest {
                         .body(ResolutionRetryView.class);
         assertThat(retried).isNotNull();
         assertThat(retried.requeuedJobCount()).isEqualTo(1);
+    }
+
+    @Test
+    void failsOverToSecondOverpassMirrorAndResolvesGeosearchPhotoWithoutWikiTags() {
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        UUID barbakanId =
+                insertPlace(
+                        "Kraków Barbican",
+                        50.0650,
+                        19.9410,
+                        "TAKEOUT_S2_APPROX",
+                        "UNCATEGORIZED",
+                        "HEURISTIC");
+        insertEnrichJob(barbakanId);
+        overpassMirror1BadGateway = true;
+
+        EnrichmentBatchResultView result =
+                client.post()
+                        .uri("/api/v1/imports/enrich?limit=10&dryRun=false")
+                        .retrieve()
+                        .body(EnrichmentBatchResultView.class);
+
+        assertThat(result).isNotNull();
+        assertThat(result.matchedCount()).isEqualTo(1);
+        assertThat(result.photosAddedCount()).isEqualTo(1);
+        assertThat(result.failedCount()).isZero();
+        assertThat(OVERPASS_MIRROR_1_CALLS.get()).isEqualTo(1);
+        assertThat(OVERPASS_MIRROR_2_CALLS.get()).isEqualTo(1);
+
+        AtlasPlacesResponse placesResponse =
+                client.get().uri("/api/v1/atlas/places").retrieve().body(AtlasPlacesResponse.class);
+        assertThat(placesResponse).isNotNull();
+        AtlasPlaceView barbakan = findByName(placesResponse.places(), "Kraków Barbican");
+        assertThat(barbakan.coordSource()).isEqualTo(CoordSource.OPEN_CATALOG);
+        assertThat(barbakan.category()).isEqualTo(PlaceCategory.LANDMARK);
+        assertThat(barbakan.cityName()).isEqualTo("Kraków");
+        assertThat(barbakan.photoUrl()).isEqualTo(BARBAKAN_THUMB_URL);
     }
 
     @Nullable String jobOutcomeOf(UUID placeId) {
@@ -663,6 +720,20 @@ class EnrichmentE2eTest {
                 .orElseThrow();
     }
 
+    private static void handleOverpassMirror1(HttpExchange exchange) throws IOException {
+        OVERPASS_MIRROR_1_CALLS.incrementAndGet();
+        if (overpassMirror1BadGateway) {
+            respondStatus(exchange, 502, "{\"error\":\"bad gateway\"}");
+            return;
+        }
+        handleOverpass(exchange);
+    }
+
+    private static void handleOverpassMirror2(HttpExchange exchange) throws IOException {
+        OVERPASS_MIRROR_2_CALLS.incrementAndGet();
+        handleOverpass(exchange);
+    }
+
     private static void handleOverpass(HttpExchange exchange) throws IOException {
         if (overpassTimedOut) {
             respondJson(
@@ -683,7 +754,16 @@ class EnrichmentE2eTest {
                                         "historic", "castle",
                                         "addr:city", "Kraków",
                                         "opening_hours", "Mo-Su 09:00-17:00",
-                                        "wikimedia_commons", "File:Wawel.jpg"))));
+                                        "wikimedia_commons", "File:Wawel.jpg")),
+                        overpassWay(
+                                1002,
+                                50.0654,
+                                19.9416,
+                                Map.of(
+                                        "name", "Barbakan",
+                                        "name:en", "Kraków Barbican",
+                                        "historic", "fort",
+                                        "addr:city", "Kraków"))));
     }
 
     private static void handlePhoton(HttpExchange exchange) throws IOException {
@@ -718,7 +798,16 @@ class EnrichmentE2eTest {
     }
 
     private static void handleWikipedia(HttpExchange exchange) throws IOException {
-        respondJson(exchange, "{}");
+        String query = Objects.requireNonNullElse(exchange.getRequestURI().getRawQuery(), "");
+        if (query.contains("list=geosearch") && query.contains("50.065400")) {
+            respondJson(exchange, geosearchResponse(geosearchHit(202, "Kraków Barbican", 10.0)));
+            return;
+        }
+        if (query.contains("prop=pageimages") && query.contains("pageids=202")) {
+            respondJson(exchange, pageImagesResponse(202, BARBAKAN_THUMB_URL));
+            return;
+        }
+        respondJson(exchange, EMPTY_GEOSEARCH);
     }
 
     private static void handleWikidata(HttpExchange exchange) throws IOException {
@@ -726,9 +815,14 @@ class EnrichmentE2eTest {
     }
 
     private static void respondJson(HttpExchange exchange, String json) throws IOException {
+        respondStatus(exchange, 200, json);
+    }
+
+    private static void respondStatus(HttpExchange exchange, int status, String json)
+            throws IOException {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "application/json");
-        exchange.sendResponseHeaders(200, bytes.length);
+        exchange.sendResponseHeaders(status, bytes.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(bytes);
         }
