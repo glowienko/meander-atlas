@@ -18,22 +18,36 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
 
 class OverpassPoiClient {
 
-    private static final int MAX_OVERPASS_CLAUSES_PER_BATCH = 10;
+    private static final Logger LOG = LoggerFactory.getLogger(OverpassPoiClient.class);
+    private static final int MAX_OVERPASS_CLAUSES_PER_BATCH = 5;
+    private static final int HTTP_TOO_MANY_REQUESTS = 429;
+    private static final String PROVIDER = "overpass";
     private static final double SPATIAL_CELL_DEGREES = 2.0;
     private static final String POI_KEY_REGEX =
             "^(tourism|amenity|natural|historic|leisure|shop|craft|man_made|waterway|boundary|railway|aeroway|public_transport|aerialway)$";
 
     private final OpenDataHttp http;
     private final EnrichmentProperties properties;
+    private final OverpassRequestBudget budget;
 
-    OverpassPoiClient(RestClient.Builder builder, EnrichmentProperties properties) {
+    OverpassPoiClient(
+            RestClient.Builder builder,
+            EnrichmentProperties properties,
+            OverpassRequestBudget budget) {
         this.http = new OpenDataHttp(builder, properties.wikimediaUserAgent());
         this.properties = properties;
+        this.budget = budget;
     }
 
     List<List<AnchoredEnrichmentTarget>> partitionIntoBatches(
@@ -55,9 +69,40 @@ class OverpassPoiClient {
         if (batch.isEmpty()) {
             return List.of();
         }
+        if (!budget.tryAcquire()) {
+            throw new OpenDataHttp.RateLimitedException(PROVIDER);
+        }
         String encodedBody =
                 "data=" + URLEncoder.encode(buildOverpassQuery(batch), StandardCharsets.UTF_8);
-        return parseResponse(http.postForm(properties.overpassUrl(), encodedBody));
+        return postToMirrors(properties.resolvedOverpassEndpoints(), encodedBody);
+    }
+
+    private List<OpenPoiCandidate> postToMirrors(List<String> endpoints, String encodedBody) {
+        int lastIndex = endpoints.size() - 1;
+        for (int i = 0; i < lastIndex; i++) {
+            String endpoint = endpoints.get(i);
+            try {
+                return parseResponse(http.postForm(endpoint, encodedBody));
+            } catch (RestClientException | OpenDataResponseException ex) {
+                if (!isFailoverEligible(ex)) {
+                    throw ex;
+                }
+                LOG.warn(
+                        "Overpass mirror {} failed ({}); trying next mirror",
+                        endpoint,
+                        Objects.requireNonNullElse(ex.getMessage(), ex.getClass().getSimpleName()));
+            }
+        }
+        return parseResponse(http.postForm(endpoints.get(lastIndex), encodedBody));
+    }
+
+    private static boolean isFailoverEligible(RuntimeException ex) {
+        if (ex instanceof HttpClientErrorException clientError) {
+            return clientError.getStatusCode().value() == HTTP_TOO_MANY_REQUESTS;
+        }
+        return ex instanceof ResourceAccessException
+                || ex instanceof HttpServerErrorException
+                || ex instanceof OpenDataResponseException;
     }
 
     static String buildOverpassQuery(List<AnchoredEnrichmentTarget> batch) {

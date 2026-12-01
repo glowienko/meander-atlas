@@ -1,6 +1,6 @@
 # MeanderAtlas — Agent & Engineering Guide
 
-> **Status:** Phase 0 (PRs #1–#4) & v0.1 Slice 1 (PR #7) merged on `master`; v0.1 Slices 2–6, Coverage Gate & Review Fixes stacked (PRs #9–#14). Decisions locked in `docs/adr/0004-v01-living-atlas-schema-and-resolution.md` and Google Drive Architecture Plan Section 8.
+> **Status:** Phase 0, v0.1 (Slices 1–7), v0.1.5 UX Polish & Enrichment Pacing merged on `master` (PRs #1–#18); v0.1.6 hardening in progress. Decisions locked in `docs/adr/0004-v01-living-atlas-schema-and-resolution.md` and Google Drive Architecture Plan Section 8.
 
 ## Pinned Toolchain & Stack
 - **Java:** 25 LTS (pure Java, no Lombok; records + JSpecify `@NullMarked` / `@Nullable`; extract `static final` constants for reused values, thresholds, and pinned versions in `libs.versions.toml` → `TestEnvironment`, but inline single-use error/validation messages and field names)

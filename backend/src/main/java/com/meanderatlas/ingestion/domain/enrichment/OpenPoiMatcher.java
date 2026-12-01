@@ -62,6 +62,10 @@ public final class OpenPoiMatcher {
         return coordSource.isExactAnchor() ? EXACT_RADIUS_METERS : APPROX_RADIUS_METERS;
     }
 
+    public static double titleSimilarity(@Nullable String first, @Nullable String second) {
+        return nameSimilarity(normalizeName(first), normalizeName(second));
+    }
+
     public static Optional<OpenPoiMatch> matchReverseGeocoded(
             GeoPoint targetCoordinates, List<OpenPoiCandidate> candidates) {
         if (candidates.isEmpty()) {

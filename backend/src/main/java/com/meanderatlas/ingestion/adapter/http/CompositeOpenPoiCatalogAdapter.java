@@ -1,6 +1,7 @@
 package com.meanderatlas.ingestion.adapter.http;
 
 import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.OpenDataResponseException;
+import com.meanderatlas.ingestion.domain.TextNormalizer;
 import com.meanderatlas.ingestion.domain.TitleCoordinateParser;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiMatcher;
@@ -80,6 +81,11 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
         List<OpenPoiCandidate> overpassCandidates;
         try {
             overpassCandidates = overpassPoiClient.fetchBatch(batch);
+        } catch (OpenDataHttp.RateLimitedException ex) {
+            String provider = Objects.requireNonNullElse(ex.getMessage(), "overpass");
+            EnrichmentLookupOutcome rateLimited = new EnrichmentLookupOutcome.RateLimited(provider);
+            LOG.info("Overpass batch deferred for {} request budget", provider);
+            return batch.stream().map(target -> Map.entry(target.placeId(), rateLimited));
         } catch (RestClientException | OpenDataResponseException ex) {
             EnrichmentLookupOutcome overpassFailure =
                     new EnrichmentLookupOutcome.TransientFailure(describe("overpass", ex));
@@ -149,19 +155,33 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
 
     private OpenPoiMatch attachPhotoIfEligible(
             OpenPoiMatch match, @Nullable String existingPhotoUrl) {
-        Map<String, String> tags = match.candidate().tags();
         boolean needsPhoto = existingPhotoUrl == null || existingPhotoUrl.isBlank();
-        if (!needsPhoto || tags.keySet().stream().noneMatch(PHOTO_TAG_KEYS::contains)) {
+        if (!needsPhoto) {
             return match;
         }
+        Map<String, String> tags = match.candidate().tags();
+        boolean hasPhotoTags = tags.keySet().stream().anyMatch(PHOTO_TAG_KEYS::contains);
         try {
-            return Optional.ofNullable(wikimediaPhotoClient.resolve(tags).photoUrl())
-                    .map(match::withPhotoUrl)
-                    .orElse(match);
+            PhotoLookupResult result =
+                    hasPhotoTags
+                            ? wikimediaPhotoClient.resolve(tags)
+                            : wikimediaPhotoClient.resolveByGeosearch(
+                                    geosearchNames(match.candidate()),
+                                    match.candidate().coordinates());
+            return Optional.ofNullable(result.photoUrl()).map(match::withPhotoUrl).orElse(match);
         } catch (RestClientException | OpenDataResponseException ex) {
             LOG.warn("Keeping match without photo ({})", describe("wikimedia", ex));
             return match;
         }
+    }
+
+    private static List<String> geosearchNames(OpenPoiCandidate candidate) {
+        Map<String, String> tags = candidate.tags();
+        return Stream.of(candidate.name(), tags.get("name:en"), tags.get("int_name"))
+                .map(TextNormalizer::trimToNull)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
     }
 
     private static String describe(String source, RuntimeException ex) {

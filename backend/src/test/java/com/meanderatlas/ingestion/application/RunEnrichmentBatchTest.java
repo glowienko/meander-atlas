@@ -1,6 +1,8 @@
 package com.meanderatlas.ingestion.application;
 
+import static com.meanderatlas.ingestion.OpenCatalogTestData.OVERPASS_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.properties;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.propertiesWithOverpass;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -179,27 +181,44 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void returnsRateLimitedJobsToTheQueueWithoutSpendingAnAttempt(@TempDir Path tempDir) {
+    void returnsRateLimitedJobsToTheQueueWithProviderAwareDeferralDelay(@TempDir Path tempDir) {
+        SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
-        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
         FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
-        PlaceId placeId = insertApproxPlace(placeRepo, "Budget Spot");
-        UUID jobId = jobRepo.addPendingEnrichment(placeId);
+        PlaceId photonPlaceId = insertApproxPlace(placeRepo, "Photon Budget Spot");
+        PlaceId overpassPlaceId = insertApproxPlace(placeRepo, "Overpass Budget Spot");
+        UUID photonJobId = jobRepo.addPendingEnrichment(photonPlaceId);
+        UUID overpassJobId = jobRepo.addPendingEnrichment(overpassPlaceId);
         catalogPort.anchoredOutcomes.put(
-                placeId, new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited("photon"));
+                photonPlaceId,
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited("photon"));
+        catalogPort.anchoredOutcomes.put(
+                overpassPlaceId,
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited("overpass"));
 
         RunEnrichmentBatch runner =
-                createRunner(tempDir, properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
+                createRunner(
+                        tempDir,
+                        propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100),
+                        placeRepo,
+                        jobRepo,
+                        catalogPort,
+                        clock);
 
         EnrichmentBatchResultView result = runner.runBatch(10, false);
 
-        assertThat(result.deferredCount()).isEqualTo(1);
+        assertThat(result.deferredCount()).isEqualTo(2);
         assertThat(result.failedCount()).isZero();
         assertThat(result.skippedCount()).isZero();
-        assertThat(result.remainingPendingCount()).isEqualTo(1);
-        assertThat(jobRepo.statusOf(jobId)).isEqualTo("PENDING");
-        assertThat(jobRepo.attemptsOf(jobId)).isZero();
-        assertThat(jobRepo.outcomeOf(jobId)).isNull();
+        assertThat(result.remainingPendingCount()).isEqualTo(2);
+        assertThat(jobRepo.statusOf(photonJobId)).isEqualTo("PENDING");
+        assertThat(jobRepo.attemptsOf(photonJobId)).isZero();
+        assertThat(jobRepo.outcomeOf(photonJobId)).isNull();
+        assertThat(jobRepo.nextRunAtOf(photonJobId)).isEqualTo(clock.instant().plusMillis(1100));
+        assertThat(jobRepo.statusOf(overpassJobId)).isEqualTo("PENDING");
+        assertThat(jobRepo.attemptsOf(overpassJobId)).isZero();
+        assertThat(jobRepo.nextRunAtOf(overpassJobId)).isEqualTo(clock.instant().plusMillis(2500));
     }
 
     @Test

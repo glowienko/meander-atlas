@@ -100,6 +100,11 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
         return state == null ? null : state.placeId;
     }
 
+    @Nullable Instant nextRunAtOf(UUID jobId) {
+        JobState state = jobs.get(jobId);
+        return state == null ? null : state.nextRunAt;
+    }
+
     @Override
     public List<PendingCoordinateJob> findPendingCoordinateLookups(
             UserId userId, @Nullable UUID afterJobId, int limit) {

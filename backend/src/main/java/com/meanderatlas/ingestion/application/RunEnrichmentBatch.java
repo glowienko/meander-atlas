@@ -309,10 +309,14 @@ public class RunEnrichmentBatch {
                 yield BatchStats.SKIPPED;
             }
             case EnrichmentLookupOutcome.RateLimited(String provider) -> {
+                long delayMs =
+                        "overpass".equals(provider)
+                                ? properties.overpassMinIntervalMs()
+                                : properties.photonMinIntervalMs();
                 enrichmentJobRepository.markJobDeferred(
                         job.jobId(),
                         "Deferred: " + provider + " request budget exhausted",
-                        clock.instant().plusMillis(properties.photonMinIntervalMs()));
+                        clock.instant().plusMillis(delayMs));
                 yield BatchStats.DEFERRED;
             }
             case EnrichmentLookupOutcome.TransientFailure(String error) -> failOrSkip(job, error);

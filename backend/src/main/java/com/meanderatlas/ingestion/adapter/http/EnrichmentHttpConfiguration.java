@@ -15,8 +15,15 @@ import org.springframework.web.client.RestClient;
 class EnrichmentHttpConfiguration {
 
     @Bean
-    OverpassPoiClient overpassPoiClient(EnrichmentProperties properties) {
-        return new OverpassPoiClient(buildRestClientBuilder(properties), properties);
+    OverpassPoiClient overpassPoiClient(
+            EnrichmentProperties properties, OverpassRequestBudget budget) {
+        return new OverpassPoiClient(buildRestClientBuilder(properties), properties, budget);
+    }
+
+    @Bean
+    OverpassRequestBudget overpassRequestBudget(EnrichmentProperties properties, Clock clock) {
+        return new OverpassRequestBudget(
+                clock, Duration.ofMillis(properties.overpassMinIntervalMs()));
     }
 
     @Bean

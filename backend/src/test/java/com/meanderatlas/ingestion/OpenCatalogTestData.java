@@ -19,7 +19,10 @@ public final class OpenCatalogTestData {
     public static final String COMMONS_URL = "https://commons.example/w/api.php";
     public static final String WAWEL_THUMB_URL =
             "https://upload.wikimedia.org/wikipedia/commons/thumb/w/Wawel.jpg";
+    public static final String BARBAKAN_THUMB_URL =
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/b/Barbakan.jpg";
     public static final String NO_FEATURES = "{\"features\":[]}";
+    public static final String EMPTY_GEOSEARCH = "{\"query\":{\"geosearch\":[]}}";
 
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
@@ -37,12 +40,37 @@ public final class OpenCatalogTestData {
                 1000,
                 5000,
                 OVERPASS_URL,
+                EnrichmentProperties.DEFAULT_OVERPASS_MIRRORS,
                 PHOTON_URL,
                 COMMONS_URL,
                 "https://{lang}.wikipedia.example/api/rest_v1",
                 "https://wikidata.example/w/api.php",
                 USER_AGENT,
                 0,
+                0,
+                30);
+    }
+
+    public static EnrichmentProperties propertiesWithOverpass(
+            String overpassUrl,
+            String overpassMirrors,
+            long overpassMinIntervalMs,
+            long photonMinIntervalMs) {
+        return new EnrichmentProperties(
+                true,
+                25,
+                2,
+                1000,
+                5000,
+                overpassUrl,
+                overpassMirrors,
+                PHOTON_URL,
+                COMMONS_URL,
+                "https://{lang}.wikipedia.example/api/rest_v1",
+                "https://wikidata.example/w/api.php",
+                USER_AGENT,
+                overpassMinIntervalMs,
+                photonMinIntervalMs,
                 30);
     }
 
@@ -129,6 +157,28 @@ public final class OpenCatalogTestData {
                                         Map.of(
                                                 "imageinfo",
                                                 List.of(Map.of("thumburl", thumbUrl)))))));
+    }
+
+    public static Map<String, Object> geosearchHit(long pageId, String title, double dist) {
+        return Map.of("pageid", pageId, "title", title, "dist", dist);
+    }
+
+    public static String geosearchResponse(Object... hits) {
+        return json(Map.of("query", Map.of("geosearch", List.of(hits))));
+    }
+
+    public static String pageImagesResponse(long pageId, String thumbUrl) {
+        return json(
+                Map.of(
+                        "query",
+                        Map.of(
+                                "pages",
+                                List.of(
+                                        Map.of(
+                                                "pageid",
+                                                pageId,
+                                                "thumbnail",
+                                                Map.of("source", thumbUrl))))));
     }
 
     public static String json(Object value) {
