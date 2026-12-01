@@ -67,6 +67,7 @@ class EnrichmentE2eTest {
 
     private static HttpServer mockApiServer;
     private static int mockPort;
+    private static volatile boolean overpassTimedOut;
 
     @LocalServerPort private int port;
 
@@ -106,6 +107,9 @@ class EnrichmentE2eTest {
         registry.add("app.enrichment.enabled", () -> "true");
         registry.add("app.enrichment.batch-size", () -> "10");
         registry.add("app.enrichment.max-retries", () -> "2");
+        registry.add("app.enrichment.photon-min-interval-ms", () -> "0");
+        registry.add("app.enrichment.drain-poll-interval-ms", () -> "600000");
+        registry.add("app.enrichment.requeue-poll-interval-ms", () -> "600000");
         registry.add("app.enrichment.overpass-url", () -> baseUrl + "/overpass");
         registry.add("app.enrichment.photon-url", () -> baseUrl + "/photon");
         registry.add("app.enrichment.wikimedia-commons-api-url", () -> baseUrl + "/commons");
@@ -122,6 +126,7 @@ class EnrichmentE2eTest {
                 "DELETE FROM import_batches WHERE user_id = :userId", Map.of("userId", USER_ID));
         jdbc.update("DELETE FROM places WHERE user_id = :userId", Map.of("userId", USER_ID));
         jdbc.update("DELETE FROM region_boundaries", Map.of());
+        overpassTimedOut = false;
     }
 
     @Test
@@ -335,6 +340,187 @@ class EnrichmentE2eTest {
         assertThat(status.enrichedPlaceCount()).isEqualTo(1);
     }
 
+    @Test
+    void requeuesOnlyTransportFailedSkipsThroughTheRetryEndpoint() {
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        UUID throttledPlaceId =
+                insertPlace(
+                        "Throttled Castle",
+                        50.05,
+                        19.93,
+                        "TAKEOUT_S2_APPROX",
+                        "UNCATEGORIZED",
+                        "HEURISTIC");
+        UUID unmatchedPlaceId =
+                insertPlace(
+                        "Nowhere Spot",
+                        50.06,
+                        19.94,
+                        "TAKEOUT_S2_APPROX",
+                        "UNCATEGORIZED",
+                        "HEURISTIC");
+        insertSkippedEnrichJob(
+                throttledPlaceId, "TRANSPORT_FAILURE", "photon-anchored: I/O error on GET request");
+        insertSkippedEnrichJob(unmatchedPlaceId, "NO_MATCH", "No confident match in Overpass");
+
+        ImportStatusView before =
+                client.get().uri("/api/v1/imports/status").retrieve().body(ImportStatusView.class);
+        assertThat(before).isNotNull();
+        assertThat(before.retryableFailureCount()).isEqualTo(1);
+        assertThat(before.failedOrUnresolvableCount()).isEqualTo(1);
+
+        ResolutionRetryView retried =
+                client.post()
+                        .uri("/api/v1/imports/enrichment/retry")
+                        .retrieve()
+                        .body(ResolutionRetryView.class);
+
+        assertThat(retried).isNotNull();
+        assertThat(retried.requeuedJobCount()).isEqualTo(1);
+        assertThat(jobStates()).containsExactlyInAnyOrder("PENDING:0", "SKIPPED:3");
+        ImportStatusView after =
+                client.get().uri("/api/v1/imports/status").retrieve().body(ImportStatusView.class);
+        assertThat(after).isNotNull();
+        assertThat(after.retryableFailureCount()).isZero();
+        assertThat(after.failedOrUnresolvableCount()).isEqualTo(1);
+        assertThat(after.pendingEnrichmentCount()).isEqualTo(1);
+    }
+
+    @Test
+    void countsRetryableTransportFailureSkipsOnlyAsRetryable() {
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        UUID throttledPlaceId =
+                insertPlace(
+                        "Throttled Castle",
+                        50.05,
+                        19.93,
+                        "TAKEOUT_S2_APPROX",
+                        "UNCATEGORIZED",
+                        "HEURISTIC");
+        insertSkippedEnrichJob(
+                throttledPlaceId,
+                "TRANSPORT_FAILURE",
+                "overpass-anchored: Overpass remark indicates error: runtime error: Query timed out");
+
+        ImportStatusView status =
+                client.get().uri("/api/v1/imports/status").retrieve().body(ImportStatusView.class);
+
+        assertThat(status).isNotNull();
+        assertThat(status.retryableFailureCount()).isEqualTo(1);
+        assertThat(status.failedOrUnresolvableCount()).isZero();
+    }
+
+    @Test
+    void countsUnresolvableSkipsOnlyAsFailedOrUnresolvable() {
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        UUID unmatchedPlaceId =
+                insertPlace(
+                        "Nowhere Spot",
+                        50.06,
+                        19.94,
+                        "TAKEOUT_S2_APPROX",
+                        "UNCATEGORIZED",
+                        "HEURISTIC");
+        insertSkippedEnrichJob(unmatchedPlaceId, "NO_MATCH", "No confident match in Overpass");
+
+        ImportStatusView status =
+                client.get().uri("/api/v1/imports/status").retrieve().body(ImportStatusView.class);
+
+        assertThat(status).isNotNull();
+        assertThat(status.retryableFailureCount()).isZero();
+        assertThat(status.failedOrUnresolvableCount()).isEqualTo(1);
+    }
+
+    @Test
+    void retriesAnchoredJobsWhenOverpassReportsATimeoutRemark() {
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        UUID placeId =
+                insertPlace(
+                        "Timeout Castle",
+                        50.05,
+                        19.93,
+                        "TAKEOUT_S2_APPROX",
+                        "UNCATEGORIZED",
+                        "HEURISTIC");
+        insertEnrichJob(placeId);
+        overpassTimedOut = true;
+
+        EnrichmentBatchResultView firstAttempt =
+                client.post()
+                        .uri("/api/v1/imports/enrich?limit=20&dryRun=false")
+                        .retrieve()
+                        .body(EnrichmentBatchResultView.class);
+        assertThat(firstAttempt).isNotNull();
+        assertThat(firstAttempt.failedCount()).isEqualTo(1);
+        assertThat(jobOutcomeOf(placeId)).isEqualTo("TRANSPORT_FAILURE");
+
+        jdbc.update(
+                "UPDATE resolution_jobs SET next_run_at = now() WHERE user_id = :userId",
+                Map.of("userId", USER_ID));
+        client.post()
+                .uri("/api/v1/imports/enrich?limit=20&dryRun=false")
+                .retrieve()
+                .toBodilessEntity();
+
+        assertThat(jobStatusOf(placeId)).isEqualTo("SKIPPED");
+        assertThat(jobOutcomeOf(placeId)).isEqualTo("TRANSPORT_FAILURE");
+
+        ImportStatusView status =
+                client.get().uri("/api/v1/imports/status").retrieve().body(ImportStatusView.class);
+        assertThat(status).isNotNull();
+        assertThat(status.retryableFailureCount()).isEqualTo(1);
+        assertThat(status.failedOrUnresolvableCount()).isZero();
+
+        ResolutionRetryView retried =
+                client.post()
+                        .uri("/api/v1/imports/enrichment/retry")
+                        .retrieve()
+                        .body(ResolutionRetryView.class);
+        assertThat(retried).isNotNull();
+        assertThat(retried.requeuedJobCount()).isEqualTo(1);
+    }
+
+    @Nullable String jobOutcomeOf(UUID placeId) {
+        return jdbc.queryForObject(
+                "SELECT outcome FROM resolution_jobs WHERE place_id = :placeId",
+                Map.of("placeId", placeId),
+                String.class);
+    }
+
+    @Nullable String jobStatusOf(UUID placeId) {
+        return jdbc.queryForObject(
+                "SELECT status FROM resolution_jobs WHERE place_id = :placeId",
+                Map.of("placeId", placeId),
+                String.class);
+    }
+
+    private void insertSkippedEnrichJob(UUID placeId, String outcome, String reason) {
+        jdbc.update(
+                """
+                INSERT INTO resolution_jobs (
+                    id, user_id, place_id, job_type, status, attempts, outcome, last_error
+                )
+                VALUES (
+                    :id, :userId, :placeId, 'OPEN_CATALOG_ENRICH', 'SKIPPED', 3, :outcome, :reason
+                )
+                """,
+                Map.of(
+                        "id",
+                        UUID.randomUUID(),
+                        "userId",
+                        USER_ID,
+                        "placeId",
+                        placeId,
+                        "outcome",
+                        outcome,
+                        "reason",
+                        reason));
+    }
+
     private Map<String, @Nullable Object> placeColumns(UUID placeId) {
         return jdbc.queryForMap(
                 "SELECT coord_source, category, photo_url FROM places WHERE id = :id",
@@ -478,6 +664,12 @@ class EnrichmentE2eTest {
     }
 
     private static void handleOverpass(HttpExchange exchange) throws IOException {
+        if (overpassTimedOut) {
+            respondJson(
+                    exchange,
+                    "{\"remark\":\"runtime error: Query timed out in \\\"query\\\" at line 3: Query timed out\"}");
+            return;
+        }
         respondJson(
                 exchange,
                 overpassResponse(

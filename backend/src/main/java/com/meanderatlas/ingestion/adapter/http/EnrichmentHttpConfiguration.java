@@ -2,6 +2,7 @@ package com.meanderatlas.ingestion.adapter.http;
 
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import java.net.http.HttpClient;
+import java.time.Clock;
 import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -19,8 +20,13 @@ class EnrichmentHttpConfiguration {
     }
 
     @Bean
-    PhotonPoiClient photonPoiClient(EnrichmentProperties properties) {
-        return new PhotonPoiClient(buildRestClientBuilder(properties), properties);
+    PhotonPoiClient photonPoiClient(EnrichmentProperties properties, PhotonRequestBudget budget) {
+        return new PhotonPoiClient(buildRestClientBuilder(properties), properties, budget);
+    }
+
+    @Bean
+    PhotonRequestBudget photonRequestBudget(EnrichmentProperties properties, Clock clock) {
+        return new PhotonRequestBudget(clock, Duration.ofMillis(properties.photonMinIntervalMs()));
     }
 
     @Bean

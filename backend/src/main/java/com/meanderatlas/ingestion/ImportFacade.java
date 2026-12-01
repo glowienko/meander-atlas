@@ -3,6 +3,7 @@ package com.meanderatlas.ingestion;
 import com.meanderatlas.ingestion.application.GetImportStatus;
 import com.meanderatlas.ingestion.application.ImportLocalDirectory;
 import com.meanderatlas.ingestion.application.MaterializePendingCoordinateJobs;
+import com.meanderatlas.ingestion.application.RequeueRetryableEnrichments;
 import com.meanderatlas.ingestion.application.RunEnrichmentBatch;
 import com.meanderatlas.ingestion.application.RunStartupIngestionSweep;
 import org.jspecify.annotations.Nullable;
@@ -16,18 +17,21 @@ public class ImportFacade {
     private final MaterializePendingCoordinateJobs materializePendingCoordinateJobs;
     private final RunEnrichmentBatch runEnrichmentBatch;
     private final RunStartupIngestionSweep runStartupIngestionSweep;
+    private final RequeueRetryableEnrichments requeueRetryableEnrichments;
 
     public ImportFacade(
             ImportLocalDirectory importLocalDirectory,
             GetImportStatus getImportStatus,
             MaterializePendingCoordinateJobs materializePendingCoordinateJobs,
             RunEnrichmentBatch runEnrichmentBatch,
-            RunStartupIngestionSweep runStartupIngestionSweep) {
+            RunStartupIngestionSweep runStartupIngestionSweep,
+            RequeueRetryableEnrichments requeueRetryableEnrichments) {
         this.importLocalDirectory = importLocalDirectory;
         this.getImportStatus = getImportStatus;
         this.materializePendingCoordinateJobs = materializePendingCoordinateJobs;
         this.runEnrichmentBatch = runEnrichmentBatch;
         this.runStartupIngestionSweep = runStartupIngestionSweep;
+        this.requeueRetryableEnrichments = requeueRetryableEnrichments;
     }
 
     public LocalImportSummaryView importLocalDirectory(@Nullable String account, boolean force) {
@@ -52,5 +56,9 @@ public class ImportFacade {
 
     public void runStartupSweep() {
         runStartupIngestionSweep.execute();
+    }
+
+    public ResolutionRetryView retryRetryableEnrichments() {
+        return new ResolutionRetryView(requeueRetryableEnrichments.executeNow());
     }
 }

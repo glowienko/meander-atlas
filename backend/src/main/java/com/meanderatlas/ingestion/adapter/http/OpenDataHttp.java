@@ -97,4 +97,11 @@ final class OpenDataHttp {
             super(message, cause);
         }
     }
+
+    static final class RateLimitedException extends RuntimeException {
+
+        RateLimitedException(String provider) {
+            super(provider);
+        }
+    }
 }

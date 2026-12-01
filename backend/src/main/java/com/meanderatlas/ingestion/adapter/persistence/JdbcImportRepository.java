@@ -169,7 +169,13 @@ class JdbcImportRepository implements ImportRepository {
                             (SELECT COUNT(*)::int
                              FROM resolution_jobs
                              WHERE user_id = :userId
-                               AND status IN ('FAILED', 'SKIPPED')) AS failed_or_unresolvable_count,
+                               AND status = 'SKIPPED'
+                               AND (outcome IS NULL OR outcome <> 'TRANSPORT_FAILURE')) AS failed_or_unresolvable_count,
+                            (SELECT COUNT(*)::int
+                             FROM resolution_jobs
+                             WHERE user_id = :userId
+                               AND outcome = 'TRANSPORT_FAILURE'
+                               AND status = 'SKIPPED') AS retryable_failure_count,
                             COUNT(*)::int AS completed_batches,
                             COALESCE(
                                 ARRAY_AGG(DISTINCT account_label ORDER BY account_label ASC),
@@ -201,6 +207,7 @@ class JdbcImportRepository implements ImportRepository {
                                     rs.getInt("enriched_place_count"),
                                     rs.getInt("approximate_place_count"),
                                     rs.getInt("failed_or_unresolvable_count"),
+                                    rs.getInt("retryable_failure_count"),
                                     rs.getInt("completed_batches"),
                                     accounts,
                                     lastImportedAt);

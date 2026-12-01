@@ -61,18 +61,57 @@ function EnrichmentStatusLine({
   return null;
 }
 
+function EnrichmentSummaryLine({
+  enrichedPlaceCount,
+  approximatePlaceCount,
+  failedOrUnresolvableCount,
+  retryableFailureCount,
+}: {
+  enrichedPlaceCount: number;
+  approximatePlaceCount: number;
+  failedOrUnresolvableCount: number;
+  retryableFailureCount: number;
+}) {
+  if (
+    enrichedPlaceCount === 0 &&
+    approximatePlaceCount === 0 &&
+    failedOrUnresolvableCount === 0 &&
+    retryableFailureCount === 0
+  ) {
+    return null;
+  }
+  return (
+    <p data-testid="enrichment-progress-summary" className="text-[12px] tabular-nums">
+      <Count value={enrichedPlaceCount} /> enriched
+      {approximatePlaceCount > 0 && (
+        <>
+          {" · "}
+          <Count value={approximatePlaceCount} /> approximate
+        </>
+      )}
+      {failedOrUnresolvableCount > 0 && (
+        <>
+          {" · "}
+          <Count value={failedOrUnresolvableCount} /> skipped
+        </>
+      )}
+      {retryableFailureCount > 0 && (
+        <>
+          {" · "}
+          <Count value={retryableFailureCount} /> retrying
+        </>
+      )}
+    </p>
+  );
+}
+
 export function ImportStatusBadge({ mappedCount, status }: ImportStatusBadgeProps) {
   const pendingCoordCount =
     status?.pendingCoordinateLookupCount ?? status?.pendingResolutionCount ?? 0;
   const pendingEnrichmentCount = status?.pendingEnrichmentCount ?? 0;
   const remainingCount = pendingEnrichmentCount + pendingCoordCount;
-  const enrichedPlaceCount = status?.enrichedPlaceCount ?? 0;
-  const approximatePlaceCount = status?.approximatePlaceCount ?? 0;
-  const failedOrUnresolvableCount = status?.failedOrUnresolvableCount ?? 0;
   const enrichmentRunning = status?.enrichmentRunning ?? false;
   const accounts = status?.accounts ?? [];
-  const showDetailsSubline =
-    enrichedPlaceCount > 0 || approximatePlaceCount > 0 || failedOrUnresolvableCount > 0;
 
   return (
     <div
@@ -105,22 +144,13 @@ export function ImportStatusBadge({ mappedCount, status }: ImportStatusBadgeProp
         remainingCount={remainingCount}
       />
 
-      {showDetailsSubline && (
-        <p data-testid="enrichment-progress-summary" className="text-[12px] tabular-nums">
-          <Count value={enrichedPlaceCount} /> enriched
-          {approximatePlaceCount > 0 && (
-            <>
-              {" · "}
-              <Count value={approximatePlaceCount} /> approximate
-            </>
-          )}
-          {failedOrUnresolvableCount > 0 && (
-            <>
-              {" · "}
-              <Count value={failedOrUnresolvableCount} /> skipped
-            </>
-          )}
-        </p>
+      {status && (
+        <EnrichmentSummaryLine
+          enrichedPlaceCount={status.enrichedPlaceCount}
+          approximatePlaceCount={status.approximatePlaceCount}
+          failedOrUnresolvableCount={status.failedOrUnresolvableCount}
+          retryableFailureCount={status.retryableFailureCount}
+        />
       )}
 
       {accounts.length >= 2 && <p>Accounts: {accounts.join(" · ")}</p>}

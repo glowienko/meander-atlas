@@ -179,6 +179,95 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
+    void returnsRateLimitedJobsToTheQueueWithoutSpendingAnAttempt(@TempDir Path tempDir) {
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+        PlaceId placeId = insertApproxPlace(placeRepo, "Budget Spot");
+        UUID jobId = jobRepo.addPendingEnrichment(placeId);
+        catalogPort.anchoredOutcomes.put(
+                placeId, new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited("photon"));
+
+        RunEnrichmentBatch runner =
+                createRunner(tempDir, properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
+
+        EnrichmentBatchResultView result = runner.runBatch(10, false);
+
+        assertThat(result.deferredCount()).isEqualTo(1);
+        assertThat(result.failedCount()).isZero();
+        assertThat(result.skippedCount()).isZero();
+        assertThat(result.remainingPendingCount()).isEqualTo(1);
+        assertThat(jobRepo.statusOf(jobId)).isEqualTo("PENDING");
+        assertThat(jobRepo.attemptsOf(jobId)).isZero();
+        assertThat(jobRepo.outcomeOf(jobId)).isNull();
+    }
+
+    @Test
+    void startBackgroundDrainIfEnabledWaitsForBackoffInsteadOfSpinning(@TempDir Path tempDir) {
+        SteppingClock clock = new SteppingClock();
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+        PlaceId placeId = insertApproxPlace(placeRepo, "Backoff Spot");
+        UUID jobId = jobRepo.addPendingEnrichment(placeId);
+        catalogPort.anchoredOutcomes.put(
+                placeId,
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.TransientFailure("Overpass 504"));
+        RunEnrichmentBatch runner =
+                createRunner(
+                        tempDir, properties(true, 2, 2), placeRepo, jobRepo, catalogPort, clock);
+
+        EnrichmentBatchResultView batch = runner.runBatch(10, false);
+
+        assertThat(batch.failedCount()).isEqualTo(1);
+        assertThat(batch.remainingPendingCount()).isEqualTo(1);
+        assertThat(jobRepo.statusOf(jobId)).isEqualTo("FAILED");
+        assertThat(runner.startBackgroundDrainIfEnabled()).isFalse();
+
+        clock.advance(Duration.ofSeconds(31));
+
+        assertThat(runner.startBackgroundDrainIfEnabled()).isTrue();
+        runner.onShutdown();
+    }
+
+    @Test
+    void marksExhaustedTransportFailuresAsRetryableSkips(@TempDir Path tempDir) {
+        SteppingClock clock = new SteppingClock();
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+        PlaceId placeId = insertApproxPlace(placeRepo, "Throttled Spot");
+        UUID jobId = jobRepo.addPendingEnrichment(placeId);
+        catalogPort.anchoredOutcomes.put(
+                placeId,
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.TransientFailure("overpass: 503"));
+        RunEnrichmentBatch runner =
+                createRunner(
+                        tempDir, properties(true, 2, 1), placeRepo, jobRepo, catalogPort, clock);
+
+        runner.runBatch(5, false);
+
+        assertThat(jobRepo.statusOf(jobId)).isEqualTo("SKIPPED");
+        assertThat(jobRepo.outcomeOf(jobId)).isEqualTo("TRANSPORT_FAILURE");
+    }
+
+    @Test
+    void marksUnmatchedPlacesWithANoMatchOutcome(@TempDir Path tempDir) {
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+        PlaceId placeId = insertApproxPlace(placeRepo, "Nowhere Spot");
+        UUID jobId = jobRepo.addPendingEnrichment(placeId);
+        RunEnrichmentBatch runner =
+                createRunner(tempDir, properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
+
+        runner.runBatch(5, false);
+
+        assertThat(jobRepo.statusOf(jobId)).isEqualTo("SKIPPED");
+        assertThat(jobRepo.outcomeOf(jobId)).isEqualTo("NO_MATCH");
+    }
+
+    @Test
     void enforcesSingleFlightGuardAndDrainsBackgroundAcrossMultipleBatches(@TempDir Path tempDir)
             throws InterruptedException {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();

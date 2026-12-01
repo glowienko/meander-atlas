@@ -5,6 +5,7 @@ import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.UserId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -16,16 +17,19 @@ public class RunStartupIngestionSweep {
     private final MaterializePendingCoordinateJobs materializePendingCoordinateJobs;
     private final RunEnrichmentBatch runEnrichmentBatch;
     private final CurrentUserProvider currentUserProvider;
+    private final boolean autoDrain;
 
     public RunStartupIngestionSweep(
             EnrichmentJobRepository enrichmentJobRepository,
             MaterializePendingCoordinateJobs materializePendingCoordinateJobs,
             RunEnrichmentBatch runEnrichmentBatch,
-            CurrentUserProvider currentUserProvider) {
+            CurrentUserProvider currentUserProvider,
+            @Value("${app.enrichment.auto-drain:true}") boolean autoDrain) {
         this.enrichmentJobRepository = enrichmentJobRepository;
         this.materializePendingCoordinateJobs = materializePendingCoordinateJobs;
         this.runEnrichmentBatch = runEnrichmentBatch;
         this.currentUserProvider = currentUserProvider;
+        this.autoDrain = autoDrain;
     }
 
     public void execute() {
@@ -37,7 +41,7 @@ public class RunStartupIngestionSweep {
                     pendingLookups);
             materializePendingCoordinateJobs.execute();
         }
-        boolean started = runEnrichmentBatch.startBackgroundDrainIfEnabled();
+        boolean started = autoDrain && runEnrichmentBatch.startBackgroundDrainIfEnabled();
         if (started) {
             LOG.info("Startup sweep resumed background open-catalog enrichment");
         }

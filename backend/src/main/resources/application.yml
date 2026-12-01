@@ -85,3 +85,8 @@ app:
     wikipedia-rest-url-template: ${APP_ENRICHMENT_WIKIPEDIA_REST_URL_TEMPLATE:https://{lang}.wikipedia.org/api/rest_v1}
     wikidata-api-url: ${APP_ENRICHMENT_WIKIDATA_URL:https://www.wikidata.org/w/api.php}
     wikimedia-user-agent: ${APP_ENRICHMENT_WIKIMEDIA_USER_AGENT:MeanderAtlas/0.1 (local-personal-atlas)}
+    photon-min-interval-ms: ${APP_ENRICHMENT_PHOTON_MIN_INTERVAL_MS:1100}
+    requeue-cooldown-minutes: ${APP_ENRICHMENT_REQUEUE_COOLDOWN_MINUTES:30}
+    auto-drain: ${APP_ENRICHMENT_AUTO_DRAIN:true}
+    drain-poll-interval-ms: ${APP_ENRICHMENT_DRAIN_POLL_INTERVAL_MS:5000}
+    requeue-poll-interval-ms: ${APP_ENRICHMENT_REQUEUE_POLL_INTERVAL_MS:900000}

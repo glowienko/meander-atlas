@@ -68,12 +68,15 @@ public interface OpenPoiCatalogPort {
     sealed interface EnrichmentLookupOutcome
             permits EnrichmentLookupOutcome.Matched,
                     EnrichmentLookupOutcome.NoMatch,
-                    EnrichmentLookupOutcome.TransientFailure {
+                    EnrichmentLookupOutcome.TransientFailure,
+                    EnrichmentLookupOutcome.RateLimited {
 
         record Matched(OpenPoiMatch match) implements EnrichmentLookupOutcome {}
 
         record NoMatch(String reason) implements EnrichmentLookupOutcome {}
 
         record TransientFailure(String error) implements EnrichmentLookupOutcome {}
+
+        record RateLimited(String provider) implements EnrichmentLookupOutcome {}
     }
 }

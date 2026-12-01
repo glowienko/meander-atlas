@@ -11,6 +11,7 @@ public record ImportStatusSummary(
         int enrichedPlaceCount,
         int approximatePlaceCount,
         int failedOrUnresolvableCount,
+        int retryableFailureCount,
         int completedBatches,
         List<String> accounts,
         @Nullable Instant lastImportedAt) {}

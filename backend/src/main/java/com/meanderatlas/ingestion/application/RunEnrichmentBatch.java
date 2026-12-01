@@ -16,6 +16,7 @@ import com.meanderatlas.ingestion.domain.enrichment.OpenPoiMatcher;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository.ClaimedResolutionJob;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository.PendingCoordinateJob;
+import com.meanderatlas.ingestion.domain.source.ResolutionOutcome;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.CurrentUserProvider;
@@ -129,7 +130,7 @@ public class RunEnrichmentBatch {
             return false;
         }
         UserId userId = currentUserProvider.currentUserId();
-        if (countRemaining(userId) <= 0) {
+        if (countClaimable(userId) <= 0) {
             return false;
         }
         return startDrain(properties.batchSize(), false).startedInBackground();
@@ -155,8 +156,7 @@ public class RunEnrichmentBatch {
             boolean keepGoing = true;
             while (keepGoing && !stopRequested.get()) {
                 EnrichmentBatchResultView batch = runSingleBatch(userId, batchLimit, dryRun);
-                keepGoing =
-                        !dryRun && batch.claimedCount() > 0 && batch.remainingPendingCount() > 0;
+                keepGoing = !dryRun && batch.claimedCount() > 0 && countClaimable(userId) > 0;
             }
         } catch (RuntimeException ex) {
             LOG.error("Background enrichment drain aborted unexpectedly", ex);
@@ -215,6 +215,7 @@ public class RunEnrichmentBatch {
                         stats.upgradedCoords(),
                         stats.upgradedCategory(),
                         stats.photosAdded(),
+                        stats.deferred(),
                         stats.failed(),
                         stats.skipped(),
                         countRemaining(userId));
@@ -280,17 +281,22 @@ public class RunEnrichmentBatch {
     private JobOutcomeEntry resolveCoordinateJob(ClaimedResolutionJob job) {
         PendingCoordinateJob coordinateJob = job.coordinateJob();
         if (coordinateJob == null) {
-            return JobOutcomeEntry.noMatch(job, null, "Missing coordinate lookup record");
+            return JobOutcomeEntry.unresolved(
+                    job, null, "Missing coordinate lookup record", ResolutionOutcome.INVALID_INPUT);
         }
         ImportedPlaceDraft draft = PendingJobMetadataExtractor.extract(coordinateJob);
         if (OpenPoiMatcher.isGenericPlaceholder(draft.canonicalTitle())) {
-            return JobOutcomeEntry.noMatch(job, draft, "Placeholder title cannot be geocoded");
+            return JobOutcomeEntry.unresolved(
+                    job,
+                    draft,
+                    "Placeholder title cannot be geocoded",
+                    ResolutionOutcome.INVALID_INPUT);
         }
         EnrichmentLookupOutcome outcome =
                 openPoiCatalogPort.resolveUnanchored(
                         new UnanchoredLookupTarget(
                                 job.jobId(), draft.canonicalTitle(), draft.url(), null));
-        return new JobOutcomeEntry(job, draft, outcome);
+        return new JobOutcomeEntry(job, draft, outcome, ResolutionOutcome.NO_MATCH);
     }
 
     private BatchStats applyOutcome(JobOutcomeEntry entry) {
@@ -299,8 +305,15 @@ public class RunEnrichmentBatch {
             case EnrichmentLookupOutcome.Matched(OpenPoiMatch match) ->
                     applyMatchedOutcome(job, entry.draft(), match);
             case EnrichmentLookupOutcome.NoMatch(String reason) -> {
-                enrichmentJobRepository.markJobSkipped(job.jobId(), reason);
+                enrichmentJobRepository.markJobSkipped(job.jobId(), reason, entry.noMatchOutcome());
                 yield BatchStats.SKIPPED;
+            }
+            case EnrichmentLookupOutcome.RateLimited(String provider) -> {
+                enrichmentJobRepository.markJobDeferred(
+                        job.jobId(),
+                        "Deferred: " + provider + " request budget exhausted",
+                        clock.instant().plusMillis(properties.photonMinIntervalMs()));
+                yield BatchStats.DEFERRED;
             }
             case EnrichmentLookupOutcome.TransientFailure(String error) -> failOrSkip(job, error);
         };
@@ -308,7 +321,8 @@ public class RunEnrichmentBatch {
 
     private BatchStats failOrSkip(ClaimedResolutionJob job, String error) {
         if (job.attempts() >= Math.max(1, properties.maxRetries())) {
-            enrichmentJobRepository.markJobSkipped(job.jobId(), error);
+            enrichmentJobRepository.markJobSkipped(
+                    job.jobId(), error, ResolutionOutcome.TRANSPORT_FAILURE);
             return BatchStats.SKIPPED;
         }
         Duration backoff =
@@ -368,6 +382,13 @@ public class RunEnrichmentBatch {
         return count == null ? 0 : count;
     }
 
+    private int countClaimable(UserId userId) {
+        Integer count =
+                transactionOperations.execute(
+                        _ -> enrichmentJobRepository.countClaimablePendingJobs(userId));
+        return count == null ? 0 : count;
+    }
+
     private static AnchoredEnrichmentTarget toAnchoredTarget(PlaceEnrichmentTargetView view) {
         return new AnchoredEnrichmentTarget(
                 view.placeId(),
@@ -390,48 +411,4 @@ public class RunEnrichmentBatch {
 
     private record ClaimedBatch(
             List<ClaimedResolutionJob> jobs, Map<PlaceId, PlaceEnrichmentTargetView> targetsById) {}
-
-    private record JobOutcomeEntry(
-            ClaimedResolutionJob job,
-            @Nullable ImportedPlaceDraft draft,
-            EnrichmentLookupOutcome outcome) {
-
-        static JobOutcomeEntry anchored(ClaimedResolutionJob job, EnrichmentLookupOutcome outcome) {
-            return new JobOutcomeEntry(job, null, outcome);
-        }
-
-        static JobOutcomeEntry noMatch(
-                ClaimedResolutionJob job, @Nullable ImportedPlaceDraft draft, String reason) {
-            return new JobOutcomeEntry(job, draft, new EnrichmentLookupOutcome.NoMatch(reason));
-        }
-    }
-
-    private record BatchStats(
-            int matched,
-            int upgradedCoords,
-            int upgradedCategory,
-            int photosAdded,
-            int failed,
-            int skipped) {
-
-        private static final BatchStats ZERO = new BatchStats(0, 0, 0, 0, 0, 0);
-        private static final BatchStats FAILED = new BatchStats(0, 0, 0, 0, 1, 0);
-        private static final BatchStats SKIPPED = new BatchStats(0, 0, 0, 0, 0, 1);
-
-        static BatchStats matched(
-                boolean upgradedCoords, boolean upgradedCategory, boolean photoAdded) {
-            return new BatchStats(
-                    1, upgradedCoords ? 1 : 0, upgradedCategory ? 1 : 0, photoAdded ? 1 : 0, 0, 0);
-        }
-
-        BatchStats add(BatchStats other) {
-            return new BatchStats(
-                    matched + other.matched,
-                    upgradedCoords + other.upgradedCoords,
-                    upgradedCategory + other.upgradedCategory,
-                    photosAdded + other.photosAdded,
-                    failed + other.failed,
-                    skipped + other.skipped);
-        }
-    }
 }

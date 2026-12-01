@@ -5,6 +5,7 @@ import com.meanderatlas.ingestion.ImportFacade;
 import com.meanderatlas.ingestion.ImportStatusView;
 import com.meanderatlas.ingestion.LocalImportSummaryView;
 import com.meanderatlas.ingestion.OfflineMaterializationSummaryView;
+import com.meanderatlas.ingestion.ResolutionRetryView;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.jspecify.annotations.Nullable;
@@ -50,5 +51,10 @@ class ImportController {
         return background
                 ? importFacade.startEnrichmentDrain(limit, dryRun)
                 : importFacade.enrich(limit, dryRun);
+    }
+
+    @PostMapping(path = "/enrichment/retry", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResolutionRetryView retryRetryableEnrichments() {
+        return importFacade.retryRetryableEnrichments();
     }
 }
