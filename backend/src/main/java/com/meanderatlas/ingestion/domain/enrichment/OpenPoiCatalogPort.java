@@ -67,7 +67,8 @@ public interface OpenPoiCatalogPort {
 
     enum EnrichmentProvider {
         OVERPASS("overpass"),
-        PHOTON("photon");
+        PHOTON("photon"),
+        GEOAPIFY("geoapify");
 
         private final String label;
 

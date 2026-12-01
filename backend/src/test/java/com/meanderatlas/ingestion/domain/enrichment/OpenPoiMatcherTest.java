@@ -59,6 +59,39 @@ class OpenPoiMatcherTest {
     }
 
     @Test
+    void derivesCategoryFromGeoapifyCategoriesWhenTheCandidateCarriesThem() {
+        AnchoredEnrichmentTarget target =
+                new AnchoredEnrichmentTarget(
+                        PlaceId.random(),
+                        "Wawel Royal Castle",
+                        new GeoPoint(50.0540, 19.9354),
+                        CoordSource.TAKEOUT,
+                        CategorySource.HEURISTIC,
+                        null,
+                        null,
+                        "PL",
+                        null);
+        OpenPoiCandidate candidate =
+                new OpenPoiCandidate(
+                        null,
+                        "Wawel Royal Castle",
+                        new GeoPoint(50.0541, 19.9355),
+                        Map.of(GeoapifyCategoryMapper.CATEGORIES_TAG, "tourism.attraction"),
+                        "Kraków",
+                        "PL",
+                        "Mo-Su 09:00-17:00");
+
+        Optional<OpenPoiMatch> match = OpenPoiMatcher.matchAnchored(target, List.of(candidate));
+
+        assertThat(match)
+                .hasValueSatisfying(matched -> {
+                    assertThat(matched.category()).isEqualTo(PlaceCategory.LANDMARK);
+                    assertThat(matched.subcategory()).isEqualTo("tourism.attraction");
+                    assertThat(matched.cityName()).isEqualTo("Kraków");
+                });
+    }
+
+    @Test
     void rejectsDistantOrLowNameSimilarityCandidatesOnExactAndApproxAnchors() {
         AnchoredEnrichmentTarget exactTarget =
                 new AnchoredEnrichmentTarget(

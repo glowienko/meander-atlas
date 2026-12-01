@@ -8,6 +8,9 @@ import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceId;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -16,6 +19,7 @@ public final class OpenCatalogTestData {
     public static final String USER_AGENT = "MeanderAtlas/0.1-test";
     public static final String OVERPASS_URL = "https://overpass.example/api/interpreter";
     public static final String PHOTON_URL = "https://photon.example/api";
+    public static final String GEOAPIFY_URL = "https://geoapify.example/v2/places";
     public static final String COMMONS_URL = "https://commons.example/w/api.php";
     public static final String WAWEL_THUMB_URL =
             "https://upload.wikimedia.org/wikipedia/commons/thumb/w/Wawel.jpg";
@@ -33,22 +37,11 @@ public final class OpenCatalogTestData {
     }
 
     public static EnrichmentProperties properties(boolean enabled, int batchSize, int maxRetries) {
-        return new EnrichmentProperties(
-                enabled,
-                batchSize,
-                maxRetries,
-                1000,
-                5000,
-                OVERPASS_URL,
-                EnrichmentProperties.DEFAULT_OVERPASS_MIRRORS,
-                PHOTON_URL,
-                COMMONS_URL,
-                "https://{lang}.wikipedia.example/api/rest_v1",
-                "https://wikidata.example/w/api.php",
-                USER_AGENT,
-                0,
-                0,
-                30);
+        return properties(enabled, batchSize, maxRetries, "");
+    }
+
+    public static EnrichmentProperties propertiesWithGeoapify(String geoapifyApiKey) {
+        return properties(true, 25, 2, geoapifyApiKey);
     }
 
     public static EnrichmentProperties propertiesWithOverpass(
@@ -56,6 +49,16 @@ public final class OpenCatalogTestData {
             String overpassMirrors,
             long overpassMinIntervalMs,
             long photonMinIntervalMs) {
+        return propertiesWithOverpass(
+                overpassUrl, overpassMirrors, overpassMinIntervalMs, photonMinIntervalMs, 0);
+    }
+
+    public static EnrichmentProperties propertiesWithOverpass(
+            String overpassUrl,
+            String overpassMirrors,
+            long overpassMinIntervalMs,
+            long photonMinIntervalMs,
+            long geoapifyMinIntervalMs) {
         return new EnrichmentProperties(
                 true,
                 25,
@@ -71,6 +74,36 @@ public final class OpenCatalogTestData {
                 USER_AGENT,
                 overpassMinIntervalMs,
                 photonMinIntervalMs,
+                GEOAPIFY_URL,
+                "",
+                150,
+                geoapifyMinIntervalMs,
+                false,
+                30);
+    }
+
+    private static EnrichmentProperties properties(
+            boolean enabled, int batchSize, int maxRetries, String geoapifyApiKey) {
+        return new EnrichmentProperties(
+                enabled,
+                batchSize,
+                maxRetries,
+                1000,
+                5000,
+                OVERPASS_URL,
+                EnrichmentProperties.DEFAULT_OVERPASS_MIRRORS,
+                PHOTON_URL,
+                COMMONS_URL,
+                "https://{lang}.wikipedia.example/api/rest_v1",
+                "https://wikidata.example/w/api.php",
+                USER_AGENT,
+                0,
+                0,
+                GEOAPIFY_URL,
+                geoapifyApiKey,
+                150,
+                0,
+                false,
                 30);
     }
 
@@ -145,6 +178,77 @@ public final class OpenCatalogTestData {
 
     public static String photonResponse(Object... features) {
         return json(Map.of("features", List.of(features)));
+    }
+
+    public static Map<String, Object> geoapifyPoi(
+            String name,
+            String city,
+            String countryCode,
+            double lat,
+            double lon,
+            List<String> categories) {
+        return geoapifyProperties(name, city, countryCode, lat, lon, categories, null, null);
+    }
+
+    public static Map<String, Object> geoapifyPoiWithHours(
+            String name,
+            String city,
+            String countryCode,
+            double lat,
+            double lon,
+            List<String> categories,
+            String openingHours) {
+        return geoapifyProperties(
+                name, city, countryCode, lat, lon, categories, openingHours, null);
+    }
+
+    public static Map<String, Object> geoapifyPoiWithDatasource(
+            String name,
+            String city,
+            String countryCode,
+            double lat,
+            double lon,
+            List<String> categories,
+            Map<String, String> datasource) {
+        return geoapifyProperties(name, city, countryCode, lat, lon, categories, null, datasource);
+    }
+
+    public static Map<String, Object> geoapifyFeature(Map<String, Object> properties) {
+        return Map.of("properties", properties);
+    }
+
+    public static String geoapifyResponse(List<Map<String, Object>> features) {
+        return json(Map.of("features", features));
+    }
+
+    private static Map<String, Object> geoapifyProperties(
+            String name,
+            String city,
+            String countryCode,
+            double lat,
+            double lon,
+            List<String> categories,
+            @Nullable String openingHours,
+            @Nullable Map<String, String> datasource) {
+        Stream<Stream<Map<String, Object>>> parts =
+                Stream.of(
+                        Stream.of(
+                                Map.<String, Object>of(
+                                        "name", name,
+                                        "city", city,
+                                        "country_code", countryCode,
+                                        "lat", lat,
+                                        "lon", lon,
+                                        "categories", categories)),
+                        Optional.ofNullable(openingHours)
+                                .map(hours -> Map.<String, Object>of("opening_hours", hours))
+                                .stream(),
+                        Optional.ofNullable(datasource)
+                                .map(source -> Map.<String, Object>of("datasource", source))
+                                .stream());
+        return parts.flatMap(part -> part)
+                .flatMap(map -> map.entrySet().stream())
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     public static String commonsThumbResponse(String thumbUrl) {

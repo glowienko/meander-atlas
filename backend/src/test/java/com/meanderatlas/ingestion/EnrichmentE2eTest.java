@@ -5,6 +5,9 @@ import static com.meanderatlas.ingestion.OpenCatalogTestData.EMPTY_GEOSEARCH;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.NO_FEATURES;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.WAWEL_THUMB_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.commonsThumbResponse;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geoapifyFeature;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geoapifyPoiWithHours;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geoapifyResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.geosearchHit;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.geosearchResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.overpassResponse;
@@ -75,8 +78,11 @@ class EnrichmentE2eTest {
     private static int mockPort;
     private static volatile boolean overpassTimedOut;
     private static volatile boolean overpassMirror1BadGateway;
+    private static volatile boolean overpassMirror2BadGateway;
+    private static volatile boolean geoapifyHasThePlace;
     private static final AtomicInteger OVERPASS_MIRROR_1_CALLS = new AtomicInteger();
     private static final AtomicInteger OVERPASS_MIRROR_2_CALLS = new AtomicInteger();
+    private static final AtomicInteger GEOAPIFY_CALLS = new AtomicInteger();
 
     @LocalServerPort private int port;
 
@@ -95,6 +101,7 @@ class EnrichmentE2eTest {
         mockApiServer.createContext("/overpass-mirror-1", EnrichmentE2eTest::handleOverpassMirror1);
         mockApiServer.createContext("/overpass-mirror-2", EnrichmentE2eTest::handleOverpassMirror2);
         mockApiServer.createContext("/photon", EnrichmentE2eTest::handlePhoton);
+        mockApiServer.createContext("/geoapify", EnrichmentE2eTest::handleGeoapify);
         mockApiServer.createContext("/commons", EnrichmentE2eTest::handleCommons);
         mockApiServer.createContext("/wiki", EnrichmentE2eTest::handleWikipedia);
         mockApiServer.createContext("/wikidata", EnrichmentE2eTest::handleWikidata);
@@ -126,6 +133,9 @@ class EnrichmentE2eTest {
                 "app.enrichment.overpass-mirrors",
                 () -> baseUrl + "/overpass-mirror-1," + baseUrl + "/overpass-mirror-2");
         registry.add("app.enrichment.photon-url", () -> baseUrl + "/photon");
+        registry.add("app.enrichment.geoapify-url", () -> baseUrl + "/geoapify");
+        registry.add("app.enrichment.geoapify-api-key", () -> "test-key");
+        registry.add("app.enrichment.geoapify-min-interval-ms", () -> "0");
         registry.add("app.enrichment.wikimedia-commons-api-url", () -> baseUrl + "/commons");
         registry.add("app.enrichment.wikipedia-rest-url-template", () -> baseUrl + "/wiki/{lang}");
         registry.add("app.enrichment.wikidata-api-url", () -> baseUrl + "/wikidata");
@@ -142,8 +152,11 @@ class EnrichmentE2eTest {
         jdbc.update("DELETE FROM region_boundaries", Map.of());
         overpassTimedOut = false;
         overpassMirror1BadGateway = false;
+        overpassMirror2BadGateway = false;
+        geoapifyHasThePlace = false;
         OVERPASS_MIRROR_1_CALLS.set(0);
         OVERPASS_MIRROR_2_CALLS.set(0);
+        GEOAPIFY_CALLS.set(0);
     }
 
     @Test
@@ -541,6 +554,66 @@ class EnrichmentE2eTest {
         assertThat(barbakan.photoUrl()).isEqualTo(BARBAKAN_THUMB_URL);
     }
 
+    @Test
+    void fallsBackToGeoapifyWhenEveryOverpassMirrorIsUnavailable() {
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        UUID placeId =
+                insertPlace(
+                        "Wawel Royal Castle",
+                        50.0540,
+                        19.9354,
+                        "TAKEOUT_S2_APPROX",
+                        "UNCATEGORIZED",
+                        "HEURISTIC");
+        insertEnrichJob(placeId);
+        overpassMirror1BadGateway = true;
+        overpassMirror2BadGateway = true;
+        geoapifyHasThePlace = true;
+
+        EnrichmentBatchResultView result =
+                client.post()
+                        .uri("/api/v1/imports/enrich?limit=10&dryRun=false")
+                        .retrieve()
+                        .body(EnrichmentBatchResultView.class);
+
+        assertThat(result).isNotNull();
+        assertThat(result.matchedCount()).isEqualTo(1);
+        assertThat(result.failedCount()).isZero();
+        assertThat(result.skippedCount()).isZero();
+        assertThat(GEOAPIFY_CALLS.get()).isEqualTo(1);
+        assertThat(OVERPASS_MIRROR_1_CALLS.get()).isEqualTo(1);
+        assertThat(OVERPASS_MIRROR_2_CALLS.get()).isEqualTo(1);
+        assertThat(jobStatusOf(placeId)).isEqualTo("COMPLETED");
+
+        Map<String, @Nullable Object> row =
+                jdbc.queryForMap(
+                        """
+                        SELECT coord_source, category, category_source, city_name,
+                               opening_hours_json::text AS opening_hours
+                        FROM places WHERE id = :id
+                        """,
+                        Map.of("id", placeId));
+        assertThat(row)
+                .containsEntry("coord_source", "OPEN_CATALOG")
+                .containsEntry("category", "LANDMARK")
+                .containsEntry("category_source", "OPEN_CATALOG")
+                .containsEntry("city_name", "Kraków");
+        assertThat(Objects.requireNonNull((String) row.get("opening_hours")))
+                .contains("Mo-Su 09:00-17:00");
+
+        AtlasPlacesResponse placesResponse =
+                client.get().uri("/api/v1/atlas/places").retrieve().body(AtlasPlacesResponse.class);
+        assertThat(placesResponse).isNotNull();
+        AtlasPlaceView wawel = findByName(placesResponse.places(), "Wawel Royal Castle");
+        assertThat(wawel.coordSource()).isEqualTo(CoordSource.OPEN_CATALOG);
+        assertThat(wawel.lat()).isCloseTo(50.0541, within(1e-4));
+        assertThat(wawel.lng()).isCloseTo(19.9355, within(1e-4));
+        assertThat(wawel.category()).isEqualTo(PlaceCategory.LANDMARK);
+        assertThat(wawel.categorySource()).isEqualTo(CategorySource.OPEN_CATALOG);
+        assertThat(wawel.cityName()).isEqualTo("Kraków");
+    }
+
     @Nullable String jobOutcomeOf(UUID placeId) {
         return jdbc.queryForObject(
                 "SELECT outcome FROM resolution_jobs WHERE place_id = :placeId",
@@ -731,6 +804,10 @@ class EnrichmentE2eTest {
 
     private static void handleOverpassMirror2(HttpExchange exchange) throws IOException {
         OVERPASS_MIRROR_2_CALLS.incrementAndGet();
+        if (overpassMirror2BadGateway) {
+            respondStatus(exchange, 502, "{\"error\":\"bad gateway\"}");
+            return;
+        }
         handleOverpass(exchange);
     }
 
@@ -791,6 +868,27 @@ class EnrichmentE2eTest {
                                                 19.9373))
                                 : NO_FEATURES;
         respondJson(exchange, body);
+    }
+
+    private static void handleGeoapify(HttpExchange exchange) throws IOException {
+        GEOAPIFY_CALLS.incrementAndGet();
+        if (!geoapifyHasThePlace) {
+            respondStatus(exchange, 502, "{\"error\":\"geoapify unavailable\"}");
+            return;
+        }
+        respondJson(
+                exchange,
+                geoapifyResponse(
+                        List.of(
+                                geoapifyFeature(
+                                        geoapifyPoiWithHours(
+                                                "Wawel Royal Castle",
+                                                "Kraków",
+                                                "PL",
+                                                50.0541,
+                                                19.9355,
+                                                List.of("tourism.sights.castle"),
+                                                "Mo-Su 09:00-17:00")))));
     }
 
     private static void handleCommons(HttpExchange exchange) throws IOException {

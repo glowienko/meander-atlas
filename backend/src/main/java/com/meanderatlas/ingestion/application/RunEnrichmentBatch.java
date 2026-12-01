@@ -319,6 +319,7 @@ public class RunEnrichmentBatch {
                         switch (provider) {
                             case OVERPASS -> properties.overpassMinIntervalMs();
                             case PHOTON -> properties.photonMinIntervalMs();
+                            case GEOAPIFY -> properties.geoapifyMinIntervalMs();
                         };
                 enrichmentJobRepository.markJobDeferred(
                         job.jobId(),

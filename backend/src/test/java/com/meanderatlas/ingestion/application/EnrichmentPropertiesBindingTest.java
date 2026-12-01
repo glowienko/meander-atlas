@@ -47,6 +47,33 @@ class EnrichmentPropertiesBindingTest {
                 });
     }
 
+    @Test
+    void bindsGeoapifyFallbackDefaultsAndExplicitOverrides() {
+        runner.run(context -> {
+            EnrichmentProperties props = context.getBean(EnrichmentProperties.class);
+            assertThat(props.geoapifyUrl()).isEqualTo("https://api.geoapify.com/v2/places");
+            assertThat(props.geoapifyApiKey()).isEmpty();
+            assertThat(props.geoapifyDailyRequestLimit()).isEqualTo(150);
+            assertThat(props.geoapifyMinIntervalMs()).isEqualTo(1100L);
+            assertThat(props.geoapifyDetailsEnabled()).isFalse();
+        });
+
+        runner.withPropertyValues(
+                        "app.enrichment.geoapify-url=https://geoapify.example/v2/places",
+                        "app.enrichment.geoapify-api-key=test-key",
+                        "app.enrichment.geoapify-daily-request-limit=42",
+                        "app.enrichment.geoapify-min-interval-ms=900",
+                        "app.enrichment.geoapify-details-enabled=true")
+                .run(context -> {
+                    EnrichmentProperties props = context.getBean(EnrichmentProperties.class);
+                    assertThat(props.geoapifyUrl()).isEqualTo("https://geoapify.example/v2/places");
+                    assertThat(props.geoapifyApiKey()).isEqualTo("test-key");
+                    assertThat(props.geoapifyDailyRequestLimit()).isEqualTo(42);
+                    assertThat(props.geoapifyMinIntervalMs()).isEqualTo(900L);
+                    assertThat(props.geoapifyDetailsEnabled()).isTrue();
+                });
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EnableConfigurationProperties(EnrichmentProperties.class)
     static class PropertiesConfig {}

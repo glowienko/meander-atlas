@@ -335,7 +335,9 @@ public final class OpenPoiMatcher {
             double distanceMeters) {
 
         OpenPoiMatch toMatch() {
-            OsmCategoryMapping mapping = OsmTagCategoryMapper.map(candidate.tags());
+            OsmCategoryMapping mapping =
+                    GeoapifyCategoryMapper.mappingOf(candidate.tags())
+                            .orElseGet(() -> OsmTagCategoryMapper.map(candidate.tags()));
             return new OpenPoiMatch(
                     candidate,
                     combinedScore,
