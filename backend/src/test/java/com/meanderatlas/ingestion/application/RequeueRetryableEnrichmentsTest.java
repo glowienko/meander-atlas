@@ -3,14 +3,11 @@ package com.meanderatlas.ingestion.application;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.properties;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meanderatlas.ingestion.SteppingClock;
 import com.meanderatlas.ingestion.domain.source.ResolutionOutcome;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -70,28 +67,5 @@ class RequeueRetryableEnrichmentsTest {
         UUID jobId = jobRepo.addPendingEnrichment(PlaceId.random());
         jobRepo.markJobSkipped(jobId, outcome.name(), outcome);
         return jobId;
-    }
-
-    private static final class SteppingClock extends Clock {
-        private Instant now = Instant.parse("2026-01-01T00:00:00Z");
-
-        void advance(Duration duration) {
-            now = now.plus(duration);
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
     }
 }

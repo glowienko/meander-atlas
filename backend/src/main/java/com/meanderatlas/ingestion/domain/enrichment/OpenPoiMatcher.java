@@ -66,6 +66,10 @@ public final class OpenPoiMatcher {
         return nameSimilarity(normalizeName(first), normalizeName(second));
     }
 
+    public static String normalizeTitle(@Nullable String raw) {
+        return normalizeName(raw);
+    }
+
     public static Optional<OpenPoiMatch> matchReverseGeocoded(
             GeoPoint targetCoordinates, List<OpenPoiCandidate> candidates) {
         if (candidates.isEmpty()) {

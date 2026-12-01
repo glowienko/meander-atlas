@@ -1,6 +1,7 @@
 package com.meanderatlas.ingestion.adapter.http;
 
 import com.meanderatlas.ingestion.domain.TextNormalizer;
+import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.shared.GeoPoint;
 import java.net.URI;
 import java.util.Locale;
@@ -100,8 +101,15 @@ final class OpenDataHttp {
 
     static final class RateLimitedException extends RuntimeException {
 
-        RateLimitedException(String provider) {
-            super(provider);
+        private final EnrichmentProvider provider;
+
+        RateLimitedException(EnrichmentProvider provider) {
+            super(provider.label());
+            this.provider = provider;
+        }
+
+        EnrichmentProvider provider() {
+            return provider;
         }
     }
 }

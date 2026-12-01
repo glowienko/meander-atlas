@@ -231,6 +231,7 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
         if (state != null) {
             state.status = "PENDING";
             state.attempts = Math.max(0, state.attempts - 1);
+            state.outcome = null;
             state.lastError = reason;
             state.nextRunAt = nextRunAt;
             state.updatedAt = clock.instant();

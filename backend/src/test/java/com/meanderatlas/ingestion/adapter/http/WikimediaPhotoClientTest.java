@@ -196,9 +196,48 @@ class WikimediaPhotoClientTest {
         server.expect(
                         requestTo(
                                 "https://en.wikipedia.example/w/api.php?action=query&list=geosearch&gscoord=50.065400%7C19.941600&gsradius=250&gslimit=3&format=json"))
+                .andRespond(
+                        withSuccess(
+                                geosearchResponse(geosearchHit(202, "Kraków Barbican", 140.0)),
+                                MediaType.APPLICATION_JSON));
+        assertThat(client.resolveByGeosearch(List.of("Kraków Barbican"), barbakanCoords).photoUrl())
+                .isNull();
+        server.verify();
+        server.reset();
+
+        server.expect(
+                        requestTo(
+                                "https://en.wikipedia.example/w/api.php?action=query&list=geosearch&gscoord=50.065400%7C19.941600&gsradius=250&gslimit=3&format=json"))
                 .andRespond(withSuccess(EMPTY_GEOSEARCH, MediaType.APPLICATION_JSON));
         assertThat(client.resolveByGeosearch(List.of("Barbakan"), barbakanCoords).photoUrl())
                 .isNull();
         server.verify();
+    }
+
+    @Test
+    void rejectsAmbiguousOrGenericGeosearchTitleMatchesAndAcceptsConfidentLandmarks() {
+        assertThat(
+                        WikimediaPhotoClient.confidentTitleMatchScore(
+                                "Wawel Royal Castle", "Wawel Castle"))
+                .isPresent();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Colosseum", "Colosseum"))
+                .isPresent();
+
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Park", "Park Krakowski"))
+                .isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Park", "Park")).isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Cafe", "Cafe Camelot")).isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Church", "Church of St. Mary"))
+                .isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Wawel", "Wawel Dragon"))
+                .isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Kraków", "Main Square, Kraków"))
+                .isEmpty();
+        assertThat(
+                        WikimediaPhotoClient.confidentTitleMatchScore(
+                                "St. Mary's Basilica", "St. Mary's Church"))
+                .isEmpty();
+        assertThat(WikimediaPhotoClient.confidentTitleMatchScore("Old Church", "Old Church Square"))
+                .isEmpty();
     }
 }

@@ -65,6 +65,21 @@ public interface OpenPoiCatalogPort {
         }
     }
 
+    enum EnrichmentProvider {
+        OVERPASS("overpass"),
+        PHOTON("photon");
+
+        private final String label;
+
+        EnrichmentProvider(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
     sealed interface EnrichmentLookupOutcome
             permits EnrichmentLookupOutcome.Matched,
                     EnrichmentLookupOutcome.NoMatch,
@@ -77,6 +92,6 @@ public interface OpenPoiCatalogPort {
 
         record TransientFailure(String error) implements EnrichmentLookupOutcome {}
 
-        record RateLimited(String provider) implements EnrichmentLookupOutcome {}
+        record RateLimited(EnrichmentProvider provider) implements EnrichmentLookupOutcome {}
     }
 }

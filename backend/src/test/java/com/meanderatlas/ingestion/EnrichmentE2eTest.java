@@ -474,6 +474,8 @@ class EnrichmentE2eTest {
         assertThat(firstAttempt).isNotNull();
         assertThat(firstAttempt.failedCount()).isEqualTo(1);
         assertThat(jobOutcomeOf(placeId)).isEqualTo("TRANSPORT_FAILURE");
+        assertThat(OVERPASS_MIRROR_1_CALLS.get()).isEqualTo(1);
+        assertThat(OVERPASS_MIRROR_2_CALLS.get()).isEqualTo(1);
 
         jdbc.update(
                 "UPDATE resolution_jobs SET next_run_at = now() WHERE user_id = :userId",

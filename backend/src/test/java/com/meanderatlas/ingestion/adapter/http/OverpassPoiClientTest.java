@@ -21,6 +21,7 @@ import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.OpenDataResponseExce
 import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.RateLimitedException;
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
+import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
 import com.meanderatlas.shared.CoordSource;
 import java.io.IOException;
@@ -122,11 +123,13 @@ class OverpassPoiClientTest {
     }
 
     @Test
-    void rejectsTimeoutRemarkAndMalformedJsonAndPropagatesHttpErrors() {
+    void rejectsTimeoutRemarkBlankOrMalformedResponsesAndMapsFinal429ToRateLimited() {
         assertThatThrownBy(() ->
                         OverpassPoiClient.parseResponse(
                                 OpenDataHttp.readTree(
                                         "{\"elements\":[],\"remark\":\"runtime error: Query timed out\"}")))
+                .isInstanceOf(OpenDataResponseException.class);
+        assertThatThrownBy(() -> OverpassPoiClient.parseResponse(OpenDataHttp.readTree("")))
                 .isInstanceOf(OpenDataResponseException.class);
         assertThatThrownBy(() -> OpenDataHttp.readTree("{not-json"))
                 .isInstanceOf(OpenDataResponseException.class);
@@ -142,12 +145,14 @@ class OverpassPoiClientTest {
         AnchoredEnrichmentTarget target =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, null);
         assertThatThrownBy(() -> client.fetchBatch(List.of(target)))
-                .isInstanceOf(HttpClientErrorException.TooManyRequests.class);
+                .isInstanceOfSatisfying(
+                        RateLimitedException.class,
+                        ex -> assertThat(ex.provider()).isEqualTo(EnrichmentProvider.OVERPASS));
         server.verify();
     }
 
     @Test
-    void rotatesAcrossMirrorsOn5xx429AndTransportErrorsAndStopsOn400() {
+    void rotatesAtMostOncePerMirrorOnFailoverErrorsStopsOn400AndDefersWhenAllReturn429() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         EnrichmentProperties mirrorProps =
@@ -155,6 +160,10 @@ class OverpassPoiClientTest {
                         "", MIRROR_1 + ", " + MIRROR_2 + ", " + MIRROR_3 + ", " + MIRROR_1, 0, 0);
         assertThat(mirrorProps.resolvedOverpassEndpoints())
                 .containsExactly(MIRROR_1, MIRROR_2, MIRROR_3);
+        assertThat(
+                        propertiesWithOverpass(OVERPASS_URL, MIRROR_1 + "," + MIRROR_2, 0, 0)
+                                .resolvedOverpassEndpoints())
+                .containsExactly(OVERPASS_URL);
         assertThat(propertiesWithOverpass("", " , ", 0, 0).resolvedOverpassEndpoints())
                 .containsExactly(EnrichmentProperties.DEFAULT_OVERPASS_URL);
 
@@ -164,7 +173,7 @@ class OverpassPoiClientTest {
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
 
         server.expect(requestTo(MIRROR_1)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
-        server.expect(requestTo(MIRROR_2)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        server.expect(requestTo(MIRROR_2)).andRespond(withStatus(HttpStatus.NOT_FOUND));
         server.expect(requestTo(MIRROR_3))
                 .andRespond(
                         withSuccess(
@@ -183,7 +192,8 @@ class OverpassPoiClientTest {
         assertThat(recovered.getFirst().osmId()).isEqualTo("node/7");
 
         server.expect(requestTo(MIRROR_1)).andRespond(withException(new IOException("reset")));
-        server.expect(requestTo(MIRROR_2))
+        server.expect(requestTo(MIRROR_2)).andRespond(withSuccess("", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(MIRROR_3))
                 .andRespond(withSuccess(overpassResponse(), MediaType.APPLICATION_JSON));
         assertThat(client.fetchBatch(List.of(target))).isEmpty();
         server.verify();
@@ -192,6 +202,16 @@ class OverpassPoiClientTest {
         server.expect(requestTo(MIRROR_1)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> client.fetchBatch(List.of(target)))
                 .isInstanceOf(HttpClientErrorException.BadRequest.class);
+        server.verify();
+        server.reset();
+
+        server.expect(requestTo(MIRROR_1)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        server.expect(requestTo(MIRROR_2)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        server.expect(requestTo(MIRROR_3)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        assertThatThrownBy(() -> client.fetchBatch(List.of(target)))
+                .isInstanceOfSatisfying(
+                        RateLimitedException.class,
+                        ex -> assertThat(ex.provider()).isEqualTo(EnrichmentProvider.OVERPASS));
         server.verify();
         server.reset();
 
@@ -219,8 +239,9 @@ class OverpassPoiClientTest {
         assertThat(client.fetchBatch(List.of(target))).isEmpty();
         server.verify();
         assertThatThrownBy(() -> client.fetchBatch(List.of(target)))
-                .isInstanceOf(RateLimitedException.class)
-                .hasMessage("overpass");
+                .isInstanceOfSatisfying(
+                        RateLimitedException.class,
+                        ex -> assertThat(ex.provider()).isEqualTo(EnrichmentProvider.OVERPASS));
     }
 
     private static OverpassRequestBudget unrestrictedBudget() {

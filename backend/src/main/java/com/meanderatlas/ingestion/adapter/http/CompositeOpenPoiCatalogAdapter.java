@@ -70,7 +70,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                 () ->
                         OpenPoiMatcher.matchUnanchored(
                                         target, photonPoiClient.search(target.rawTitle(), null))
-                                .map(match -> matched(match, null))
+                                .map(match -> matched(match, null, false))
                                 .orElseGet(() ->
                                         new EnrichmentLookupOutcome.NoMatch(
                                                 "No confident global match in Photon")));
@@ -82,9 +82,9 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
         try {
             overpassCandidates = overpassPoiClient.fetchBatch(batch);
         } catch (OpenDataHttp.RateLimitedException ex) {
-            String provider = Objects.requireNonNullElse(ex.getMessage(), "overpass");
-            EnrichmentLookupOutcome rateLimited = new EnrichmentLookupOutcome.RateLimited(provider);
-            LOG.info("Overpass batch deferred for {} request budget", provider);
+            EnrichmentLookupOutcome rateLimited =
+                    new EnrichmentLookupOutcome.RateLimited(ex.provider());
+            LOG.info("Overpass batch deferred for {} request budget", ex.provider().label());
             return batch.stream().map(target -> Map.entry(target.placeId(), rateLimited));
         } catch (RestClientException | OpenDataResponseException ex) {
             EnrichmentLookupOutcome overpassFailure =
@@ -100,7 +100,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                         Map.entry(
                                 target.placeId(),
                                 OpenPoiMatcher.matchAnchored(target, overpassCandidates)
-                                        .map(match -> matched(match, target.photoUrl()))
+                                        .map(match -> matched(match, target.photoUrl(), true))
                                         .orElseGet(() ->
                                                 resolveViaPhoton(
                                                         target,
@@ -117,7 +117,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                                         target,
                                         photonPoiClient.search(
                                                 target.canonicalName(), target.coordinates()))
-                                .map(match -> matched(match, target.photoUrl()))
+                                .map(match -> matched(match, target.photoUrl(), false))
                                 .orElse(whenUnmatched));
     }
 
@@ -128,7 +128,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                         OpenPoiMatcher.matchReverseGeocoded(
                                         target.coordinates(),
                                         photonPoiClient.reverse(target.coordinates()))
-                                .map(match -> matched(match, target.photoUrl()))
+                                .map(match -> matched(match, target.photoUrl(), false))
                                 .orElseGet(() ->
                                         new EnrichmentLookupOutcome.NoMatch(
                                                 "No reverse-geocoded place near coordinates")));
@@ -139,9 +139,8 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
         try {
             return action.get();
         } catch (OpenDataHttp.RateLimitedException ex) {
-            String provider = Objects.requireNonNullElse(ex.getMessage(), source);
-            LOG.info("Enrichment lookup deferred for {} minute budget", provider);
-            return new EnrichmentLookupOutcome.RateLimited(provider);
+            LOG.info("Enrichment lookup deferred for {} request budget", ex.provider().label());
+            return new EnrichmentLookupOutcome.RateLimited(ex.provider());
         } catch (RestClientException | OpenDataResponseException ex) {
             String error = describe(source, ex);
             LOG.warn("Enrichment lookup failed: {}", error);
@@ -149,26 +148,33 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
         }
     }
 
-    private EnrichmentLookupOutcome matched(OpenPoiMatch match, @Nullable String existingPhotoUrl) {
-        return new EnrichmentLookupOutcome.Matched(attachPhotoIfEligible(match, existingPhotoUrl));
+    private EnrichmentLookupOutcome matched(
+            OpenPoiMatch match, @Nullable String existingPhotoUrl, boolean allowGeosearch) {
+        return new EnrichmentLookupOutcome.Matched(
+                attachPhotoIfEligible(match, existingPhotoUrl, allowGeosearch));
     }
 
     private OpenPoiMatch attachPhotoIfEligible(
-            OpenPoiMatch match, @Nullable String existingPhotoUrl) {
-        boolean needsPhoto = existingPhotoUrl == null || existingPhotoUrl.isBlank();
-        if (!needsPhoto) {
+            OpenPoiMatch match, @Nullable String existingPhotoUrl, boolean allowGeosearch) {
+        if (existingPhotoUrl != null && !existingPhotoUrl.isBlank()) {
             return match;
         }
         Map<String, String> tags = match.candidate().tags();
         boolean hasPhotoTags = tags.keySet().stream().anyMatch(PHOTO_TAG_KEYS::contains);
+        if (!hasPhotoTags && !allowGeosearch) {
+            return match;
+        }
         try {
-            PhotoLookupResult result =
-                    hasPhotoTags
-                            ? wikimediaPhotoClient.resolve(tags)
-                            : wikimediaPhotoClient.resolveByGeosearch(
-                                    geosearchNames(match.candidate()),
-                                    match.candidate().coordinates());
-            return Optional.ofNullable(result.photoUrl()).map(match::withPhotoUrl).orElse(match);
+            String photoUrl = hasPhotoTags ? wikimediaPhotoClient.resolve(tags).photoUrl() : null;
+            if (photoUrl == null && allowGeosearch) {
+                photoUrl =
+                        wikimediaPhotoClient
+                                .resolveByGeosearch(
+                                        geosearchNames(match.candidate()),
+                                        match.candidate().coordinates())
+                                .photoUrl();
+            }
+            return Optional.ofNullable(photoUrl).map(match::withPhotoUrl).orElse(match);
         } catch (RestClientException | OpenDataResponseException ex) {
             LOG.warn("Keeping match without photo ({})", describe("wikimedia", ex));
             return match;

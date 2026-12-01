@@ -7,12 +7,15 @@ import com.meanderatlas.ingestion.domain.enrichment.OpenPoiMatcher;
 import com.meanderatlas.shared.GeoPoint;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -31,7 +34,42 @@ class WikimediaPhotoClient {
     private static final int GEOSEARCH_RADIUS_METERS = 250;
     private static final int GEOSEARCH_LIMIT = 3;
     private static final int GEOSEARCH_THUMB_SIZE_PX = 800;
-    private static final double GEOSEARCH_MIN_TITLE_SIMILARITY = 0.60;
+    private static final double GEOSEARCH_MAX_MATCH_DISTANCE_METERS = 100.0;
+    private static final double GEOSEARCH_MIN_TITLE_SIMILARITY = 0.85;
+    private static final int MIN_DISTINCTIVE_TOKEN_LENGTH = 4;
+    private static final Set<String> GENERIC_VENUE_TOKENS =
+            Set.of(
+                    "park",
+                    "cafe",
+                    "coffee",
+                    "church",
+                    "hotel",
+                    "hostel",
+                    "restaurant",
+                    "museum",
+                    "square",
+                    "station",
+                    "bar",
+                    "pub",
+                    "market",
+                    "castle",
+                    "palace",
+                    "bridge",
+                    "beach",
+                    "garden",
+                    "basilica",
+                    "cathedral",
+                    "tower",
+                    "gate",
+                    "monument",
+                    "rynek",
+                    "kosciol",
+                    "kawiarnia",
+                    "zamek",
+                    "plac",
+                    "muzeum",
+                    "restauracja",
+                    "dworzec");
     private static final Pattern WIKIPEDIA_LANG_PATTERN =
             Pattern.compile("^[a-z]{2,12}(?:-[a-z]+)?$");
     private static final Pattern WIKIDATA_QID_PATTERN = Pattern.compile("^Q[0-9]+$");
@@ -90,6 +128,30 @@ class WikimediaPhotoClient {
                 && url.startsWith(UPLOAD_WIKIMEDIA_PREFIX);
     }
 
+    static OptionalDouble confidentTitleMatchScore(String candidateName, String wikiTitle) {
+        String normCandidate = OpenPoiMatcher.normalizeTitle(candidateName);
+        String normWiki = OpenPoiMatcher.normalizeTitle(wikiTitle);
+        if (normCandidate.isEmpty() || normWiki.isEmpty()) {
+            return OptionalDouble.empty();
+        }
+        List<String> candidateTokens = splitTokens(normCandidate);
+        List<String> wikiTokens = splitTokens(normWiki);
+        if (normCandidate.equals(normWiki)) {
+            boolean singleGeneric =
+                    candidateTokens.size() == 1 && GENERIC_VENUE_TOKENS.contains(normCandidate);
+            return singleGeneric ? OptionalDouble.empty() : OptionalDouble.of(1.0);
+        }
+        if (candidateTokens.size() < 2 || wikiTokens.size() < 2) {
+            return OptionalDouble.empty();
+        }
+        double score = OpenPoiMatcher.titleSimilarity(normCandidate, normWiki);
+        if (score < GEOSEARCH_MIN_TITLE_SIMILARITY
+                || !sharesDistinctiveToken(candidateTokens, wikiTokens)) {
+            return OptionalDouble.empty();
+        }
+        return OptionalDouble.of(score);
+    }
+
     private Optional<GeosearchHit> findMatchingGeosearchPage(
             String actionApiUrl, List<String> candidateNames, GeoPoint coordinates) {
         URI uri =
@@ -114,7 +176,6 @@ class WikimediaPhotoClient {
         return StreamSupport.stream(hits.spliterator(), false)
                 .map(node -> parseGeosearchHit(node, candidateNames))
                 .flatMap(Optional::stream)
-                .filter(hit -> hit.similarity() >= GEOSEARCH_MIN_TITLE_SIMILARITY)
                 .min(
                         Comparator.comparingDouble(GeosearchHit::similarity)
                                 .reversed()
@@ -126,16 +187,30 @@ class WikimediaPhotoClient {
             JsonNode node, List<String> candidateNames) {
         long pageId = node.path("pageid").asLong(-1L);
         String title = TextNormalizer.trimToNull(node.path("title").asString(""));
-        if (pageId <= 0 || title == null) {
+        double distanceMeters = node.path("dist").asDouble(Double.MAX_VALUE);
+        if (pageId <= 0 || title == null || distanceMeters > GEOSEARCH_MAX_MATCH_DISTANCE_METERS) {
             return Optional.empty();
         }
-        double distanceMeters = node.path("dist").asDouble(Double.MAX_VALUE);
-        double similarity =
-                candidateNames.stream()
-                        .mapToDouble(name -> OpenPoiMatcher.titleSimilarity(name, title))
-                        .max()
-                        .orElse(0.0);
-        return Optional.of(new GeosearchHit(pageId, distanceMeters, similarity));
+        return candidateNames.stream()
+                .map(name -> confidentTitleMatchScore(name, title))
+                .filter(OptionalDouble::isPresent)
+                .mapToDouble(OptionalDouble::getAsDouble)
+                .max()
+                .stream()
+                .mapToObj(score -> new GeosearchHit(pageId, distanceMeters, score))
+                .findFirst();
+    }
+
+    private static List<String> splitTokens(String normalized) {
+        return Arrays.stream(normalized.split(" ")).filter(token -> !token.isEmpty()).toList();
+    }
+
+    private static boolean sharesDistinctiveToken(
+            List<String> candidateTokens, List<String> wikiTokens) {
+        return candidateTokens.stream()
+                .filter(token -> token.length() >= MIN_DISTINCTIVE_TOKEN_LENGTH)
+                .filter(token -> !GENERIC_VENUE_TOKENS.contains(token))
+                .anyMatch(wikiTokens::contains);
     }
 
     private Optional<PhotoLookupResult> fetchPageImageThumbnail(

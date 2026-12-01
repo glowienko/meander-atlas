@@ -17,7 +17,9 @@ import com.meanderatlas.atlas.domain.stats.AtlasStatsRepository;
 import com.meanderatlas.atlas.domain.stats.RegionSummary;
 import com.meanderatlas.atlas.domain.stats.RegionSummaryFilter;
 import com.meanderatlas.ingestion.EnrichmentBatchResultView;
+import com.meanderatlas.ingestion.SteppingClock;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort;
+import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository.PendingCoordinateJob;
 import com.meanderatlas.ingestion.domain.source.ImportRecordKind;
 import com.meanderatlas.shared.CategorySource;
@@ -31,9 +33,6 @@ import com.meanderatlas.shared.UserId;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -192,10 +191,12 @@ class RunEnrichmentBatchTest {
         UUID overpassJobId = jobRepo.addPendingEnrichment(overpassPlaceId);
         catalogPort.anchoredOutcomes.put(
                 photonPlaceId,
-                new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited("photon"));
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited(
+                        EnrichmentProvider.PHOTON));
         catalogPort.anchoredOutcomes.put(
                 overpassPlaceId,
-                new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited("overpass"));
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited(
+                        EnrichmentProvider.OVERPASS));
 
         RunEnrichmentBatch runner =
                 createRunner(
@@ -222,6 +223,49 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
+    void startDrainStopsImmediatelyWhenABatchHasDeferredJobsInsteadOfSweepingBacklog(
+            @TempDir Path tempDir) throws InterruptedException {
+        SteppingClock clock = new SteppingClock();
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+
+        List<UUID> jobIds =
+                java.util.stream.IntStream.range(0, 5)
+                        .mapToObj(i -> {
+                            PlaceId placeId = insertApproxPlace(placeRepo, "Spot " + i);
+                            catalogPort.anchoredOutcomes.put(
+                                    placeId,
+                                    new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited(
+                                            EnrichmentProvider.OVERPASS));
+                            return jobRepo.addPendingEnrichment(placeId);
+                        })
+                        .toList();
+
+        RunEnrichmentBatch runner =
+                createRunner(
+                        tempDir,
+                        propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100),
+                        placeRepo,
+                        jobRepo,
+                        catalogPort,
+                        clock);
+
+        EnrichmentBatchResultView started = runner.startDrain(2, false);
+        assertThat(started.startedInBackground()).isTrue();
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (runner.isRunning() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+
+        assertThat(runner.isRunning()).isFalse();
+        long deferredCount = jobIds.stream().filter(id -> jobRepo.lastErrorOf(id) != null).count();
+        assertThat(deferredCount).isEqualTo(2);
+        assertThat(jobRepo.countClaimablePendingJobs(USER_ID)).isEqualTo(3);
+        runner.onShutdown();
+    }
+
+    @Test
     void startBackgroundDrainIfEnabledWaitsForBackoffInsteadOfSpinning(@TempDir Path tempDir) {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
@@ -234,7 +278,12 @@ class RunEnrichmentBatchTest {
                 new OpenPoiCatalogPort.EnrichmentLookupOutcome.TransientFailure("Overpass 504"));
         RunEnrichmentBatch runner =
                 createRunner(
-                        tempDir, properties(true, 2, 2), placeRepo, jobRepo, catalogPort, clock);
+                        tempDir,
+                        propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100),
+                        placeRepo,
+                        jobRepo,
+                        catalogPort,
+                        clock);
 
         EnrichmentBatchResultView batch = runner.runBatch(10, false);
 
@@ -499,29 +548,6 @@ class RunEnrichmentBatchTest {
                 TransactionOperations.withoutTransaction(),
                 new SimpleAsyncTaskExecutor("enrichment-test-"),
                 clock);
-    }
-
-    private static final class SteppingClock extends Clock {
-        private Instant now = Instant.parse("2026-01-01T00:00:00Z");
-
-        void advance(Duration duration) {
-            now = now.plus(duration);
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
     }
 
     private static final class FakeOpenPoiCatalogPort implements OpenPoiCatalogPort {
