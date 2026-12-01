@@ -11,6 +11,7 @@ import type {
 import { AtlasFilterBar } from "./features/atlas/AtlasFilterBar";
 import { AtlasHealthPill } from "./features/atlas/AtlasHealthPill";
 import { type AtlasMapHandle, AtlasMapView, type MapViewport } from "./features/atlas/AtlasMapView";
+import { BrandMarkButton } from "./features/atlas/BrandMarkButton";
 import { ListAssignActionBar } from "./features/atlas/ListAssignActionBar";
 import { MapLegend } from "./features/atlas/MapLegend";
 import { OVERLAY_OFFSET_STYLE } from "./features/atlas/mapGeometry";
@@ -62,27 +63,6 @@ const NO_IDS: readonly string[] = Object.freeze([]);
 const NO_ACCOUNT_LISTS: readonly AccountListFacetView[] = Object.freeze([]);
 const NO_SNAPSHOTS: readonly VisitStateSnapshotView[] = Object.freeze([]);
 const VIEWPORT_BULK_MAX_PLACES = 200;
-
-function BrandMarkButton({ onResetView }: { onResetView: () => void }) {
-  return (
-    <button
-      type="button"
-      data-testid="brand-logo-button"
-      aria-label="MeanderAtlas — Reset to world view"
-      title="Reset to world view"
-      onClick={onResetView}
-      className="pointer-events-auto fixed top-3 left-4 z-20 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-transparent p-0.5 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-atlas-accent"
-    >
-      <img
-        src="/logo-mark.png"
-        alt="MeanderAtlas"
-        width={36}
-        height={36}
-        className="h-9 w-9 select-none object-contain"
-      />
-    </button>
-  );
-}
 
 function AtlasShell() {
   const queryClient = useQueryClient();
@@ -238,7 +218,7 @@ function AtlasShell() {
 
       <BrandMarkButton onResetView={resetView} />
 
-      <header className="pointer-events-none fixed inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-16">
+      <header className="pointer-events-none fixed inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-4 sm:px-16">
         <AtlasHealthPill
           health={healthQuery.data}
           isLoading={healthQuery.isLoading}

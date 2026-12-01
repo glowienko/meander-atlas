@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="frontend/public/logo-lockup.png" alt="Meander Atlas" width="240" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-lockup-dark.png" />
+    <img src="frontend/public/logo-lockup.png" alt="MeanderAtlas" width="240" />
+  </picture>
 </p>
 
 # MeanderAtlas

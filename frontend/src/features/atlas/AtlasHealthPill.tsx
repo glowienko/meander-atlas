@@ -100,8 +100,16 @@ export function AtlasHealthPill({
           data-testid="brand-reset-view-button"
           title="Reset to world view"
           onClick={onResetView}
-          className="font-editorial cursor-pointer text-base font-semibold tracking-tight transition-opacity hover:opacity-75"
+          className="font-editorial inline-flex cursor-pointer items-center gap-1.5 text-base font-semibold tracking-tight transition-opacity hover:opacity-75"
         >
+          <img
+            src="/logo-mark.png"
+            alt=""
+            aria-hidden="true"
+            width={20}
+            height={20}
+            className="h-5 w-5 select-none object-contain sm:hidden"
+          />
           MeanderAtlas
         </button>
         <span className="h-3.5 w-px bg-atlas-border" aria-hidden="true" />
