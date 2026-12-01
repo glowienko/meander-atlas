@@ -7,6 +7,10 @@ SET outcome = CASE
     WHEN last_error LIKE '%502 Bad Gateway%' THEN 'TRANSPORT_FAILURE'
     WHEN last_error LIKE '%503 Service Unavailable%' THEN 'TRANSPORT_FAILURE'
     WHEN last_error LIKE '%Gateway Timeout%' THEN 'TRANSPORT_FAILURE'
+    WHEN last_error LIKE '%429%' THEN 'TRANSPORT_FAILURE'
+    WHEN last_error LIKE '%504%' THEN 'TRANSPORT_FAILURE'
+    WHEN last_error LIKE '%408%' THEN 'TRANSPORT_FAILURE'
+    WHEN last_error LIKE '%Overpass remark indicates error%' THEN 'TRANSPORT_FAILURE'
     WHEN last_error LIKE 'Placeholder title cannot be geocoded' THEN 'INVALID_INPUT'
     ELSE 'NO_MATCH'
 END

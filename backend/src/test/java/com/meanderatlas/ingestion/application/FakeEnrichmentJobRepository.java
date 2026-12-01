@@ -280,6 +280,17 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
                         .count();
     }
 
+    @Override
+    public int countClaimablePendingJobs(UserId userId) {
+        Instant now = clock.instant();
+        return (int)
+                jobs.values().stream()
+                        .filter(state ->
+                                ("PENDING".equals(state.status) || "FAILED".equals(state.status))
+                                        && !state.nextRunAt.isAfter(now))
+                        .count();
+    }
+
     private static final class JobState {
         private final UUID jobId;
         private final ResolutionJobType jobType;

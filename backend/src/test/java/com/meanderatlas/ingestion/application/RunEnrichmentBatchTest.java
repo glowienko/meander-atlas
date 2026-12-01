@@ -203,6 +203,34 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
+    void startBackgroundDrainIfEnabledWaitsForBackoffInsteadOfSpinning(@TempDir Path tempDir) {
+        SteppingClock clock = new SteppingClock();
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+        PlaceId placeId = insertApproxPlace(placeRepo, "Backoff Spot");
+        UUID jobId = jobRepo.addPendingEnrichment(placeId);
+        catalogPort.anchoredOutcomes.put(
+                placeId,
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.TransientFailure("Overpass 504"));
+        RunEnrichmentBatch runner =
+                createRunner(
+                        tempDir, properties(true, 2, 2), placeRepo, jobRepo, catalogPort, clock);
+
+        EnrichmentBatchResultView batch = runner.runBatch(10, false);
+
+        assertThat(batch.failedCount()).isEqualTo(1);
+        assertThat(batch.remainingPendingCount()).isEqualTo(1);
+        assertThat(jobRepo.statusOf(jobId)).isEqualTo("FAILED");
+        assertThat(runner.startBackgroundDrainIfEnabled()).isFalse();
+
+        clock.advance(Duration.ofSeconds(31));
+
+        assertThat(runner.startBackgroundDrainIfEnabled()).isTrue();
+        runner.onShutdown();
+    }
+
+    @Test
     void marksExhaustedTransportFailuresAsRetryableSkips(@TempDir Path tempDir) {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();

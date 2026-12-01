@@ -369,6 +369,28 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
         return count == null ? 0 : count;
     }
 
+    @Override
+    public int countClaimablePendingJobs(UserId userId) {
+        Integer count =
+                jdbcTemplate.queryForObject(
+                        """
+                        SELECT COUNT(*)::int
+                        FROM resolution_jobs
+                        WHERE user_id = :userId
+                          AND job_type IN ('OPEN_CATALOG_ENRICH', 'COORDINATE_LOOKUP')
+                          AND (
+                              (status IN ('PENDING', 'FAILED') AND next_run_at <= now())
+                              OR (
+                                  status = 'IN_PROGRESS'
+                                  AND updated_at < now() - interval '15 minutes'
+                              )
+                          )
+                        """,
+                        Map.of("userId", userId.value()),
+                        Integer.class);
+        return count == null ? 0 : count;
+    }
+
     private static SqlTypeValue uuidArray(List<UUID> ids) {
         UUID[] values = ids.toArray(UUID[]::new);
         return (ps, paramIndex, sqlType, typeName) -> {

@@ -169,7 +169,8 @@ class JdbcImportRepository implements ImportRepository {
                             (SELECT COUNT(*)::int
                              FROM resolution_jobs
                              WHERE user_id = :userId
-                               AND status IN ('FAILED', 'SKIPPED')) AS failed_or_unresolvable_count,
+                               AND status = 'SKIPPED'
+                               AND (outcome IS NULL OR outcome <> 'TRANSPORT_FAILURE')) AS failed_or_unresolvable_count,
                             (SELECT COUNT(*)::int
                              FROM resolution_jobs
                              WHERE user_id = :userId

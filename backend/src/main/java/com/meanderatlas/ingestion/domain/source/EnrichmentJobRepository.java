@@ -35,6 +35,8 @@ public interface EnrichmentJobRepository {
 
     int countRemainingPendingJobs(UserId userId);
 
+    int countClaimablePendingJobs(UserId userId);
+
     record PendingCoordinateJob(
             UUID jobId,
             UUID importRecordId,

@@ -130,7 +130,7 @@ public class RunEnrichmentBatch {
             return false;
         }
         UserId userId = currentUserProvider.currentUserId();
-        if (countRemaining(userId) <= 0) {
+        if (countClaimable(userId) <= 0) {
             return false;
         }
         return startDrain(properties.batchSize(), false).startedInBackground();
@@ -156,8 +156,7 @@ public class RunEnrichmentBatch {
             boolean keepGoing = true;
             while (keepGoing && !stopRequested.get()) {
                 EnrichmentBatchResultView batch = runSingleBatch(userId, batchLimit, dryRun);
-                keepGoing =
-                        !dryRun && batch.claimedCount() > 0 && batch.remainingPendingCount() > 0;
+                keepGoing = !dryRun && batch.claimedCount() > 0 && countClaimable(userId) > 0;
             }
         } catch (RuntimeException ex) {
             LOG.error("Background enrichment drain aborted unexpectedly", ex);
@@ -380,6 +379,13 @@ public class RunEnrichmentBatch {
         Integer count =
                 transactionOperations.execute(
                         _ -> enrichmentJobRepository.countRemainingPendingJobs(userId));
+        return count == null ? 0 : count;
+    }
+
+    private int countClaimable(UserId userId) {
+        Integer count =
+                transactionOperations.execute(
+                        _ -> enrichmentJobRepository.countClaimablePendingJobs(userId));
         return count == null ? 0 : count;
     }
 
