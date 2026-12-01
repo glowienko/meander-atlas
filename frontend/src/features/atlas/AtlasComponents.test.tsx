@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { AtlasPlaceView, AtlasStatsView, RegionDossierView } from "../../api/client";
 import { AtlasFilterBar } from "./AtlasFilterBar";
+import { BrandMarkButton } from "./BrandMarkButton";
 import { ListAssignActionBar } from "./ListAssignActionBar";
 import { MapLegend } from "./MapLegend";
 import { formatVisitDates, PlaceDetailCard } from "./PlaceDetailCard";
@@ -67,6 +68,19 @@ function detailCardElement(
 }
 
 describe("Living Atlas components", () => {
+  it("renders floating BrandMarkButton with reduced-motion safeguard and triggers reset view", () => {
+    const onResetView = vi.fn();
+
+    render(<BrandMarkButton onResetView={onResetView} />);
+
+    const button = screen.getByTestId("brand-logo-button");
+    expect(button).toHaveClass("motion-reduce:transform-none");
+    expect(screen.getByAltText("MeanderAtlas")).toHaveAttribute("src", "/logo-mark.png");
+
+    fireEvent.click(button);
+    expect(onResetView).toHaveBeenCalledTimes(1);
+  });
+
   it("renders RegionDossierDrawer completion ring and triggers bulk visit", () => {
     const onOpenBulkVisit = vi.fn();
     const onClearFilters = vi.fn();

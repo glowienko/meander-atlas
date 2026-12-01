@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-lockup-dark.png" />
+    <img src="frontend/public/logo-lockup.png" alt="MeanderAtlas" width="240" />
+  </picture>
+</p>
+
 # MeanderAtlas
 
 Personal-first, SaaS-ready spatial travel atlas and trip-planning platform built on **Java 25 LTS**, **Spring Boot 4.1**, **Spring Modulith**, **PostgreSQL 17 + PostGIS**, and **React + MapLibre GL JS**.

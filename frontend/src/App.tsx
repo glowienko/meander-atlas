@@ -11,6 +11,7 @@ import type {
 import { AtlasFilterBar } from "./features/atlas/AtlasFilterBar";
 import { AtlasHealthPill } from "./features/atlas/AtlasHealthPill";
 import { type AtlasMapHandle, AtlasMapView, type MapViewport } from "./features/atlas/AtlasMapView";
+import { BrandMarkButton } from "./features/atlas/BrandMarkButton";
 import { ListAssignActionBar } from "./features/atlas/ListAssignActionBar";
 import { MapLegend } from "./features/atlas/MapLegend";
 import { OVERLAY_OFFSET_STYLE } from "./features/atlas/mapGeometry";
@@ -215,7 +216,9 @@ function AtlasShell() {
         }}
       />
 
-      <header className="pointer-events-none fixed inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-4">
+      <BrandMarkButton onResetView={resetView} />
+
+      <header className="pointer-events-none fixed inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-4 sm:px-16">
         <AtlasHealthPill
           health={healthQuery.data}
           isLoading={healthQuery.isLoading}
