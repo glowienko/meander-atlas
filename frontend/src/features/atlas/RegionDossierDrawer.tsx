@@ -2,6 +2,7 @@ import { CheckCircle2, ChevronRight, MapPin, X } from "lucide-react";
 import type { AtlasPlaceView, RegionDossierView, RegionLevel, VisitStatus } from "../../api/client";
 import { categoryLabel, derivedRoleLabel, visitStatusLabel } from "./atlasLabels";
 import { INK, STATUS_COLORS, withAlpha } from "./atlasPalette";
+import { CountryFlag } from "./CountryFlag";
 
 interface RegionDossierDrawerProps {
   dossier: RegionDossierView | undefined;
@@ -72,9 +73,7 @@ export function RegionDossierDrawer({
               </>
             )}
           </div>
-          <h2 className="font-editorial mt-0.5 truncate text-lg font-semibold">
-            {isLoading ? "Loading region..." : (region?.name ?? "Region dossier")}
-          </h2>
+          <DossierTitle region={region} isLoading={isLoading} />
         </div>
 
         <button
@@ -186,6 +185,10 @@ export function RegionDossierDrawer({
                       onClick={() => onSelectRegion("ADMIN1", child.code)}
                       className="cursor-pointer rounded-full border bg-white/75 px-2.5 py-1 text-[13px] tabular-nums transition-colors border-atlas-border hover:border-atlas-accent"
                     >
+                      <ChildRegionFlag
+                        childCountryCode={child.countryCode}
+                        countryCode={region.countryCode}
+                      />
                       {child.name} ({child.visitedPlaces}/{child.totalPlaces})
                     </button>
                   ))}
@@ -256,5 +259,42 @@ export function RegionDossierDrawer({
         )}
       </div>
     </aside>
+  );
+}
+
+function ChildRegionFlag({
+  childCountryCode,
+  countryCode,
+}: {
+  childCountryCode: string;
+  countryCode: string;
+}) {
+  return childCountryCode === countryCode ? (
+    <CountryFlag code={childCountryCode} decorative className="mr-1.5 text-[15px]" />
+  ) : null;
+}
+
+function DossierTitle({
+  region,
+  isLoading,
+}: {
+  region: RegionDossierView["region"] | undefined;
+  isLoading: boolean;
+}) {
+  return (
+    <div className="mt-0.5 flex min-w-0 items-center gap-2">
+      {region && (
+        <span data-testid="dossier-country-flag" className="inline-flex">
+          <CountryFlag
+            code={region.countryCode}
+            decorative={region.level === "COUNTRY"}
+            className="text-[17px]"
+          />
+        </span>
+      )}
+      <h2 className="font-editorial truncate text-lg font-semibold">
+        {isLoading ? "Loading region..." : (region?.name ?? "Region dossier")}
+      </h2>
+    </div>
   );
 }

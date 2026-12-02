@@ -941,6 +941,15 @@
               "$ref" : "#/components/schemas/CategoryStatView"
             }
           },
+          "countries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CountryStatView"
+            }
+          },
+          "earthLandCoverage" : {
+            "$ref" : "#/components/schemas/EarthLandCoverageView"
+          },
           "needsTriagePlaces" : {
             "type" : "integer",
             "format" : "int32"
@@ -980,7 +989,7 @@
             "format" : "int32"
           }
         },
-        "required" : [ "accountLists", "categories", "needsTriagePlaces", "topSubcategories", "totalMappedPlaces", "totalSavedAdmin1Regions", "totalSavedCountries", "unvisitedPlaces", "visitedAdmin1Regions", "visitedCountries", "visitedPlaces" ]
+        "required" : [ "accountLists", "categories", "countries", "earthLandCoverage", "needsTriagePlaces", "topSubcategories", "totalMappedPlaces", "totalSavedAdmin1Regions", "totalSavedCountries", "unvisitedPlaces", "visitedAdmin1Regions", "visitedCountries", "visitedPlaces" ]
       },
       "BoundarySeedResultView" : {
         "type" : "object",
@@ -1117,6 +1126,52 @@
           }
         },
         "required" : [ "category", "totalCount", "visitedCount" ]
+      },
+      "CountryStatView" : {
+        "type" : "object",
+        "properties" : {
+          "countryCode" : {
+            "type" : "string"
+          },
+          "countryName" : {
+            "type" : "string"
+          },
+          "totalPlaces" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "visitedPlaces" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "countryCode", "countryName", "totalPlaces", "visitedPlaces" ]
+      },
+      "EarthLandCoverageView" : {
+        "type" : "object",
+        "properties" : {
+          "admin1VisitedAreaKm2" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "admin1VisitedRatio" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "countryVisitedAreaKm2" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "countryVisitedRatio" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "earthLandAreaKm2" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        },
+        "required" : [ "admin1VisitedAreaKm2", "admin1VisitedRatio", "countryVisitedAreaKm2", "countryVisitedRatio", "earthLandAreaKm2" ]
       },
       "EnrichmentBatchResultView" : {
         "type" : "object",

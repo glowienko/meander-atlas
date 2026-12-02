@@ -2,6 +2,8 @@ import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AtlasStatsView } from "../../api/client";
 import { categoryLabel } from "./atlasLabels";
+import { CountryFlag } from "./CountryFlag";
+import { formatEarthLandPercent } from "./earthLandStats";
 
 interface TravelStatsPanelProps {
   stats: AtlasStatsView | undefined;
@@ -53,6 +55,21 @@ export function TravelStatsPanel({
               <StatMetric label="Needs triage" value={stats.needsTriagePlaces} />
             </div>
 
+            <div className="py-3.5" data-testid="earth-land-visited">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-medium">Earth's land visited</span>
+                <span className="font-editorial text-xl font-semibold tabular-nums text-atlas-accent">
+                  {formatEarthLandPercent(stats.earthLandCoverage.countryVisitedRatio)}
+                </span>
+              </div>
+              <p className="mt-1 text-[12px] leading-relaxed text-atlas-muted">
+                of {(stats.earthLandCoverage.earthLandAreaKm2 / 1_000_000).toFixed(2)}M km² land
+                (excluding Antarctica) ·{" "}
+                {formatEarthLandPercent(stats.earthLandCoverage.admin1VisitedRatio)} by Admin-1
+                region
+              </p>
+            </div>
+
             <div className="space-y-1.5 py-3.5 text-sm">
               <div className="flex items-center justify-between">
                 <span className="font-medium">Countries visited</span>
@@ -66,6 +83,30 @@ export function TravelStatsPanel({
                   {stats.visitedAdmin1Regions} / {stats.totalSavedAdmin1Regions}
                 </span>
               </div>
+            </div>
+
+            <div className="py-3.5" data-testid="country-flag-row">
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-[13px] font-semibold text-atlas-muted">Countries</h3>
+                <span className="text-[12px] tabular-nums text-atlas-muted">
+                  {stats.countries.length}
+                </span>
+              </div>
+              {stats.countries.length === 0 ? (
+                <p className="text-atlas-muted">No countries saved yet.</p>
+              ) : (
+                <ul className="flex flex-wrap items-center gap-1.5" aria-label="Saved countries">
+                  {stats.countries.map((country) => (
+                    <li key={country.countryCode}>
+                      <CountryFlag
+                        code={country.countryCode}
+                        label={country.countryName}
+                        className={country.visitedPlaces > 0 ? "" : "opacity-45"}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <div className="py-3.5">

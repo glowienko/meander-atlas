@@ -395,6 +395,8 @@ export interface components {
         AtlasStatsView: {
             accountLists: components["schemas"]["AccountListFacetView"][];
             categories: components["schemas"]["CategoryStatView"][];
+            countries: components["schemas"]["CountryStatView"][];
+            earthLandCoverage: components["schemas"]["EarthLandCoverageView"];
             /** Format: int32 */
             needsTriagePlaces: number;
             topSubcategories: components["schemas"]["SubcategoryStatView"][];
@@ -459,6 +461,26 @@ export interface components {
             totalCount: number;
             /** Format: int32 */
             visitedCount: number;
+        };
+        CountryStatView: {
+            countryCode: string;
+            countryName: string;
+            /** Format: int32 */
+            totalPlaces: number;
+            /** Format: int32 */
+            visitedPlaces: number;
+        };
+        EarthLandCoverageView: {
+            /** Format: double */
+            admin1VisitedAreaKm2: number;
+            /** Format: double */
+            admin1VisitedRatio: number;
+            /** Format: double */
+            countryVisitedAreaKm2: number;
+            /** Format: double */
+            countryVisitedRatio: number;
+            /** Format: double */
+            earthLandAreaKm2: number;
         };
         EnrichmentBatchResultView: {
             alreadyRunning: boolean;

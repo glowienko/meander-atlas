@@ -26,6 +26,9 @@
 | `memories` | `location_visits`, `trips`, `home_bases`, `reviews` | `MemoriesFacade` | v0.2 |
 | `planning` | `trip_plans`, `trip_chat_sessions`, chat memory | `PlanningFacade` | v0.3–v0.4 |
 
+### Atlas Statistics Invariants
+- Earth land coverage reports `COUNTRY` and `ADMIN1` areas separately and never sums them; `AQ`/`ATA` are excluded from numerator and denominator; the 148.94M km² denominator is locked by the v0.1.6 Slice 3 brief.
+
 ### Layout & Dependency Rules
 - Add modules only in their scheduled phase (no premature empty placeholder facades); declare `@ApplicationModule(allowedDependencies = ...)` when created.
 - Backend package shape: `com.meanderatlas.<module>/{<Module>Facade, *View, domain/, application/, adapter/{web, persistence, http}}`; split growing `..domain..` packages into cohesive subpackages (each with `@NullMarked` `package-info.java`) and place cross-module domain value primitives/enums in `com.meanderatlas.shared`.

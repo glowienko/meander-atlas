@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { AtlasPlaceView, AtlasStatsView, RegionDossierView } from "../../api/client";
 import { AtlasFilterBar } from "./AtlasFilterBar";
@@ -148,6 +148,13 @@ describe("Living Atlas components", () => {
     );
 
     expect(screen.getByTestId("region-completion-ring")).toHaveTextContent("50%");
+    const dossierFlag = screen.getByTestId("dossier-country-flag");
+    const dossierFlagIcon = dossierFlag.querySelector(".fi-pl");
+    expect(dossierFlagIcon).not.toBeNull();
+    expect(dossierFlagIcon).toHaveAttribute("aria-hidden", "true");
+    expect(
+      screen.getByRole("button", { name: /Małopolskie/ }).querySelector(".fi-pl"),
+    ).not.toBeNull();
     expect(screen.getByText("1 of 2 visited (50%)")).toBeInTheDocument();
     expect(screen.getByText("Select region (1)")).toBeInTheDocument();
     expect(screen.getByTestId("dossier-filter-notice")).toHaveTextContent(
@@ -341,6 +348,17 @@ describe("Living Atlas components", () => {
       totalSavedCountries: 4,
       visitedAdmin1Regions: 3,
       totalSavedAdmin1Regions: 7,
+      countries: [
+        { countryCode: "PL", countryName: "Poland", totalPlaces: 3, visitedPlaces: 2 },
+        { countryCode: "JP", countryName: "Japan", totalPlaces: 1, visitedPlaces: 0 },
+      ],
+      earthLandCoverage: {
+        countryVisitedAreaKm2: 1_221_288,
+        admin1VisitedAreaKm2: 312_774,
+        earthLandAreaKm2: 148_940_000,
+        countryVisitedRatio: 0.0082,
+        admin1VisitedRatio: 0.0021,
+      },
       categories: [{ category: "MOUNTAIN", totalCount: 4, visitedCount: 2 }],
       topSubcategories: [
         { subcategory: "peak", category: "MOUNTAIN", totalCount: 4, visitedCount: 2 },
@@ -377,6 +395,16 @@ describe("Living Atlas components", () => {
     );
 
     expect(screen.getByTestId("places-count-badge")).toHaveTextContent("12 pins");
+    expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("Earth's land visited");
+    expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("0.82%");
+    expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("148.94M km²");
+    expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("0.21% by Admin-1 region");
+    expect(
+      within(screen.getByTestId("country-flag-row")).getByTestId("country-flag-PL"),
+    ).toBeVisible();
+    expect(
+      within(screen.getByTestId("country-flag-row")).getByTestId("country-flag-JP"),
+    ).toBeVisible();
     expect(screen.getByText("Regions visited")).toBeInTheDocument();
     expect(screen.queryByText("Admin-1 regions visited")).not.toBeInTheDocument();
     fireEvent.change(screen.getByTestId("filter-status"), { target: { value: "VISITED" } });

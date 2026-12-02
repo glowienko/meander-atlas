@@ -13,6 +13,8 @@ public record AtlasStatsView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalSavedCountries,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int visitedAdmin1Regions,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalSavedAdmin1Regions,
+        @NotNull List<CountryStatView> countries,
+        @NotNull EarthLandCoverageView earthLandCoverage,
         @NotNull List<CategoryStatView> categories,
         @NotNull List<SubcategoryStatView> topSubcategories,
         @NotNull List<AccountListFacetView> accountLists) {}

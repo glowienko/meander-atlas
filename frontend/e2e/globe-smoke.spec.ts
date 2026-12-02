@@ -448,4 +448,40 @@ test.describe
 
       monitor.assertClean();
     });
+
+    test("shows bundled country flags in the dossier and stats with Earth land percentage", async ({
+      page,
+    }) => {
+      const monitor = attachErrorMonitor(page);
+
+      await page.goto("/?region=PL&regionLevel=COUNTRY", { waitUntil: "domcontentloaded" });
+      await waitForMapReady(page);
+
+      const dossier = page.getByTestId("region-dossier-drawer");
+      await expect(dossier).toContainText("Poland", { timeout: 15_000 });
+      const dossierFlag = dossier.getByTestId("dossier-country-flag");
+      await expect(dossierFlag).toBeVisible();
+      await expect(dossierFlag.locator(".fi-pl")).toBeVisible();
+
+      await page.getByTestId("toggle-stats-button").click();
+      const statsPanel = page.getByTestId("travel-stats-panel");
+      await expect(statsPanel).toBeVisible();
+
+      const earthMetric = statsPanel.getByTestId("earth-land-visited");
+      await expect(earthMetric).toContainText("Earth's land visited");
+      await expect(earthMetric).toContainText(/\d+\.\d{2}%/);
+      await expect(earthMetric).toContainText("by Admin-1 region");
+
+      const flagRow = statsPanel.getByTestId("country-flag-row");
+      await expect(flagRow).toBeVisible();
+      await expect(flagRow.getByTestId("country-flag-PL")).toBeVisible();
+
+      const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
+      fs.mkdirSync(proofDir, { recursive: true });
+      const proofPath = path.join(proofDir, "v016-slice3-stats.png");
+      await page.screenshot({ path: proofPath, fullPage: false });
+      expect(fs.statSync(proofPath).size).toBeGreaterThan(5_000);
+
+      monitor.assertClean();
+    });
   });
