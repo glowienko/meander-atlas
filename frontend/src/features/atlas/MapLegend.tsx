@@ -1,5 +1,6 @@
 import { Info, X } from "lucide-react";
 import { type CSSProperties, useState } from "react";
+import type { AccountListFacetView } from "../../api/client";
 import {
   ACCENT,
   FAVORITE_RING,
@@ -9,9 +10,13 @@ import {
   STATUS_COLORS,
   withAlpha,
 } from "./atlasPalette";
+import { listFilterOptions } from "./listFilters";
+import type { AtlasColorBy } from "./viewState";
 
 interface MapLegendProps {
   dossierOpen: boolean;
+  colorBy: AtlasColorBy;
+  accountLists: readonly AccountListFacetView[];
 }
 
 interface LegendSwatch {
@@ -79,8 +84,9 @@ function ringStyle(color: string): CSSProperties {
   return { backgroundColor: PAPER, borderColor: color };
 }
 
-export function MapLegend({ dossierOpen }: MapLegendProps) {
+export function MapLegend({ dossierOpen, colorBy, accountLists }: MapLegendProps) {
   const [open, setOpen] = useState(false);
+  const listLegend = colorBy === "list" ? listFilterOptions(accountLists).slice(0, 6) : [];
 
   return (
     <div
@@ -125,6 +131,26 @@ export function MapLegend({ dossierOpen }: MapLegendProps) {
               </ul>
             </div>
           ))}
+
+          {listLegend.length > 0 && (
+            <div className="border-t border-atlas-border py-2">
+              <div className="mb-1 text-[11px] font-semibold tracking-wide text-atlas-muted uppercase">
+                Lists
+              </div>
+              <ul className="space-y-1.5">
+                {listLegend.map((option) => (
+                  <li key={option.value} className="flex items-center gap-2">
+                    <span
+                      className="h-3 w-3 shrink-0 rounded-full border"
+                      style={{ backgroundColor: option.color, borderColor: PAPER }}
+                      aria-hidden="true"
+                    />
+                    <span>{option.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       )}
 

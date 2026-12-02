@@ -41,6 +41,16 @@ describe("atlas view state", () => {
     expect(params.get("keep")).toBe("1");
   });
 
+  it("round-trips the color-by mode and keeps status as the clean default", () => {
+    expect(readAtlasViewState("?colorBy=list").colorBy).toBe("list");
+    expect(readAtlasViewState("?colorBy=category").colorBy).toBe("category");
+    expect(readAtlasViewState("?colorBy=bogus").colorBy).toBe("status");
+    expect(writeAtlasViewState({ ...defaultAtlasViewState(), colorBy: "list" }, "")).toBe(
+      "?colorBy=list",
+    );
+    expect(writeAtlasViewState(defaultAtlasViewState(), "?colorBy=category")).toBe("");
+  });
+
   it("clears every array filter and the account selection", () => {
     const filtered = {
       ...defaultAtlasViewState(),

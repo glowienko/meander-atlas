@@ -65,8 +65,7 @@ export function TravelStatsPanel({
               <p className="mt-1 text-[12px] leading-relaxed text-atlas-muted">
                 of {(stats.earthLandCoverage.earthLandAreaKm2 / 1_000_000).toFixed(2)}M km² land
                 (excluding Antarctica) ·{" "}
-                {formatEarthLandPercent(stats.earthLandCoverage.admin1VisitedRatio)} by Admin-1
-                region
+                {formatEarthLandPercent(stats.earthLandCoverage.admin1VisitedRatio)} by region
               </p>
             </div>
 

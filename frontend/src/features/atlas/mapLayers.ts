@@ -9,19 +9,14 @@ import type {
   VectorTileSource,
 } from "maplibre-gl";
 import type { AtlasPlaceView, RegionLevel, RegionSummaryView } from "../../api/client";
-import {
-  ACCENT,
-  FAVORITE_RING,
-  INK,
-  MUST_SEE_RING,
-  PAPER,
-  STATUS_COLORS,
-  withAlpha,
-} from "./atlasPalette";
+import { ACCENT, INK, PAPER, SLATE_TEAL, STATUS_COLORS, withAlpha } from "./atlasPalette";
+import { type ListPreferences, pinPaint } from "./pinColors";
 import { pinIconId } from "./pinIcons";
-import type { RegionScope } from "./viewState";
+import type { AtlasColorBy, RegionScope } from "./viewState";
 
 export const STREET_ZOOM = 9;
+export const CATEGORY_ICON_MIN_ZOOM = 8;
+export const CLUSTER_COLOR = SLATE_TEAL;
 const PLACE_DETAIL_ZOOM = 12;
 
 const CLUSTER_RADIUS_PX = 44;
@@ -225,7 +220,7 @@ const PLACE_LAYERS: readonly LayerSpecification[] = [
     source: PLACES_SOURCE_ID,
     filter: IS_CLUSTER,
     paint: {
-      "circle-color": INK,
+      "circle-color": CLUSTER_COLOR,
       "circle-radius": ["step", ["get", "point_count"], 15, 25, 19, 100, 23],
       "circle-stroke-color": PAPER,
       "circle-stroke-width": 2,
@@ -239,18 +234,10 @@ const PLACE_LAYERS: readonly LayerSpecification[] = [
     source: PLACES_SOURCE_ID,
     filter: NOT_CLUSTER,
     paint: {
-      "circle-color": [
-        "match",
-        ["get", "visitStatus"],
-        "VISITED",
-        STATUS_COLORS.VISITED,
-        "NEEDS_TRIAGE",
-        STATUS_COLORS.NEEDS_TRIAGE,
-        STATUS_COLORS.UNVISITED,
-      ],
+      "circle-color": ["get", "fillColor"],
       "circle-radius": byRole(7.5, 6.5, 5.5),
-      "circle-stroke-color": byRole(MUST_SEE_RING, FAVORITE_RING, PAPER),
-      "circle-stroke-width": byRole(2.5, 2, 1.5),
+      "circle-stroke-color": ["get", "strokeColor"],
+      "circle-stroke-width": ["get", "strokeWidth"],
     },
   },
   {
@@ -300,20 +287,30 @@ const TEXT_LAYERS: readonly LayerSpecification[] = [
 
 type GeoJsonData = Parameters<GeoJSONSource["setData"]>[0];
 
-function buildPlacesGeoJson(places: readonly AtlasPlaceView[]): GeoJsonData {
+function buildPlacesGeoJson(
+  places: readonly AtlasPlaceView[],
+  colorBy: AtlasColorBy,
+  preferences: ListPreferences,
+): GeoJsonData {
   return {
     type: "FeatureCollection",
-    features: places.map((place) => ({
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [place.lng, place.lat] },
-      properties: {
-        id: place.id,
-        visitStatus: place.visitStatus,
-        derivedRole: place.derivedRole,
-        icon: pinIconId(place.category),
-        canonicalName: place.canonicalName,
-      },
-    })),
+    features: places.map((place) => {
+      const paint = pinPaint(place, colorBy, preferences);
+      return {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [place.lng, place.lat] },
+        properties: {
+          id: place.id,
+          visitStatus: place.visitStatus,
+          derivedRole: place.derivedRole,
+          icon: pinIconId(place.category),
+          canonicalName: place.canonicalName,
+          fillColor: paint.fill,
+          strokeColor: paint.ring,
+          strokeWidth: paint.strokeWidth,
+        },
+      };
+    }),
   };
 }
 
@@ -327,7 +324,7 @@ export function addAtlasLayers(map: MapLibreMap): void {
   map.addSource(ADMIN1_SOURCE_ID, regionSource([]));
   map.addSource(PLACES_SOURCE_ID, {
     type: "geojson",
-    data: buildPlacesGeoJson([]),
+    data: buildPlacesGeoJson([], "status", new Map()),
     cluster: true,
     clusterMaxZoom: PLACE_DETAIL_ZOOM,
     clusterRadius: CLUSTER_RADIUS_PX,
@@ -340,8 +337,28 @@ export function addAtlasLayers(map: MapLibreMap): void {
   }
 }
 
-export function setPlaces(map: MapLibreMap, places: readonly AtlasPlaceView[]): void {
-  map.getSource<GeoJSONSource>(PLACES_SOURCE_ID)?.setData(buildPlacesGeoJson(places));
+export function setPlaces(
+  map: MapLibreMap,
+  places: readonly AtlasPlaceView[],
+  colorBy: AtlasColorBy,
+  preferences: ListPreferences,
+): void {
+  map
+    .getSource<GeoJSONSource>(PLACES_SOURCE_ID)
+    ?.setData(buildPlacesGeoJson(places, colorBy, preferences));
+}
+
+export function shouldShowCategoryIcons(
+  zoom: number,
+  selectedRegionLevel: RegionScope | "",
+): boolean {
+  return selectedRegionLevel === "ADMIN1" || zoom >= CATEGORY_ICON_MIN_ZOOM;
+}
+
+export function setCategoryIconVisibility(map: MapLibreMap, visible: boolean): void {
+  if (map.getLayer(LAYER.icons)) {
+    map.setLayoutProperty(LAYER.icons, "visibility", visible ? "visible" : "none");
+  }
 }
 
 export function setPlaceHighlights(

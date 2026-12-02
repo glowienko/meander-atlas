@@ -6,10 +6,11 @@ import {
   useEffect,
   useEffectEvent,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import type { AtlasPlaceView, RegionLevel } from "../../api/client";
+import type { AccountListFacetView, AtlasPlaceView, RegionLevel } from "../../api/client";
 import { PAPER } from "./atlasPalette";
 import {
   computeMapPadding,
@@ -28,13 +29,16 @@ import {
   type MapHit,
   type RegionSelection,
   STREET_ZOOM,
+  setCategoryIconVisibility,
   setPlaceHighlights,
   setPlaces,
+  shouldShowCategoryIcons,
   showAdmin1Country,
   syncRegionStates,
 } from "./mapLayers";
+import { toListPreferences } from "./pinColors";
 import { registerCategoryPinIcon, registerCategoryPinIcons } from "./pinIcons";
-import type { AtlasProjection, MapBasemap } from "./viewState";
+import type { AtlasColorBy, AtlasProjection, MapBasemap } from "./viewState";
 
 setWorkerUrl(maplibreWorkerUrl);
 
@@ -56,6 +60,8 @@ interface AtlasMapViewProps extends RegionSelection {
   selectedPlaceId: string | null;
   highlightedPlaceIds: readonly string[];
   areaSelectMode: boolean;
+  colorBy: AtlasColorBy;
+  accountLists: readonly AccountListFacetView[];
   onSelectPlace: (placeId: string) => void;
   onSelectRegion: (level: RegionLevel, code: string) => void;
   onViewportChange: (viewport: MapViewport) => void;
@@ -115,6 +121,8 @@ function clearMapDataset(container: HTMLElement): void {
   delete container.dataset.projection;
   delete container.dataset.basemap;
   delete container.dataset.zoom;
+  delete container.dataset.colorBy;
+  delete container.dataset.iconVisibility;
 }
 
 function updateAdmin1Overlay(
@@ -144,6 +152,53 @@ function styledMap(
   return styleRevision > 0 && styleLoadedRef.current ? mapRef.current : null;
 }
 
+function createMapHandle(mapRef: RefObject<MapLibreMap | null>): AtlasMapHandle {
+  const withMap = (run: (map: MapLibreMap) => void) => {
+    if (mapRef.current) {
+      run(mapRef.current);
+    }
+  };
+  return {
+    flyTo: (point, overlays) =>
+      withMap((map) =>
+        map.easeTo({
+          center: [point.lng, point.lat],
+          zoom: Math.max(map.getZoom(), MIN_FOCUS_ZOOM),
+          padding: overlayPadding(map, overlays),
+          duration: easeDuration(EASE_MS.focus),
+        }),
+      ),
+    fitBounds: (bounds, overlays) =>
+      withMap((map) => {
+        if (isFittableBounds(bounds)) {
+          map.fitBounds(
+            [
+              [bounds.minLng, bounds.minLat],
+              [bounds.maxLng, bounds.maxLat],
+            ],
+            {
+              padding: overlayPadding(map, overlays, MIN_FIT_BOUNDS_PADDING),
+              maxZoom: STREET_ZOOM,
+              duration: easeDuration(EASE_MS.fit),
+            },
+          );
+        }
+      }),
+    resetView: () =>
+      withMap((map) => {
+        map.stop();
+        map.easeTo({
+          center: DEFAULT_CENTER,
+          zoom: DEFAULT_ZOOM,
+          bearing: 0,
+          pitch: 0,
+          padding: { top: 0, right: 0, bottom: 0, left: 0 },
+          duration: easeDuration(EASE_MS.reset),
+        });
+      }),
+  };
+}
+
 export function AtlasMapView({
   ref,
   projection,
@@ -157,6 +212,8 @@ export function AtlasMapView({
   selectedPlaceId,
   highlightedPlaceIds,
   areaSelectMode,
+  colorBy,
+  accountLists,
   onSelectPlace,
   onSelectRegion,
   onViewportChange,
@@ -168,10 +225,14 @@ export function AtlasMapView({
   const suppressNextClickRef = useRef(false);
   const [styleRevision, setStyleRevision] = useState(0);
   const [dragBox, setDragBox] = useState<DragBox | null>(null);
+  const listPreferences = useMemo(() => toListPreferences(accountLists), [accountLists]);
 
   const emitViewport = useEffectEvent((map: MapLibreMap) => {
     const viewport = viewportOf(map);
     map.getContainer().dataset.zoom = viewport.zoom.toFixed(2);
+    const iconsVisible = shouldShowCategoryIcons(viewport.zoom, selectedRegionLevel);
+    setCategoryIconVisibility(map, iconsVisible);
+    map.getContainer().dataset.iconVisibility = iconsVisible ? "visible" : "hidden";
     onViewportChange(viewport);
   });
 
@@ -229,52 +290,7 @@ export function AtlasMapView({
     }
   });
 
-  useImperativeHandle(ref, () => {
-    const withMap = (run: (map: MapLibreMap) => void) => {
-      if (mapRef.current) {
-        run(mapRef.current);
-      }
-    };
-    return {
-      flyTo: (point, overlays) =>
-        withMap((map) =>
-          map.easeTo({
-            center: [point.lng, point.lat],
-            zoom: Math.max(map.getZoom(), MIN_FOCUS_ZOOM),
-            padding: overlayPadding(map, overlays),
-            duration: easeDuration(EASE_MS.focus),
-          }),
-        ),
-      fitBounds: (bounds, overlays) =>
-        withMap((map) => {
-          if (isFittableBounds(bounds)) {
-            map.fitBounds(
-              [
-                [bounds.minLng, bounds.minLat],
-                [bounds.maxLng, bounds.maxLat],
-              ],
-              {
-                padding: overlayPadding(map, overlays, MIN_FIT_BOUNDS_PADDING),
-                maxZoom: STREET_ZOOM,
-                duration: easeDuration(EASE_MS.fit),
-              },
-            );
-          }
-        }),
-      resetView: () =>
-        withMap((map) => {
-          map.stop();
-          map.easeTo({
-            center: DEFAULT_CENTER,
-            zoom: DEFAULT_ZOOM,
-            bearing: 0,
-            pitch: 0,
-            padding: { top: 0, right: 0, bottom: 0, left: 0 },
-            duration: easeDuration(EASE_MS.reset),
-          });
-        }),
-    };
-  }, []);
+  useImperativeHandle(ref, () => createMapHandle(mapRef), []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -437,9 +453,25 @@ export function AtlasMapView({
   useEffect(() => {
     const map = styledMap(mapRef, styleLoadedRef, styleRevision);
     if (map) {
-      setPlaces(map, places);
+      setPlaces(map, places, colorBy, listPreferences);
     }
-  }, [places, styleRevision]);
+  }, [places, colorBy, listPreferences, styleRevision]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (container) {
+      container.dataset.colorBy = colorBy;
+    }
+  }, [colorBy]);
+
+  useEffect(() => {
+    const map = styledMap(mapRef, styleLoadedRef, styleRevision);
+    if (map) {
+      const iconsVisible = shouldShowCategoryIcons(map.getZoom(), selectedRegionLevel);
+      setCategoryIconVisibility(map, iconsVisible);
+      map.getContainer().dataset.iconVisibility = iconsVisible ? "visible" : "hidden";
+    }
+  }, [selectedRegionLevel, styleRevision]);
 
   useEffect(() => {
     const map = styledMap(mapRef, styleLoadedRef, styleRevision);

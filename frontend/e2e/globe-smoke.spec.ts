@@ -494,7 +494,7 @@ test.describe
       const earthMetric = statsPanel.getByTestId("earth-land-visited");
       await expect(earthMetric).toContainText("Earth's land visited");
       await expect(earthMetric).toContainText(/\d+\.\d{2}%/);
-      await expect(earthMetric).toContainText("by Admin-1 region");
+      await expect(earthMetric).toContainText("by region");
 
       const flagRow = statsPanel.getByTestId("country-flag-row");
       await expect(flagRow).toBeVisible();
@@ -503,6 +503,75 @@ test.describe
       const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
       fs.mkdirSync(proofDir, { recursive: true });
       const proofPath = path.join(proofDir, "v016-slice3-stats.png");
+      await page.screenshot({ path: proofPath, fullPage: false });
+      expect(fs.statSync(proofPath).size).toBeGreaterThan(5_000);
+
+      monitor.assertClean();
+    });
+
+    test("colors pins by list color, gates category icons on zoom and region selection, and persists list preferences", async ({
+      page,
+    }) => {
+      const monitor = attachErrorMonitor(page);
+
+      await page.goto("/?region=PL&regionLevel=COUNTRY", { waitUntil: "domcontentloaded" });
+      const mapContainer = await waitForMapReady(page);
+      const dossier = page.getByTestId("region-dossier-drawer");
+      await expect(dossier).toContainText("Poland", { timeout: 15_000 });
+      await expect(mapContainer).toHaveAttribute("data-color-by", "status");
+      await expect(mapContainer).toHaveAttribute("data-icon-visibility", "hidden");
+
+      await dossier.getByRole("button", { name: /Małopolskie/ }).click();
+      await expect(page).toHaveURL(/region=PL-12/);
+      await expect(mapContainer).toHaveAttribute("data-icon-visibility", "visible");
+
+      await page.getByTestId("color-by-list").click();
+      await expect(page).toHaveURL(/colorBy=list/);
+      await expect(mapContainer).toHaveAttribute("data-color-by", "list");
+
+      await page.getByTestId("list-preferences-button").click();
+      const preferences = page.getByTestId("list-preferences-panel");
+      await expect(preferences).toBeVisible();
+      await page.getByLabel("Set E2E Moved List to #214C5A").click();
+      await expect(page.getByLabel("Set E2E Moved List to #214C5A")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+
+      await page.keyboard.press("Escape");
+      await expect(preferences).not.toBeVisible();
+
+      await page.getByTestId("filter-list").click();
+      const listOption = page.getByTestId("filter-list-option-E2E Moved List");
+      await expect(listOption.locator("span[aria-hidden='true']")).toHaveCSS(
+        "background-color",
+        "rgb(33, 76, 90)",
+      );
+      await page.keyboard.press("Escape");
+
+      await page.getByTestId("map-legend-toggle").click();
+      const legend = page.getByTestId("map-legend-popover");
+      await expect(legend).toContainText("Lists");
+      await expect(legend).toContainText("E2E Moved List");
+
+      await page.getByTestId("list-preferences-button").click();
+      await page.getByLabel("Hide E2E Moved List").click();
+      await expect(page.getByLabel("Hide E2E Moved List")).toBeChecked();
+      await expect(legend).not.toContainText("E2E Moved List");
+
+      await page.getByTestId("filter-list").click();
+      await expect(page.getByTestId("filter-list-option-E2E Moved List")).toHaveCount(0);
+
+      await page.getByTestId("list-preferences-button").click();
+      await page.getByLabel("Hide E2E Moved List").click();
+      await expect(page.getByLabel("Hide E2E Moved List")).not.toBeChecked();
+      await page.keyboard.press("Escape");
+      await page.getByTestId("filter-list").click();
+      await expect(page.getByTestId("filter-list-option-E2E Moved List")).toBeVisible();
+
+      const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
+      fs.mkdirSync(proofDir, { recursive: true });
+      const proofPath = path.join(proofDir, "v016-slice4b-map-colors.png");
       await page.screenshot({ path: proofPath, fullPage: false });
       expect(fs.statSync(proofPath).size).toBeGreaterThan(5_000);
 

@@ -8,6 +8,7 @@ export type MapBasemap = AtlasBasemap | "offline";
 export type RegionScope = "COUNTRY" | "ADMIN1";
 export type VisitStatusFilter = "UNVISITED" | "VISITED" | "NEEDS_TRIAGE" | "";
 export type DerivedRoleFilter = "PREFERRED_HOTEL" | "MUST_SEE" | "FAVORITE" | "BACKLOG" | "";
+export type AtlasColorBy = "status" | "list" | "category";
 
 export interface AtlasViewState {
   projection: AtlasProjection;
@@ -20,6 +21,7 @@ export interface AtlasViewState {
   lists: readonly string[];
   regionLevel: RegionScope | "";
   regionCode: string;
+  colorBy: AtlasColorBy;
   statsOpen: boolean;
 }
 
@@ -27,6 +29,7 @@ const VALID_VISIT_STATUSES = new Set<string>(VISIT_STATUS_OPTIONS.map((o) => o.v
 const VALID_DERIVED_ROLES = new Set<string>(DERIVED_ROLE_OPTIONS.map((o) => o.value));
 const VALID_CATEGORIES = new Set<string>(CATEGORY_OPTIONS.map((o) => o.value));
 const VALID_REGION_LEVELS = new Set<string>(["COUNTRY", "ADMIN1"]);
+const VALID_COLOR_BY = new Set<string>(["status", "list", "category"]);
 
 export function defaultAtlasViewState(): AtlasViewState {
   return {
@@ -40,6 +43,7 @@ export function defaultAtlasViewState(): AtlasViewState {
     lists: [],
     regionLevel: "",
     regionCode: "",
+    colorBy: "status",
     statsOpen: false,
   };
 }
@@ -58,6 +62,7 @@ export function readAtlasViewState(search: string): AtlasViewState {
     .map((value) => value.trim())
     .filter((value) => value.length > 0);
   const regionLevelParam = params.get("regionLevel") ?? "";
+  const colorByParam = params.get("colorBy") ?? "";
   const regionCodeParam = params.get("region")?.trim() ?? "";
 
   const regionLevel = VALID_REGION_LEVELS.has(regionLevelParam)
@@ -77,6 +82,7 @@ export function readAtlasViewState(search: string): AtlasViewState {
     lists: unique(listParams),
     regionLevel: regionCodeParam.length > 0 ? regionLevel : "",
     regionCode: regionLevel !== "" ? regionCodeParam : "",
+    colorBy: VALID_COLOR_BY.has(colorByParam) ? (colorByParam as AtlasColorBy) : "status",
     statsOpen: params.get("stats") === "1",
   };
 }
@@ -103,6 +109,7 @@ export function writeAtlasViewState(state: AtlasViewState, currentSearch: string
     params.delete("region");
   }
 
+  setOrDelete(params, "colorBy", state.colorBy === "status" ? "" : state.colorBy);
   setOrDelete(params, "stats", state.statsOpen ? "1" : "");
 
   const serialized = params.toString();

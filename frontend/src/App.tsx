@@ -5,6 +5,7 @@ import type {
   AccountListFacetView,
   AtlasPlaceView,
   CategoryStatView,
+  RegionDossierView,
   RegionLevel,
   RegionSummaryView,
   VisitStateSnapshotView,
@@ -31,6 +32,7 @@ import {
   useListActions,
   useRegionDossier,
   useRegionSummaries,
+  useUpdateListPreference,
   useVisitActions,
   withCategoryState,
   withListsState,
@@ -67,6 +69,36 @@ const NO_CATEGORY_STATS: readonly CategoryStatView[] = Object.freeze([]);
 const NO_SNAPSHOTS: readonly VisitStateSnapshotView[] = Object.freeze([]);
 const VIEWPORT_BULK_MAX_PLACES = 200;
 
+function withSelectedPlace(
+  places: readonly AtlasPlaceView[],
+  selectedPlace: AtlasPlaceView | null,
+): readonly AtlasPlaceView[] {
+  if (!selectedPlace || places.some((place) => place.id === selectedPlace.id)) {
+    return places;
+  }
+  return [...places, selectedPlace];
+}
+
+function visibleUnvisitedPlaces(
+  places: readonly AtlasPlaceView[],
+  viewport: MapViewport | null,
+): AtlasPlaceView[] {
+  if (!viewport || viewport.zoom < STREET_ZOOM) {
+    return [];
+  }
+  return places.filter(
+    (place) => place.visitStatus !== "VISITED" && isPlaceInViewport(place, viewport),
+  );
+}
+
+function resolveSelectedCountryCode(
+  regionLevel: string,
+  regionCode: string,
+  dossier: RegionDossierView | undefined,
+): string {
+  return regionLevel === "ADMIN1" ? (dossier?.region.countryCode ?? "") : regionCode;
+}
+
 function AtlasShell() {
   const queryClient = useQueryClient();
   const mapRef = useRef<AtlasMapHandle>(null);
@@ -84,10 +116,11 @@ function AtlasShell() {
   const statsQuery = useAtlasStats();
   const countrySummariesQuery = useRegionSummaries("COUNTRY", undefined, filterParams);
   const dossierQuery = useRegionDossier(viewState.regionLevel, viewState.regionCode);
-  const selectedCountryCode =
-    viewState.regionLevel === "ADMIN1"
-      ? (dossierQuery.data?.region.countryCode ?? "")
-      : viewState.regionCode;
+  const selectedCountryCode = resolveSelectedCountryCode(
+    viewState.regionLevel,
+    viewState.regionCode,
+    dossierQuery.data,
+  );
   const admin1SummariesQuery = useRegionSummaries(
     "ADMIN1",
     selectedCountryCode,
@@ -98,6 +131,7 @@ function AtlasShell() {
   const imports = useImportActions(notify);
   const visits = useVisitActions(notify);
   const lists = useListActions(notify);
+  const preferences = useUpdateListPreference();
   const accountLists = statsQuery.data?.accountLists ?? NO_ACCOUNT_LISTS;
 
   const places = placesQuery.data?.places ?? NO_PLACES;
@@ -107,21 +141,10 @@ function AtlasShell() {
     return places.find(isSelected) ?? dossierPlaces.find(isSelected) ?? selection;
   }, [places, dossierPlaces, selection]);
   const mapPlaces = useMemo(
-    () =>
-      !selectedPlace || places.some((place) => place.id === selectedPlace.id)
-        ? places
-        : [...places, selectedPlace],
+    () => withSelectedPlace(places, selectedPlace),
     [places, selectedPlace],
   );
-  const visibleUnvisitedPlaces = useMemo(
-    () =>
-      viewport && viewport.zoom >= STREET_ZOOM
-        ? places.filter(
-            (place) => place.visitStatus !== "VISITED" && isPlaceInViewport(place, viewport),
-          )
-        : [],
-    [places, viewport],
-  );
+  const unvisitedPlaces = visibleUnvisitedPlaces(places, viewport);
   const highlightedPlaceIds = useMemo(
     () => bulkDialog?.places.map((place) => place.id) ?? NO_IDS,
     [bulkDialog],
@@ -205,6 +228,8 @@ function AtlasShell() {
         selectedPlaceId={selection?.id ?? null}
         highlightedPlaceIds={highlightedPlaceIds}
         areaSelectMode={areaSelectMode}
+        colorBy={viewState.colorBy}
+        accountLists={accountLists}
         onSelectPlace={selectPlaceById}
         onSelectRegion={selectRegion}
         onViewportChange={setViewport}
@@ -262,7 +287,9 @@ function AtlasShell() {
           accountLists={accountLists}
           categoryStats={statsQuery.data?.categories ?? NO_CATEGORY_STATS}
           totalCount={placesQuery.data?.totalCount}
+          isSavingPreferences={preferences.isPending}
           onChange={setViewState}
+          onUpdatePreference={(request) => preferences.mutate(request)}
           onClear={clearFilters}
         />
       </header>
@@ -323,7 +350,11 @@ function AtlasShell() {
         />
       )}
 
-      <MapLegend dossierOpen={dossierOpen} />
+      <MapLegend
+        dossierOpen={dossierOpen}
+        colorBy={viewState.colorBy}
+        accountLists={accountLists}
+      />
 
       {visibleUnvisitedPlaces.length > 0 &&
         visibleUnvisitedPlaces.length <= VIEWPORT_BULK_MAX_PLACES && (
@@ -335,13 +366,13 @@ function AtlasShell() {
               onClick={() =>
                 openBulkDialog({
                   title: "Mark visible places as visited",
-                  places: visibleUnvisitedPlaces,
+                  places: unvisitedPlaces,
                 })
               }
               className="atlas-pill-solid pointer-events-auto border border-white/25 px-4 py-2 font-semibold shadow-lg"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              Mark {visibleUnvisitedPlaces.length} visible as visited
+              Mark {unvisitedPlaces.length} visible as visited
             </button>
           </div>
         )}

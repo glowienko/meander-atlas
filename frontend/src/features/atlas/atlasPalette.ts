@@ -1,4 +1,4 @@
-import type { VisitStatus } from "../../api/client";
+import type { PlaceCategory, VisitStatus } from "../../api/client";
 
 export const PAPER = "#faf9f6";
 export const INK = "#16181d";
@@ -30,6 +30,26 @@ export const LIST_COLORS: readonly string[] = [
 ];
 
 export const LIST_FALLBACK_COLOR = "#1d5b4c";
+
+export const CATEGORY_COLORS: Readonly<Record<PlaceCategory, string>> = {
+  RESTAURANT: "#a34a2a",
+  CAFE_BAR: "#7a4b12",
+  HOTEL: "#4a4e8c",
+  MUSEUM: "#6d597a",
+  LANDMARK: "#8c3b5a",
+  SACRAL: "#5b4a8a",
+  MOUNTAIN: "#5c6b1f",
+  WATER: "#2f6b7e",
+  NATURE_PARK: "#2f6b3a",
+  VIEWPOINT: "#8a5a44",
+  GROCERIES: "#7c6a1a",
+  PHARMACY: "#8c3b3b",
+  RESTROOM: "#4f6b6b",
+  TRANSPORT: "#3f5b70",
+  PARKING: "#55505f",
+  SHOPPING: "#7a3f6b",
+  UNCATEGORIZED: "#6b6b6b",
+};
 
 export function fallbackListColor(accountLabel: string, listName: string): string {
   const key = `${accountLabel}:${listName}`;
