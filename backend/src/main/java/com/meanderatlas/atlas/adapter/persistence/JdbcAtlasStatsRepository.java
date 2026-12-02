@@ -366,6 +366,7 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                                       FROM places p
                                       JOIN place_visit_state pvs ON pvs.place_id = p.id
                                       WHERE p.user_id = :userId
+                                        AND p.geom IS NOT NULL
                                         AND pvs.status = 'VISITED'
                                         AND p.country_code = rb.code
                                   )
@@ -380,6 +381,7 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                                       FROM places p
                                       JOIN place_visit_state pvs ON pvs.place_id = p.id
                                       WHERE p.user_id = :userId
+                                        AND p.geom IS NOT NULL
                                         AND pvs.status = 'VISITED'
                                         AND p.admin1_id = rb.id
                                   )

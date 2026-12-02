@@ -26,7 +26,8 @@ import org.springframework.web.client.RestClient;
 class AtlasStatsE2eTest {
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
-    private static final List<String> TEST_REGION_CODES = List.of("EQ", "ZZ", "AQ", "EQ-1", "ZZ-1");
+    private static final List<String> TEST_REGION_CODES =
+            List.of("EQ", "ZZ", "AQ", "TT", "NG", "EQ-1", "ZZ-1");
     private static final double EQUATORIAL_COUNTRY_AREA_KM2 = 1_227_877.192;
     private static final double EQUATORIAL_ADMIN1_AREA_KM2 = 307_541.814;
     private static final double AREA_TOLERANCE_KM2 = 1.0;
@@ -57,7 +58,10 @@ class AtlasStatsE2eTest {
                 .contains(
                         new CountryStatView("EQ", "Equatoria Test", 1, 1),
                         new CountryStatView("ZZ", "Zedland Test", 1, 0),
-                        new CountryStatView("AQ", "Antarctica Test", 1, 1));
+                        new CountryStatView("AQ", "Antarctica Test", 1, 1),
+                        new CountryStatView("TT", "Triage Test", 1, 0),
+                        new CountryStatView("NB", "NB", 1, 1));
+        assertThat(stats.countries()).noneMatch(country -> country.countryCode().equals("NG"));
 
         EarthLandCoverageView coverage = stats.earthLandCoverage();
         assertThat(coverage.earthLandAreaKm2()).isEqualTo(148_940_000.0);
@@ -78,6 +82,8 @@ class AtlasStatsE2eTest {
         UUID equatoriaId = UUID.randomUUID();
         UUID zedlandId = UUID.randomUUID();
         UUID antarcticaId = UUID.randomUUID();
+        UUID triageId = UUID.randomUUID();
+        UUID nullGeomId = UUID.randomUUID();
         UUID equatoriaAdmin1Id = UUID.randomUUID();
         UUID zedlandAdmin1Id = UUID.randomUUID();
 
@@ -116,16 +122,40 @@ class AtlasStatsE2eTest {
                 "ZZ",
                 "Zedland Coast",
                 "MULTIPOLYGON(((20 0, 25 0, 25 5, 20 5, 20 0)))");
+        insertBoundary(
+                triageId,
+                "COUNTRY",
+                "TT",
+                "TT",
+                "Triage Test",
+                "MULTIPOLYGON(((30 0, 40 0, 40 10, 30 10, 30 0)))");
+        insertBoundary(
+                nullGeomId,
+                "COUNTRY",
+                "NG",
+                "NG",
+                "Null Geom Test",
+                "MULTIPOLYGON(((50 0, 60 0, 60 10, 50 10, 50 0)))");
 
         UUID visitedEquatoriaId = UUID.randomUUID();
         UUID unvisitedZedlandId = UUID.randomUUID();
         UUID visitedAntarcticaId = UUID.randomUUID();
+        UUID needsTriageId = UUID.randomUUID();
+        UUID noBoundaryId = UUID.randomUUID();
+        UUID nullGeomPlaceId = UUID.randomUUID();
         insertPlace(visitedEquatoriaId, "Equator Monument", 0.5, 0.5, "EQ", equatoriaAdmin1Id);
         insertPlace(unvisitedZedlandId, "Zedland Lookout", 20.5, 0.5, "ZZ", zedlandAdmin1Id);
         insertPlace(visitedAntarcticaId, "Polar Station", -0.5, -75.0, "AQ", null);
+        insertPlace(needsTriageId, "Triage Viewpoint", 30.5, 0.5, "TT", null);
+        insertPlace(noBoundaryId, "Unmapped Outpost", 40.5, 0.5, "NB", null);
+        insertPlaceWithoutGeom(nullGeomPlaceId, "Null Geom Outpost", "NG");
 
         insertVisitedState(visitedEquatoriaId);
         insertVisitedState(visitedAntarcticaId);
+        insertVisitedState(noBoundaryId);
+        insertVisitedState(nullGeomPlaceId);
+        insertUnvisitedState(unvisitedZedlandId);
+        insertNeedsTriageState(needsTriageId);
     }
 
     private void insertBoundary(
@@ -171,6 +201,45 @@ class AtlasStatsE2eTest {
                         .addValue("lat", lat)
                         .addValue("countryCode", countryCode)
                         .addValue("admin1Id", admin1Id));
+    }
+
+    private void insertPlaceWithoutGeom(UUID id, String name, String countryCode) {
+        jdbc.update(
+                """
+                INSERT INTO places
+                    (id, user_id, canonical_name, coord_source, category,
+                     category_source, derived_role, country_code)
+                VALUES
+                    (:id, :userId, :name, 'TAKEOUT', 'LANDMARK', 'HEURISTIC', 'BACKLOG',
+                     :countryCode)
+                """,
+                new MapSqlParameterSource()
+                        .addValue("id", id)
+                        .addValue("userId", USER_ID)
+                        .addValue("name", name)
+                        .addValue("countryCode", countryCode));
+    }
+
+    private void insertUnvisitedState(UUID placeId) {
+        jdbc.update(
+                """
+                INSERT INTO place_visit_state
+                    (place_id, user_id, status, visit_count)
+                VALUES
+                    (:placeId, :userId, 'UNVISITED', 0)
+                """,
+                Map.of("placeId", placeId, "userId", USER_ID));
+    }
+
+    private void insertNeedsTriageState(UUID placeId) {
+        jdbc.update(
+                """
+                INSERT INTO place_visit_state
+                    (place_id, user_id, status, source, visit_count)
+                VALUES
+                    (:placeId, :userId, 'NEEDS_TRIAGE', 'TIMELINE', 0)
+                """,
+                Map.of("placeId", placeId, "userId", USER_ID));
     }
 
     private void insertVisitedState(UUID placeId) {

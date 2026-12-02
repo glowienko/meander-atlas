@@ -14,7 +14,7 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "check:comments": "node --test scripts/check-no-comments.test.mjs && node scripts/check-no-comments.mjs",
-    "typecheck": "tsc -b --noEmit",
+    "typecheck": "tsc -b --noEmit && tsc --project tsconfig.test.json --noEmit",
     "gen:api": "openapi-typescript ../contracts/openapi.json -o src/api/schema.d.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",

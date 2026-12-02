@@ -19,7 +19,7 @@ MeanderAtlas turns exported Google Maps saved lists and Timeline history into a 
 - **Understand progress:** Region Dossier completion rings, country and Admin-1 counts, bundled country flags, and a PostGIS-derived **share of Earth's land visited**.
 - **Keep it private:** accounts, imports, and notes stay in your own PostGIS instance; real exports live outside the repo via `APP_IMPORTS_DIR`.
 
-The reference local dataset materialized **7,174 places across 132 countries and 1,057 Admin-1 regions**, including 6,234 coordinate jobs resolved offline in about a minute.
+The reference local dataset materialized **~7.2k places across 132 countries and ~1,060 Admin-1 regions**, including over 6,200 coordinate jobs resolved offline in about a minute.
 
 ## Architecture
 

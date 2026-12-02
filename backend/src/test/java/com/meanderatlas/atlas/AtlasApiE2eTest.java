@@ -2,6 +2,7 @@ package com.meanderatlas.atlas;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import com.meanderatlas.TestEnvironment;
 import com.meanderatlas.TestcontainersConfiguration;
@@ -521,8 +522,15 @@ class AtlasApiE2eTest {
         assertThat(stats.earthLandCoverage().earthLandAreaKm2()).isEqualTo(148_940_000.0);
         assertThat(stats.earthLandCoverage().countryVisitedAreaKm2()).isGreaterThan(0.0);
         assertThat(stats.earthLandCoverage().admin1VisitedAreaKm2()).isGreaterThan(0.0);
-        assertThat(stats.earthLandCoverage().countryVisitedRatio()).isBetween(0.0, 1.0);
-        assertThat(stats.earthLandCoverage().admin1VisitedRatio()).isBetween(0.0, 1.0);
+        double earthLandAreaKm2 = stats.earthLandCoverage().earthLandAreaKm2();
+        assertThat(stats.earthLandCoverage().countryVisitedRatio())
+                .isCloseTo(
+                        stats.earthLandCoverage().countryVisitedAreaKm2() / earthLandAreaKm2,
+                        within(1e-12));
+        assertThat(stats.earthLandCoverage().admin1VisitedRatio())
+                .isCloseTo(
+                        stats.earthLandCoverage().admin1VisitedAreaKm2() / earthLandAreaKm2,
+                        within(1e-12));
         assertThat(stats.accountLists()).hasSize(3);
     }
 

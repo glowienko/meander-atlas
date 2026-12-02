@@ -287,7 +287,7 @@ function DossierTitle({
         <span data-testid="dossier-country-flag" className="inline-flex">
           <CountryFlag
             code={region.countryCode}
-            label={region.level === "COUNTRY" ? region.name : undefined}
+            decorative={region.level === "COUNTRY"}
             className="text-[17px]"
           />
         </span>

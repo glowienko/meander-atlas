@@ -461,7 +461,7 @@ test.describe
       await expect(dossier).toContainText("Poland", { timeout: 15_000 });
       const dossierFlag = dossier.getByTestId("dossier-country-flag");
       await expect(dossierFlag).toBeVisible();
-      await expect(dossierFlag.getByTestId("country-flag-PL")).toBeVisible();
+      await expect(dossierFlag.locator(".fi-pl")).toBeVisible();
 
       await page.getByTestId("toggle-stats-button").click();
       const statsPanel = page.getByTestId("travel-stats-panel");

@@ -148,9 +148,10 @@ describe("Living Atlas components", () => {
     );
 
     expect(screen.getByTestId("region-completion-ring")).toHaveTextContent("50%");
-    expect(screen.getByTestId("dossier-country-flag")).toContainElement(
-      screen.getByTestId("country-flag-PL"),
-    );
+    const dossierFlag = screen.getByTestId("dossier-country-flag");
+    const dossierFlagIcon = dossierFlag.querySelector(".fi-pl");
+    expect(dossierFlagIcon).not.toBeNull();
+    expect(dossierFlagIcon).toHaveAttribute("aria-hidden", "true");
     expect(
       screen.getByRole("button", { name: /Małopolskie/ }).querySelector(".fi-pl"),
     ).not.toBeNull();

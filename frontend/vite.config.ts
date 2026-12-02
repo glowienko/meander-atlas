@@ -4,6 +4,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    assetsInlineLimit: (filePath) => (filePath.includes("flag-icons") ? false : undefined),
+  },
   server: {
     port: 5173,
     proxy: {
