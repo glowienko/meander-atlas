@@ -34,4 +34,5 @@ public record AtlasPlaceView(
         @Nullable String cityName,
         @NotNull CoordSource coordSource,
         @Nullable String photoUrl,
+        @Nullable String personalNote,
         @NotNull List<PlaceMembershipView> memberships) {}

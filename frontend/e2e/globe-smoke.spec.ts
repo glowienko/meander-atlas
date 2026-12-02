@@ -305,6 +305,42 @@ test.describe
       monitor.assertClean();
     });
 
+    test("shows the visit source and persists an editable personal note", async ({ page }) => {
+      const monitor = attachErrorMonitor(page);
+
+      await page.goto("/?region=PL&regionLevel=COUNTRY", { waitUntil: "domcontentloaded" });
+      await waitForMapReady(page);
+
+      const dossier = page.getByTestId("region-dossier-drawer");
+      await expect(dossier).toContainText("Poland", { timeout: 15_000 });
+      await expect(dossier).toContainText("Select region (");
+
+      await dossier.getByRole("button", { name: "Wawel Royal Castle" }).click();
+      const detailCard = page.getByTestId("place-detail-card");
+      await expect(detailCard).toBeVisible();
+      await expect(detailCard.getByTestId("place-visit-status")).toContainText("Visited · Review");
+
+      const noteText = "Return for the courtyard at dusk.";
+      await detailCard.getByTestId("place-note-input").fill(noteText);
+      await detailCard.getByTestId("place-note-save-button").click();
+      await expect(page.getByTestId("atlas-undo-toast")).toContainText(
+        "Saved note for Wawel Royal Castle",
+      );
+
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitForMapReady(page);
+      await page
+        .getByTestId("region-dossier-drawer")
+        .getByRole("button", { name: "Wawel Royal Castle" })
+        .click();
+      await expect(page.getByTestId("place-note-input")).toHaveValue(noteText);
+
+      await page.getByTestId("toggle-stats-button").click();
+      await expect(page.getByTestId("travel-stats-panel")).toContainText("Regions visited");
+
+      monitor.assertClean();
+    });
+
     test("supports drag-box area selection, bulk visit and undo, custom list creation, and single-place list move", async ({
       page,
     }) => {

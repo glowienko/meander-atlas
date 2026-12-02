@@ -7,7 +7,12 @@ import type {
   PlaceListEntryRequest,
   VisitStatus,
 } from "../../api/client";
-import { CATEGORY_OPTIONS, derivedRoleLabel, visitStatusLabel } from "./atlasLabels";
+import {
+  CATEGORY_OPTIONS,
+  derivedRoleLabel,
+  visitSourceLabel,
+  visitStatusLabel,
+} from "./atlasLabels";
 import { STATUS_COLORS, withAlpha } from "./atlasPalette";
 import { PlaceListEditor } from "./PlaceListEditor";
 
@@ -19,6 +24,7 @@ interface PlaceDetailCardProps {
   onClose: () => void;
   onUpdateVisitStatus: (place: AtlasPlaceView, nextStatus: VisitStatus) => void;
   onUpdateCategory: (place: AtlasPlaceView, nextCategory: PlaceCategory) => void;
+  onUpdateNote: (place: AtlasPlaceView, personalNote: string) => void;
   onUpdateLists: (place: AtlasPlaceView, lists: PlaceListEntryRequest[]) => void;
 }
 
@@ -62,9 +68,11 @@ export function PlaceDetailCard({
   onClose,
   onUpdateVisitStatus,
   onUpdateCategory,
+  onUpdateNote,
   onUpdateLists,
 }: PlaceDetailCardProps) {
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState(place.personalNote ?? "");
   const safeExternalUrl = place.memberships.find(
     (m) => m.sourceUrl && /^https?:\/\//i.test(m.sourceUrl),
   )?.sourceUrl;
@@ -144,7 +152,15 @@ export function PlaceDetailCard({
         </div>
 
         <p className="mt-2 text-[13px] font-medium tabular-nums text-atlas-ink">
-          <span className="text-atlas-accent">{visitStatusLabel(place.visitStatus)}</span>
+          <span data-testid="place-visit-status" className="text-atlas-accent">
+            {visitStatusLabel(place.visitStatus)}
+            {place.visitStatus === "VISITED" && place.visitSource && (
+              <>
+                {" · "}
+                <span data-testid="place-visit-source">{visitSourceLabel(place.visitSource)}</span>
+              </>
+            )}
+          </span>
           {" · "}
           <span className="text-atlas-muted">{derivedRoleLabel(place.derivedRole)}</span>
           {place.visitCount > 0 && (
@@ -193,6 +209,38 @@ export function PlaceDetailCard({
             {visitDates}
           </p>
         )}
+
+        <div className="mt-3 border-t border-atlas-border pt-2.5">
+          <label htmlFor="place-personal-note" className="text-[12px] font-medium text-atlas-muted">
+            Personal note
+          </label>
+          <textarea
+            id="place-personal-note"
+            data-testid="place-note-input"
+            aria-label="Personal note"
+            rows={3}
+            maxLength={2000}
+            disabled={isMutating}
+            value={noteDraft}
+            onChange={(event) => setNoteDraft(event.target.value)}
+            placeholder="Add a memory, tip, or reminder..."
+            className="mt-1 w-full resize-none rounded-xl border border-atlas-border bg-white/80 px-2.5 py-2 text-[13px] text-atlas-ink outline-none focus:border-atlas-accent disabled:opacity-50"
+          />
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span className="text-[11px] tabular-nums text-atlas-muted">
+              {noteDraft.length}/2000
+            </span>
+            <button
+              type="button"
+              data-testid="place-note-save-button"
+              disabled={isMutating || noteDraft.trim() === (place.personalNote ?? "")}
+              onClick={() => onUpdateNote(place, noteDraft)}
+              className="atlas-pill h-7 bg-white/80 px-2.5 text-[12px]"
+            >
+              Save note
+            </button>
+          </div>
+        </div>
 
         <PlaceListEditor
           place={place}

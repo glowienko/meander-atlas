@@ -176,7 +176,7 @@ export function RegionDossierDrawer({
             {dossier.childRegions.length > 0 && (
               <div className="py-3.5">
                 <h3 className="mb-2 text-[13px] font-semibold text-atlas-muted">
-                  Admin-1 regions ({dossier.childRegions.length})
+                  Select region ({dossier.childRegions.length})
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
                   {dossier.childRegions.map((child) => (

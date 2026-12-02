@@ -88,6 +88,7 @@ final class AtlasViewMapper {
                 place.cityName(),
                 place.coordSource(),
                 place.photoUrl(),
+                place.personalNote(),
                 memberships);
     }
 

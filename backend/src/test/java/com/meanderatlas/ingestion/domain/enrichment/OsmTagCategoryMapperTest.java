@@ -53,6 +53,36 @@ class OsmTagCategoryMapperTest {
     }
 
     @Test
+    void prioritizesHeritageAndArchaeologicalSitesOverNatureReserveTags() {
+        assertThat(
+                        OsmTagCategoryMapper.map(
+                                Map.of(
+                                        "leisure",
+                                        "nature_reserve",
+                                        "tourism",
+                                        "attraction",
+                                        "heritage",
+                                        "1")))
+                .isEqualTo(new OsmCategoryMapping(PlaceCategory.LANDMARK, "archaeological_site"));
+        assertThat(
+                        OsmTagCategoryMapper.map(
+                                Map.of(
+                                        "historic",
+                                        "archaeological_site",
+                                        "leisure",
+                                        "nature_reserve")))
+                .isEqualTo(new OsmCategoryMapping(PlaceCategory.LANDMARK, "archaeological_site"));
+        assertThat(
+                        OsmTagCategoryMapper.map(
+                                Map.of(
+                                        "site_type",
+                                        "archaeological",
+                                        "boundary",
+                                        "protected_area")))
+                .isEqualTo(new OsmCategoryMapping(PlaceCategory.LANDMARK, "archaeological_site"));
+    }
+
+    @Test
     void mapsSecondaryWaterwayBoundaryCraftShopManMadeAndBuildingTags() {
         assertThat(OsmTagCategoryMapper.map(Map.of("waterway", "waterfall")))
                 .isEqualTo(new OsmCategoryMapping(PlaceCategory.WATER, "waterfall"));

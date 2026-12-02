@@ -148,6 +148,7 @@ public final class OsmTagCategoryMapper {
         return mapSpecificTourism(tags)
                 .or(() -> mapAmenity(tags))
                 .or(() -> mapHistoric(tags))
+                .or(() -> mapArchaeological(tags))
                 .or(() -> mapNatural(tags))
                 .or(() -> mapWaterway(tags))
                 .or(() -> mapLeisure(tags))
@@ -233,6 +234,22 @@ public final class OsmTagCategoryMapper {
             return Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, historic));
         }
         return Optional.empty();
+    }
+
+    private static Optional<OsmCategoryMapping> mapArchaeological(Map<String, String> tags) {
+        String heritage = normalizeValue(tags.get("heritage"));
+        String siteType = normalizeValue(tags.get("site_type"));
+        String archaeologicalSite = normalizeValue(tags.get("archaeological_site"));
+        String historic = normalizeValue(tags.get("historic"));
+        String tourism = normalizeValue(tags.get("tourism"));
+        boolean heritageSite =
+                heritage != null || "archaeological".equals(siteType) || archaeologicalSite != null;
+        boolean historicAttraction =
+                "archaeological_site".equals(historic)
+                        || ("attraction".equals(tourism) && historic != null);
+        return heritageSite || historicAttraction
+                ? Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, "archaeological_site"))
+                : Optional.empty();
     }
 
     private static Optional<OsmCategoryMapping> mapNatural(Map<String, String> tags) {

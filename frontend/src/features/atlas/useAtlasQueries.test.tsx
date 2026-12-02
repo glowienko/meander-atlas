@@ -3,7 +3,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as client from "../../api/client";
-import { useBulkUpdateVisitStatus, useRestoreVisitStates } from "./useAtlasQueries";
+import {
+  useBulkUpdateVisitStatus,
+  useRestoreVisitStates,
+  useUpdatePlaceNote,
+} from "./useAtlasQueries";
 
 function createWrapper(queryClient: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }) {
@@ -36,6 +40,27 @@ describe("useAtlasQueries bulk mutation cache invalidation", () => {
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["atlas"] });
     });
+  });
+
+  it("invalidates atlas queries after saving a personal note", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    vi.spyOn(client, "patchPlaceNote").mockResolvedValueOnce({
+      placeId: "p1",
+      personalNote: "Courtyard at dusk",
+    });
+
+    const { result } = renderHook(() => useUpdatePlaceNote(), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({ placeId: "p1", personalNote: "Courtyard at dusk" });
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["atlas"] });
   });
 
   it("invalidates atlas queries onSettled when restore visit states fails mid-batch", async () => {

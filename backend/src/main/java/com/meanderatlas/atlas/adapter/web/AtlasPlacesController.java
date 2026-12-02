@@ -7,11 +7,13 @@ import com.meanderatlas.atlas.BulkVisitStatusRequest;
 import com.meanderatlas.atlas.BulkVisitStatusResultView;
 import com.meanderatlas.atlas.PlaceCategoryStateView;
 import com.meanderatlas.atlas.PlaceListsStateView;
+import com.meanderatlas.atlas.PlaceNoteStateView;
 import com.meanderatlas.atlas.PlaceVisitStateView;
 import com.meanderatlas.atlas.RestoreVisitStatesRequest;
 import com.meanderatlas.atlas.RestoreVisitStatesResultView;
 import com.meanderatlas.atlas.UpdatePlaceCategoryRequest;
 import com.meanderatlas.atlas.UpdatePlaceListsRequest;
+import com.meanderatlas.atlas.UpdatePlaceNoteRequest;
 import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
@@ -86,6 +88,15 @@ class AtlasPlacesController {
     PlaceCategoryStateView updateCategory(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceCategoryRequest request) {
         return atlasFacade.updatePlaceCategory(id, request);
+    }
+
+    @PatchMapping(
+            value = "/{id}/note",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    PlaceNoteStateView updateNote(
+            @PathVariable UUID id, @Valid @RequestBody UpdatePlaceNoteRequest request) {
+        return atlasFacade.updatePlaceNote(id, request);
     }
 
     @PutMapping(

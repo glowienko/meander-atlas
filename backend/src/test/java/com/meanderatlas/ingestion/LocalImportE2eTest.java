@@ -7,7 +7,9 @@ import com.meanderatlas.TestcontainersConfiguration;
 import com.meanderatlas.atlas.AtlasPlaceView;
 import com.meanderatlas.atlas.AtlasPlacesResponse;
 import com.meanderatlas.atlas.BoundarySeedResultView;
+import com.meanderatlas.atlas.PlaceNoteStateView;
 import com.meanderatlas.atlas.PlaceVisitStateView;
+import com.meanderatlas.atlas.UpdatePlaceNoteRequest;
 import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
 import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
@@ -545,6 +547,15 @@ class LocalImportE2eTest {
         assertThat(eiffel.visitSource()).isEqualTo(VisitSource.TIMELINE);
         assertThat(eiffel.visitCount()).isEqualTo(1);
 
+        PlaceNoteStateView savedNote =
+                client.patch()
+                        .uri("/api/v1/atlas/places/{id}/note", wawel.id())
+                        .body(new UpdatePlaceNoteRequest("Secret courtyard at dusk"))
+                        .retrieve()
+                        .body(PlaceNoteStateView.class);
+        assertThat(savedNote).isNotNull();
+        assertThat(savedNote.personalNote()).isEqualTo("Secret courtyard at dusk");
+
         LocalImportSummaryView forcedIdempotentRun =
                 client.post()
                         .uri("/api/v1/imports/local?force=true")
@@ -556,6 +567,8 @@ class LocalImportE2eTest {
         AtlasPlaceView eiffelAfterIdempotentForce =
                 findPlaceByName(fetchAllPlaces(client), "Eiffel Tower");
         assertThat(eiffelAfterIdempotentForce.visitCount()).isEqualTo(1);
+        assertThat(findPlaceByName(fetchAllPlaces(client), "Wawel Royal Castle").personalNote())
+                .isEqualTo("Secret courtyard at dusk");
 
         LocalImportSummaryView skippedRun =
                 client.post()

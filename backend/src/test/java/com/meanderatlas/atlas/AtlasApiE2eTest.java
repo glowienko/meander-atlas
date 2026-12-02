@@ -366,6 +366,68 @@ class AtlasApiE2eTest {
     }
 
     @Test
+    void updatesPersonalNoteTrimsClearsAndValidatesMaximumLength() {
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        UUID placeId = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO places (
+                    id, user_id, canonical_name, geom, coord_source,
+                    category, category_source, derived_role, country_code
+                )
+                VALUES (
+                    :id, :userId, 'Gobekli Tepe',
+                    ST_SetSRID(ST_MakePoint(38.922, 37.223), 4326),
+                    'TAKEOUT', 'LANDMARK', 'HEURISTIC', 'MUST_SEE', 'TR'
+                )
+                """,
+                Map.of("id", placeId, "userId", USER_ID));
+
+        PlaceNoteStateView updated =
+                client.patch()
+                        .uri("/api/v1/atlas/places/{id}/note", placeId)
+                        .body(new UpdatePlaceNoteRequest("  Pillars at sunset.  "))
+                        .retrieve()
+                        .body(PlaceNoteStateView.class);
+        assertThat(updated).isNotNull();
+        assertThat(updated.placeId()).isEqualTo(placeId);
+        assertThat(updated.personalNote()).isEqualTo("Pillars at sunset.");
+
+        AtlasPlacesResponse places =
+                client.get().uri("/api/v1/atlas/places").retrieve().body(AtlasPlacesResponse.class);
+        assertThat(places).isNotNull();
+        assertThat(findById(places.places(), placeId).personalNote())
+                .isEqualTo("Pillars at sunset.");
+
+        PlaceNoteStateView cleared =
+                client.patch()
+                        .uri("/api/v1/atlas/places/{id}/note", placeId)
+                        .body(new UpdatePlaceNoteRequest("   "))
+                        .retrieve()
+                        .body(PlaceNoteStateView.class);
+        assertThat(cleared).isNotNull();
+        assertThat(cleared.personalNote()).isNull();
+
+        String tooLong = "x".repeat(UpdatePlaceNoteRequest.MAX_PERSONAL_NOTE_LENGTH + 1);
+        assertThatThrownBy(() ->
+                        client.patch()
+                                .uri("/api/v1/atlas/places/{id}/note", placeId)
+                                .body(new UpdatePlaceNoteRequest(tooLong))
+                                .retrieve()
+                                .toBodilessEntity())
+                .isInstanceOf(HttpClientErrorException.BadRequest.class);
+
+        assertThatThrownBy(() ->
+                        client.patch()
+                                .uri("/api/v1/atlas/places/{id}/note", UUID.randomUUID())
+                                .body(new UpdatePlaceNoteRequest("Nowhere"))
+                                .retrieve()
+                                .toBodilessEntity())
+                .isInstanceOf(HttpClientErrorException.NotFound.class);
+    }
+
+    @Test
     void focusesCountryBoundingBoxOnMainlandExcludingDistantOverseasTerritories() {
         RestClient client =
                 RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();

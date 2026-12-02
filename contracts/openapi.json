@@ -322,6 +322,43 @@
         "tags" : [ "atlas-places-controller" ]
       }
     },
+    "/api/v1/atlas/places/{id}/note" : {
+      "patch" : {
+        "operationId" : "updateNote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdatePlaceNoteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlaceNoteStateView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "atlas-places-controller" ]
+      }
+    },
     "/api/v1/atlas/places/{id}/visit-status" : {
       "patch" : {
         "operationId" : "updateVisitStatus",
@@ -845,6 +882,9 @@
               "$ref" : "#/components/schemas/PlaceMembershipView"
             }
           },
+          "personalNote" : {
+            "type" : "string"
+          },
           "photoUrl" : {
             "type" : "string"
           },
@@ -1339,6 +1379,19 @@
         },
         "required" : [ "accountLabel", "listKind", "listName" ]
       },
+      "PlaceNoteStateView" : {
+        "type" : "object",
+        "properties" : {
+          "personalNote" : {
+            "type" : "string"
+          },
+          "placeId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "placeId" ]
+      },
       "PlaceVisitStateView" : {
         "type" : "object",
         "properties" : {
@@ -1562,6 +1615,16 @@
           }
         },
         "required" : [ "lists" ]
+      },
+      "UpdatePlaceNoteRequest" : {
+        "type" : "object",
+        "properties" : {
+          "personalNote" : {
+            "type" : "string",
+            "maxLength" : 2000,
+            "minLength" : 0
+          }
+        }
       },
       "UpdatePlaceVisitStatusRequest" : {
         "type" : "object",

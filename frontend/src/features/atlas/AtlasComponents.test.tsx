@@ -10,7 +10,12 @@ import { PlaceSelectionDialog } from "./PlaceSelectionDialog";
 import { RegionDossierDrawer } from "./RegionDossierDrawer";
 import { TravelStatsPanel } from "./TravelStatsPanel";
 import { UndoToast } from "./UndoToast";
-import { withCategoryState, withListsState, withVisitState } from "./useAtlasQueries";
+import {
+  withCategoryState,
+  withListsState,
+  withNoteState,
+  withVisitState,
+} from "./useAtlasQueries";
 import { defaultAtlasViewState } from "./viewState";
 
 const SAMPLE_PLACE: AtlasPlaceView = {
@@ -61,6 +66,7 @@ function detailCardElement(
       onClose={vi.fn()}
       onUpdateVisitStatus={vi.fn()}
       onUpdateCategory={vi.fn()}
+      onUpdateNote={vi.fn()}
       onUpdateLists={vi.fn()}
       {...overrides}
     />
@@ -101,7 +107,24 @@ describe("Living Atlas components", () => {
         maxLng: 24,
         maxLat: 55,
       },
-      childRegions: [],
+      childRegions: [
+        {
+          id: "55555555-5555-5555-5555-555555555555",
+          level: "ADMIN1",
+          code: "PL-12",
+          countryCode: "PL",
+          name: "Małopolskie",
+          totalPlaces: 2,
+          visitedPlaces: 1,
+          unvisitedPlaces: 1,
+          needsTriagePlaces: 0,
+          completionRatio: 0.5,
+          minLng: 19,
+          minLat: 49,
+          maxLng: 20,
+          maxLat: 50,
+        },
+      ],
       places: [SAMPLE_PLACE],
     };
 
@@ -124,6 +147,7 @@ describe("Living Atlas components", () => {
 
     expect(screen.getByTestId("region-completion-ring")).toHaveTextContent("50%");
     expect(screen.getByText("1 of 2 visited (50%)")).toBeInTheDocument();
+    expect(screen.getByText("Select region (1)")).toBeInTheDocument();
     expect(screen.getByTestId("dossier-filter-notice")).toHaveTextContent(
       "Map filter active (1 pin shown)",
     );
@@ -136,6 +160,7 @@ describe("Living Atlas components", () => {
   it("sanitizes external URLs in PlaceDetailCard and triggers status, category, and list updates", () => {
     const onUpdateVisitStatus = vi.fn();
     const onUpdateCategory = vi.fn();
+    const onUpdateNote = vi.fn();
     const onUpdateLists = vi.fn();
     const accountLists = [
       {
@@ -154,6 +179,7 @@ describe("Living Atlas components", () => {
         onClose={vi.fn()}
         onUpdateVisitStatus={onUpdateVisitStatus}
         onUpdateCategory={onUpdateCategory}
+        onUpdateNote={onUpdateNote}
         onUpdateLists={onUpdateLists}
       />,
     );
@@ -166,6 +192,15 @@ describe("Living Atlas components", () => {
     expect(categorySelect).toHaveValue("LANDMARK");
     fireEvent.change(categorySelect, { target: { value: "GROCERIES" } });
     expect(onUpdateCategory).toHaveBeenCalledWith(SAMPLE_PLACE, "GROCERIES");
+
+    fireEvent.change(screen.getByTestId("place-note-input"), {
+      target: { value: "  Return for the courtyard at dusk.  " },
+    });
+    fireEvent.click(screen.getByTestId("place-note-save-button"));
+    expect(onUpdateNote).toHaveBeenCalledWith(
+      SAMPLE_PLACE,
+      "  Return for the courtyard at dusk.  ",
+    );
 
     fireEvent.change(screen.getByTestId("place-list-new-name"), {
       target: { value: "Weekend Krakow" },
@@ -188,6 +223,7 @@ describe("Living Atlas components", () => {
     const unsafePlace: AtlasPlaceView = {
       ...SAMPLE_PLACE,
       visitStatus: "VISITED",
+      visitSource: "TIMELINE",
       visitCount: 2,
       category: "GROCERIES",
       categorySource: "MANUAL",
@@ -208,12 +244,14 @@ describe("Living Atlas components", () => {
         onClose={vi.fn()}
         onUpdateVisitStatus={onUpdateVisitStatus}
         onUpdateCategory={onUpdateCategory}
+        onUpdateNote={onUpdateNote}
         onUpdateLists={onUpdateLists}
       />,
     );
 
     expect(screen.queryByRole("link", { name: /Google Maps/i })).not.toBeInTheDocument();
     expect(screen.getByTestId("place-detail-card")).toHaveTextContent("2 visits");
+    expect(screen.getByTestId("place-visit-status")).toHaveTextContent("Visited · Timeline");
     expect(screen.getByTestId("place-category-manual-badge")).toHaveTextContent("Manual");
   });
 
@@ -337,6 +375,8 @@ describe("Living Atlas components", () => {
     );
 
     expect(screen.getByTestId("places-count-badge")).toHaveTextContent("12 pins");
+    expect(screen.getByText("Regions visited")).toBeInTheDocument();
+    expect(screen.queryByText("Admin-1 regions visited")).not.toBeInTheDocument();
     fireEvent.change(screen.getByTestId("filter-status"), { target: { value: "VISITED" } });
     expect(onFilterChange).toHaveBeenCalledWith(
       expect.objectContaining({ visitStatus: "VISITED" }),
@@ -368,10 +408,17 @@ describe("Living Atlas components", () => {
       lastVisitedAt: "2026-03-14T00:00:00Z",
     };
 
-    const { rerender } = render(detailCardElement(visitedPlace));
+    const onUpdateNote = vi.fn();
+    const { rerender } = render(detailCardElement(visitedPlace, { onUpdateNote }));
     expect(screen.getByTestId("place-visit-dates")).toHaveTextContent(
       "First Oct 2024 · Last Mar 2026",
     );
+
+    fireEvent.change(screen.getByTestId("place-note-input"), {
+      target: { value: "Sunday morning light" },
+    });
+    fireEvent.click(screen.getByTestId("place-note-save-button"));
+    expect(onUpdateNote).toHaveBeenCalledWith(visitedPlace, "Sunday morning light");
 
     rerender(detailCardElement(SAMPLE_PLACE));
     expect(screen.queryByTestId("place-visit-dates")).not.toBeInTheDocument();
@@ -546,6 +593,16 @@ describe("withVisitState", () => {
       categorySource: "MANUAL",
     });
     expect(withCategoryState(SECOND_PLACE, result)).toBe(SECOND_PLACE);
+  });
+
+  it("applies a personal note result to the matching selected place only", () => {
+    const result = { placeId: SAMPLE_PLACE.id, personalNote: "Courtyard at dusk" };
+
+    expect(withNoteState(SAMPLE_PLACE, result)).toMatchObject({
+      id: SAMPLE_PLACE.id,
+      personalNote: "Courtyard at dusk",
+    });
+    expect(withNoteState(SECOND_PLACE, result)).toBe(SECOND_PLACE);
   });
 
   it("applies a lists result to the matching selected place only", () => {

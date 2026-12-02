@@ -174,6 +174,64 @@ class ImportLocalDirectoryTest {
     }
 
     @Test
+    void skipsBriefTransitStopsAndLowConfidenceTimelineVisits(@TempDir Path tempDir)
+            throws IOException {
+        Path personalDir = tempDir.resolve("personal");
+        Files.createDirectories(personalDir);
+        Files.writeString(
+                personalDir.resolve("Saved Places.json"),
+                TakeoutTestData.savedPlaceGeoJson(
+                        "Wawel Timeline Guard", 19.9354, 50.0540, 536870925L, "PL"),
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                personalDir.resolve("Timeline.json"),
+                TakeoutTestData.timelineVisitsJson(
+                        TakeoutTestData.timelineVisitSegment(
+                                "2026-08-10T09:00:00Z",
+                                "2026-08-10T09:02:00Z",
+                                50.0540,
+                                19.9354,
+                                0.95),
+                        TakeoutTestData.timelineVisitSegment(
+                                "2026-08-11T09:00:00Z",
+                                "2026-08-11T10:00:00Z",
+                                50.0540,
+                                19.9354,
+                                0.30)),
+                StandardCharsets.UTF_8);
+
+        List<AccountImportSource> sources =
+                List.of(
+                        new AccountImportSource(
+                                "personal",
+                                "sha-timeline-guard",
+                                List.of(
+                                        new DiscoveredImportFile(
+                                                "Saved Places.json",
+                                                ImportFileKind.STARRED_GEOJSON,
+                                                personalDir.resolve("Saved Places.json")),
+                                        new DiscoveredImportFile(
+                                                "Timeline.json",
+                                                ImportFileKind.TIMELINE_JSON,
+                                                personalDir.resolve("Timeline.json")))));
+
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeImportRepository importRepo = new FakeImportRepository();
+        FakeEnrichmentJobRepository enrichmentJobRepo = new FakeEnrichmentJobRepository();
+        ImportLocalDirectory useCase =
+                createUseCase(tempDir, sources, placeRepo, importRepo, enrichmentJobRepo);
+
+        LocalImportSummaryView summary = useCase.execute(null, false);
+
+        assertThat(summary.totalTimelineMatchedVisited()).isZero();
+        assertThat(summary.totalTimelineMarkedTriage()).isZero();
+        assertThat(summary.totalTimelineUnmatched()).isZero();
+        PlaceId placeId = placeRepo.findByGoogleCid(USER_ID, 536870925L).orElseThrow().id();
+        assertThat(placeRepo.visitState(placeId).status()).isEqualTo(VisitStatus.UNVISITED);
+        assertThat(placeRepo.visitState(placeId).source()).isNull();
+    }
+
+    @Test
     void materializesCsvRowsOfflineViaTitleCoordsAndS2CellWithCidDedup(@TempDir Path tempDir)
             throws IOException {
         Path wantToGoCsv = tempDir.resolve("personal/Want to go.csv");

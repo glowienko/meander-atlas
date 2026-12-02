@@ -312,6 +312,10 @@ class BulkUpdateAndRestoreVisitStatesTest {
                 @Nullable String subcategory) {}
 
         @Override
+        public void updatePersonalNote(
+                UserId userId, PlaceId placeId, @Nullable String personalNote) {}
+
+        @Override
         public int deleteNonReviewMemberships(
                 UserId userId,
                 List<PlaceId> placeIds,

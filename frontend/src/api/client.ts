@@ -10,6 +10,7 @@ export type AtlasStatsView = components["schemas"]["AtlasStatsView"];
 export type AccountListFacetView = components["schemas"]["AccountListFacetView"];
 export type PlaceVisitStateView = components["schemas"]["PlaceVisitStateView"];
 export type PlaceCategoryStateView = components["schemas"]["PlaceCategoryStateView"];
+export type PlaceNoteStateView = components["schemas"]["PlaceNoteStateView"];
 export type PlaceListsStateView = components["schemas"]["PlaceListsStateView"];
 export type PlaceListEntryRequest = components["schemas"]["PlaceListEntryRequest"];
 export type BulkAssignListRequest = components["schemas"]["BulkAssignListRequest"];
@@ -23,6 +24,7 @@ export type AccountImportSummaryView = components["schemas"]["AccountImportSumma
 export type LocalImportSummaryView = components["schemas"]["LocalImportSummaryView"];
 export type ImportStatusView = components["schemas"]["ImportStatusView"];
 export type CoordSource = AtlasPlaceView["coordSource"];
+export type VisitSource = NonNullable<AtlasPlaceView["visitSource"]>;
 export type VisitStatus = AtlasPlaceView["visitStatus"];
 export type DerivedRole = AtlasPlaceView["derivedRole"];
 export type PlaceCategory = AtlasPlaceView["category"];
@@ -140,6 +142,19 @@ export async function patchPlaceCategory(
       body: { category, subcategory },
     }),
     "Update place category",
+  );
+}
+
+export async function patchPlaceNote(
+  placeId: string,
+  personalNote: string,
+): Promise<PlaceNoteStateView> {
+  return unwrapResponse(
+    await apiClient.PATCH("/api/v1/atlas/places/{id}/note", {
+      params: { path: { id: placeId } },
+      body: { personalNote },
+    }),
+    "Update place note",
   );
 }
 

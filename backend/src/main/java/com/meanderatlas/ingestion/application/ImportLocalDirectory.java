@@ -30,6 +30,7 @@ import com.meanderatlas.shared.UserId;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -53,6 +54,8 @@ public class ImportLocalDirectory {
     private static final Logger LOG = LoggerFactory.getLogger(ImportLocalDirectory.class);
     private static final String SOURCE_TYPE_LOCAL = "LOCAL_DIRECTORY";
     private static final String JSON_EXTENSION = ".json";
+    private static final long MIN_TIMELINE_VISIT_MINUTES = 5;
+    private static final double MIN_TIMELINE_VISIT_PROBABILITY = 0.5;
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
     private final TripImportSourcePort importSourcePort;
@@ -276,6 +279,7 @@ public class ImportLocalDirectory {
 
         List<TimelineReconciliationOutcome> timelineOutcomes =
                 parsed.timelineVisits().stream()
+                        .filter(ImportLocalDirectory::shouldAutoReconcile)
                         .sorted(
                                 Comparator.comparing(
                                         ParsedTimelineVisit::startTime,
@@ -303,6 +307,15 @@ public class ImportLocalDirectory {
                 countOutcome(timelineOutcomes, TimelineReconciliationOutcome.MATCHED_VISITED),
                 countOutcome(timelineOutcomes, TimelineReconciliationOutcome.MARKED_NEEDS_TRIAGE),
                 countOutcome(timelineOutcomes, TimelineReconciliationOutcome.UNMATCHED));
+    }
+
+    private static boolean shouldAutoReconcile(ParsedTimelineVisit visit) {
+        long durationMinutes = Duration.between(visit.startTime(), visit.endTime()).toMinutes();
+        boolean hasDwellTime = durationMinutes >= MIN_TIMELINE_VISIT_MINUTES;
+        boolean hasConfidence =
+                visit.visitProbability() == null
+                        || visit.visitProbability() >= MIN_TIMELINE_VISIT_PROBABILITY;
+        return hasDwellTime && hasConfidence;
     }
 
     private UpsertedPlaceView upsertTakeoutPlace(

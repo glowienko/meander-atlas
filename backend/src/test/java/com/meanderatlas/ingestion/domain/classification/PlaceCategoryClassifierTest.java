@@ -42,6 +42,7 @@ class PlaceCategoryClassifierTest {
         assertClassified("Mirador San Nicolas", PlaceCategory.VIEWPOINT, "viewpoint");
         assertClassified("Wieża widokowa na Śnieżniku", PlaceCategory.VIEWPOINT, "viewpoint");
 
+        assertClassified("Göbekli Tepe", PlaceCategory.LANDMARK, "archaeological_site");
         assertClassified("Wawel Royal Castle", PlaceCategory.LANDMARK, "castle");
         assertClassified("Schonbrunn Palace", PlaceCategory.LANDMARK, "palace");
         assertClassified("Golden Gate Bridge", PlaceCategory.LANDMARK, "bridge");

@@ -364,6 +364,12 @@ export function showAdmin1Country(map: MapLibreMap, countryCode: string): void {
   for (const layerId of ADMIN1_LAYERS.filter((id) => map.getLayer(id))) {
     map.setLayoutProperty(layerId, "visibility", countryCode.length > 0 ? "visible" : "none");
   }
+  if (map.getLayer(LAYER.countriesFill)) {
+    map.setFilter(
+      LAYER.countriesFill,
+      countryCode.length > 0 ? ["!=", ["get", "code"], countryCode] : null,
+    );
+  }
 }
 
 function syncRegionFeatureStates(
