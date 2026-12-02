@@ -24,6 +24,7 @@ import org.springframework.stereotype.Repository;
 class JdbcAtlasStatsRepository implements AtlasStatsRepository {
 
     private static final int TOP_SUBCATEGORIES_LIMIT = 15;
+    private static final List<String> ANTARCTICA_COUNTRY_CODES = List.of("AQ", "ATA");
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
@@ -310,9 +311,88 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                 totals.totalSavedCountries(),
                 totals.visitedAdmin1(),
                 totals.totalSavedAdmin1(),
+                fetchCountryCounts(userId),
+                fetchEarthLandCoverage(userId),
                 categories,
                 topSubcategories,
                 accountLists);
+    }
+
+    private List<AtlasStats.CountryCount> fetchCountryCounts(UserId userId) {
+        return jdbcTemplate.query(
+                """
+                SELECT
+                    p.country_code,
+                    COALESCE(rb.name, p.country_code) AS country_name,
+                    COUNT(p.id)::int AS total_places,
+                    COUNT(p.id) FILTER (
+                        WHERE pvs.status = 'VISITED'
+                    )::int AS visited_places
+                FROM places p
+                LEFT JOIN place_visit_state pvs ON pvs.place_id = p.id
+                LEFT JOIN region_boundaries rb
+                  ON rb.region_level = 'COUNTRY'
+                 AND rb.code = p.country_code
+                WHERE p.user_id = :userId
+                  AND p.geom IS NOT NULL
+                  AND p.country_code IS NOT NULL
+                GROUP BY p.country_code, rb.name
+                ORDER BY visited_places DESC, total_places DESC, p.country_code ASC
+                """,
+                Map.of("userId", userId.value()),
+                (rs, _) ->
+                        new AtlasStats.CountryCount(
+                                JdbcRowReaders.requiredString(rs, "country_code"),
+                                JdbcRowReaders.requiredString(rs, "country_name"),
+                                rs.getInt("total_places"),
+                                rs.getInt("visited_places")));
+    }
+
+    private AtlasStats.EarthLandCoverage fetchEarthLandCoverage(UserId userId) {
+        MapSqlParameterSource params =
+                new MapSqlParameterSource("userId", userId.value())
+                        .addValue("antarcticaCodes", ANTARCTICA_COUNTRY_CODES);
+        return jdbcTemplate
+                .query(
+                        """
+                        SELECT
+                            COALESCE((
+                                SELECT SUM(ST_Area(rb.geom::geography)) / 1000000.0
+                                FROM region_boundaries rb
+                                WHERE rb.region_level = 'COUNTRY'
+                                  AND rb.code NOT IN (:antarcticaCodes)
+                                  AND EXISTS (
+                                      SELECT 1
+                                      FROM places p
+                                      JOIN place_visit_state pvs ON pvs.place_id = p.id
+                                      WHERE p.user_id = :userId
+                                        AND pvs.status = 'VISITED'
+                                        AND p.country_code = rb.code
+                                  )
+                            ), 0) AS country_area_km2,
+                            COALESCE((
+                                SELECT SUM(ST_Area(rb.geom::geography)) / 1000000.0
+                                FROM region_boundaries rb
+                                WHERE rb.region_level = 'ADMIN1'
+                                  AND rb.country_code NOT IN (:antarcticaCodes)
+                                  AND EXISTS (
+                                      SELECT 1
+                                      FROM places p
+                                      JOIN place_visit_state pvs ON pvs.place_id = p.id
+                                      WHERE p.user_id = :userId
+                                        AND pvs.status = 'VISITED'
+                                        AND p.admin1_id = rb.id
+                                  )
+                            ), 0) AS admin1_area_km2
+                        """,
+                        params,
+                        (rs, _) ->
+                                new AtlasStats.EarthLandCoverage(
+                                        rs.getDouble("country_area_km2"),
+                                        rs.getDouble("admin1_area_km2")))
+                .stream()
+                .findFirst()
+                .orElse(new AtlasStats.EarthLandCoverage(0.0, 0.0));
     }
 
     private static RegionSummary mapRegionSummary(ResultSet rs, int rowNum) throws SQLException {

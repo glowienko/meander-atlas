@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
+@import "flag-icons/css/flag-icons.min.css";
 
 :root {
   --atlas-bg: #faf9f6;

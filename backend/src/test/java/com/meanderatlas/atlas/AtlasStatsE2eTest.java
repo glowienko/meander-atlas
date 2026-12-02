@@ -1,0 +1,186 @@
+package com.meanderatlas.atlas;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
+import com.meanderatlas.TestEnvironment;
+import com.meanderatlas.TestcontainersConfiguration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.web.client.RestClient;
+
+@Tag("e2e")
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class AtlasStatsE2eTest {
+
+    private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final List<String> TEST_REGION_CODES = List.of("EQ", "ZZ", "AQ", "EQ-1", "ZZ-1");
+    private static final double EQUATORIAL_COUNTRY_AREA_KM2 = 1_227_877.192;
+    private static final double EQUATORIAL_ADMIN1_AREA_KM2 = 307_541.814;
+    private static final double AREA_TOLERANCE_KM2 = 1.0;
+
+    @LocalServerPort private int port;
+
+    @Autowired private NamedParameterJdbcTemplate jdbc;
+
+    @AfterEach
+    void cleanupTestRows() {
+        jdbc.update("DELETE FROM places WHERE user_id = :userId", Map.of("userId", USER_ID));
+        jdbc.update(
+                "DELETE FROM region_boundaries WHERE code IN (:codes)",
+                Map.of("codes", TEST_REGION_CODES));
+    }
+
+    @Test
+    void derivesEarthLandCoverageFromVisitedCountryAndAdmin1Polygons() {
+        seedStatsDataset();
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+
+        AtlasStatsView stats =
+                client.get().uri("/api/v1/atlas/stats").retrieve().body(AtlasStatsView.class);
+
+        assertThat(stats).isNotNull();
+        assertThat(stats.countries())
+                .contains(
+                        new CountryStatView("EQ", "Equatoria Test", 1, 1),
+                        new CountryStatView("ZZ", "Zedland Test", 1, 0),
+                        new CountryStatView("AQ", "Antarctica Test", 1, 1));
+
+        EarthLandCoverageView coverage = stats.earthLandCoverage();
+        assertThat(coverage.earthLandAreaKm2()).isEqualTo(148_940_000.0);
+        assertThat(coverage.countryVisitedAreaKm2())
+                .isCloseTo(EQUATORIAL_COUNTRY_AREA_KM2, within(AREA_TOLERANCE_KM2));
+        assertThat(coverage.admin1VisitedAreaKm2())
+                .isCloseTo(EQUATORIAL_ADMIN1_AREA_KM2, within(AREA_TOLERANCE_KM2));
+        assertThat(coverage.countryVisitedRatio())
+                .isCloseTo(EQUATORIAL_COUNTRY_AREA_KM2 / 148_940_000.0, within(0.0000000001));
+        assertThat(coverage.admin1VisitedRatio())
+                .isCloseTo(EQUATORIAL_ADMIN1_AREA_KM2 / 148_940_000.0, within(0.0000000001));
+        assertThat(coverage.countryVisitedAreaKm2())
+                .isLessThan(EQUATORIAL_COUNTRY_AREA_KM2 + EQUATORIAL_ADMIN1_AREA_KM2 - 1_000.0);
+    }
+
+    private void seedStatsDataset() {
+        jdbc.update("DELETE FROM region_boundaries WHERE code = :code", Map.of("code", "AQ"));
+        UUID equatoriaId = UUID.randomUUID();
+        UUID zedlandId = UUID.randomUUID();
+        UUID antarcticaId = UUID.randomUUID();
+        UUID equatoriaAdmin1Id = UUID.randomUUID();
+        UUID zedlandAdmin1Id = UUID.randomUUID();
+
+        insertBoundary(
+                equatoriaId,
+                "COUNTRY",
+                "EQ",
+                "EQ",
+                "Equatoria Test",
+                "MULTIPOLYGON(((0 0, 10 0, 10 10, 0 10, 0 0)))");
+        insertBoundary(
+                zedlandId,
+                "COUNTRY",
+                "ZZ",
+                "ZZ",
+                "Zedland Test",
+                "MULTIPOLYGON(((20 0, 30 0, 30 10, 20 10, 20 0)))");
+        insertBoundary(
+                antarcticaId,
+                "COUNTRY",
+                "AQ",
+                "AQ",
+                "Antarctica Test",
+                "MULTIPOLYGON(((-10 -80, 0 -80, 0 -70, -10 -70, -10 -80)))");
+        insertBoundary(
+                equatoriaAdmin1Id,
+                "ADMIN1",
+                "EQ-1",
+                "EQ",
+                "Equatoria Coast",
+                "MULTIPOLYGON(((0 0, 5 0, 5 5, 0 5, 0 0)))");
+        insertBoundary(
+                zedlandAdmin1Id,
+                "ADMIN1",
+                "ZZ-1",
+                "ZZ",
+                "Zedland Coast",
+                "MULTIPOLYGON(((20 0, 25 0, 25 5, 20 5, 20 0)))");
+
+        UUID visitedEquatoriaId = UUID.randomUUID();
+        UUID unvisitedZedlandId = UUID.randomUUID();
+        UUID visitedAntarcticaId = UUID.randomUUID();
+        insertPlace(visitedEquatoriaId, "Equator Monument", 0.5, 0.5, "EQ", equatoriaAdmin1Id);
+        insertPlace(unvisitedZedlandId, "Zedland Lookout", 20.5, 0.5, "ZZ", zedlandAdmin1Id);
+        insertPlace(visitedAntarcticaId, "Polar Station", -0.5, -75.0, "AQ", null);
+
+        insertVisitedState(visitedEquatoriaId);
+        insertVisitedState(visitedAntarcticaId);
+    }
+
+    private void insertBoundary(
+            UUID id, String level, String code, String countryCode, String name, String wkt) {
+        jdbc.update(
+                """
+                INSERT INTO region_boundaries
+                    (id, region_level, code, country_code, name, geom, simplified_geom)
+                VALUES
+                    (:id, :level, :code, :countryCode, :name,
+                     ST_GeomFromText(:wkt, 4326), ST_GeomFromText(:wkt, 4326))
+                """,
+                Map.of(
+                        "id", id,
+                        "level", level,
+                        "code", code,
+                        "countryCode", countryCode,
+                        "name", name,
+                        "wkt", wkt));
+    }
+
+    private void insertPlace(
+            UUID id,
+            String name,
+            double lng,
+            double lat,
+            String countryCode,
+            @Nullable UUID admin1Id) {
+        jdbc.update(
+                """
+                INSERT INTO places
+                    (id, user_id, canonical_name, geom, coord_source, category,
+                     category_source, derived_role, country_code, admin1_id)
+                VALUES
+                    (:id, :userId, :name, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), 'TAKEOUT',
+                     'LANDMARK', 'HEURISTIC', 'BACKLOG', :countryCode, :admin1Id)
+                """,
+                new MapSqlParameterSource()
+                        .addValue("id", id)
+                        .addValue("userId", USER_ID)
+                        .addValue("name", name)
+                        .addValue("lng", lng)
+                        .addValue("lat", lat)
+                        .addValue("countryCode", countryCode)
+                        .addValue("admin1Id", admin1Id));
+    }
+
+    private void insertVisitedState(UUID placeId) {
+        jdbc.update(
+                """
+                INSERT INTO place_visit_state
+                    (place_id, user_id, status, source, visit_count)
+                VALUES
+                    (:placeId, :userId, 'VISITED', 'TIMELINE', 1)
+                """,
+                Map.of("placeId", placeId, "userId", USER_ID));
+    }
+}

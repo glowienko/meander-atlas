@@ -514,6 +514,15 @@ class AtlasApiE2eTest {
         assertThat(stats.totalSavedCountries()).isEqualTo(2);
         assertThat(stats.visitedAdmin1Regions()).isEqualTo(1);
         assertThat(stats.totalSavedAdmin1Regions()).isEqualTo(2);
+        assertThat(stats.countries())
+                .contains(
+                        new CountryStatView("PL-API", "Poland", 2, 1),
+                        new CountryStatView("JP-API", "Japan", 2, 0));
+        assertThat(stats.earthLandCoverage().earthLandAreaKm2()).isEqualTo(148_940_000.0);
+        assertThat(stats.earthLandCoverage().countryVisitedAreaKm2()).isGreaterThan(0.0);
+        assertThat(stats.earthLandCoverage().admin1VisitedAreaKm2()).isGreaterThan(0.0);
+        assertThat(stats.earthLandCoverage().countryVisitedRatio()).isBetween(0.0, 1.0);
+        assertThat(stats.earthLandCoverage().admin1VisitedRatio()).isBetween(0.0, 1.0);
         assertThat(stats.accountLists()).hasSize(3);
     }
 

@@ -275,7 +275,20 @@ class MaterializePendingCoordinateJobsTest {
 
         @Override
         public AtlasStats fetchStats(UserId userId) {
-            return new AtlasStats(0, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of(), List.of());
+            return new AtlasStats(
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    List.of(),
+                    new AtlasStats.EarthLandCoverage(0.0, 0.0),
+                    List.of(),
+                    List.of(),
+                    List.of());
         }
     }
 }

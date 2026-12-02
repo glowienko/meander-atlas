@@ -5,6 +5,8 @@ import com.meanderatlas.atlas.AtlasPlaceFilterQuery;
 import com.meanderatlas.atlas.AtlasPlaceView;
 import com.meanderatlas.atlas.AtlasStatsView;
 import com.meanderatlas.atlas.CategoryStatView;
+import com.meanderatlas.atlas.CountryStatView;
+import com.meanderatlas.atlas.EarthLandCoverageView;
 import com.meanderatlas.atlas.PlaceMembershipView;
 import com.meanderatlas.atlas.RegionFilterQuery;
 import com.meanderatlas.atlas.RegionScope;
@@ -120,6 +122,20 @@ final class AtlasViewMapper {
                 stats.totalSavedCountries(),
                 stats.visitedAdmin1Regions(),
                 stats.totalSavedAdmin1Regions(),
+                stats.countries().stream()
+                        .map(item ->
+                                new CountryStatView(
+                                        item.countryCode(),
+                                        item.countryName(),
+                                        item.totalPlaces(),
+                                        item.visitedPlaces()))
+                        .toList(),
+                new EarthLandCoverageView(
+                        stats.earthLandCoverage().countryVisitedAreaKm2(),
+                        stats.earthLandCoverage().admin1VisitedAreaKm2(),
+                        AtlasStats.EarthLandCoverage.EARTH_LAND_AREA_KM2_EXCLUDING_ANTARCTICA,
+                        stats.earthLandCoverage().countryVisitedRatio(),
+                        stats.earthLandCoverage().admin1VisitedRatio()),
                 stats.categories().stream()
                         .map(item ->
                                 new CategoryStatView(
