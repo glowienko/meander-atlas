@@ -4,6 +4,7 @@ RUN npm install -g pnpm@12.15.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY index.html tsconfig.app.json vite.config.ts ./
+COPY public ./public
 COPY src ./src
 RUN pnpm run build
 
