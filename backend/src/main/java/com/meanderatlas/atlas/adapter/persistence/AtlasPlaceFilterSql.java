@@ -2,6 +2,7 @@ package com.meanderatlas.atlas.adapter.persistence;
 
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -16,9 +17,9 @@ final class AtlasPlaceFilterSql {
             MapSqlParameterSource params,
             @Nullable String q,
             @Nullable DerivedRole derivedRole,
-            @Nullable PlaceCategory category,
+            List<PlaceCategory> categories,
             @Nullable String account,
-            @Nullable String list) {
+            List<String> lists) {
         if (q != null) {
             params.addValue("qPattern", toSubstringLikePattern(q));
             predicates.add(
@@ -37,20 +38,23 @@ final class AtlasPlaceFilterSql {
             params.addValue("derivedRole", derivedRole.name());
             predicates.add("p.derived_role = :derivedRole");
         }
-        if (category != null) {
-            params.addValue("category", category.name());
-            predicates.add("p.category = :category");
+        if (!categories.isEmpty()) {
+            params.addValue(
+                    "categories",
+                    JdbcRowReaders.textArray(
+                            categories.stream().map(PlaceCategory::name).toList()));
+            predicates.add("p.category = ANY(:categories)");
         }
-        if (account != null || list != null) {
+        if (account != null || !lists.isEmpty()) {
             Stream.Builder<String> membershipPredicates = Stream.builder();
             membershipPredicates.add("pmf.place_id = p.id");
             if (account != null) {
                 params.addValue("account", account);
                 membershipPredicates.add("pmf.account_label = :account");
             }
-            if (list != null) {
-                params.addValue("list", list);
-                membershipPredicates.add("pmf.list_name = :list");
+            if (!lists.isEmpty()) {
+                params.addValue("lists", JdbcRowReaders.textArray(lists));
+                membershipPredicates.add("pmf.list_name = ANY(:lists)");
             }
             predicates.add(
                     membershipPredicates

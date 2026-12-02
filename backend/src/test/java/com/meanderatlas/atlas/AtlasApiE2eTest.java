@@ -2,6 +2,7 @@ package com.meanderatlas.atlas;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
 import com.meanderatlas.TestEnvironment;
@@ -64,6 +65,7 @@ class AtlasApiE2eTest {
                 RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
 
         verifyPlaceFiltering(client, ids);
+        verifyMultiSelectFilters(client);
         verifyRegionsAndDossiers(client);
         verifyStats(client);
         verifyAntimeridianBbox(client);
@@ -257,6 +259,98 @@ class AtlasApiE2eTest {
         assertThat(triageOnly.places())
                 .extracting(AtlasPlaceView::canonicalName)
                 .containsExactly("Fushimi Inari Taisha");
+    }
+
+    private static void verifyMultiSelectFilters(RestClient client) {
+        AtlasPlacesResponse twoCategories =
+                client.get()
+                        .uri("/api/v1/atlas/places?category=LANDMARK&category=RESTAURANT")
+                        .retrieve()
+                        .body(AtlasPlacesResponse.class);
+        assertThat(twoCategories).isNotNull();
+        assertThat(twoCategories.places())
+                .extracting(AtlasPlaceView::canonicalName)
+                .containsExactlyInAnyOrder("Wawel Royal Castle", "Hala Targowa");
+
+        AtlasPlacesResponse secondCategoryPair =
+                client.get()
+                        .uri("/api/v1/atlas/places?category=SACRAL&category=HOTEL")
+                        .retrieve()
+                        .body(AtlasPlacesResponse.class);
+        assertThat(secondCategoryPair).isNotNull();
+        assertThat(secondCategoryPair.totalCount()).isEqualTo(2);
+
+        AtlasPlacesResponse twoLists =
+                client.get()
+                        .uri("/api/v1/atlas/places?account=personal&list=Starred&list=Ulubione")
+                        .retrieve()
+                        .body(AtlasPlacesResponse.class);
+        assertThat(twoLists).isNotNull();
+        assertThat(twoLists.places())
+                .extracting(AtlasPlaceView::canonicalName)
+                .containsExactlyInAnyOrder(
+                        "Wawel Royal Castle", "Hala Targowa", "Kyoto Garden Hotel");
+
+        AtlasPlacesResponse twoListsAcrossAccounts =
+                client.get()
+                        .uri("/api/v1/atlas/places?list=Starred&list={wishlist}", "Want to go")
+                        .retrieve()
+                        .body(AtlasPlacesResponse.class);
+        assertThat(twoListsAcrossAccounts).isNotNull();
+        assertThat(twoListsAcrossAccounts.totalCount()).isEqualTo(3);
+
+        AtlasPlacesResponse categoriesAndListsTogether =
+                client.get()
+                        .uri(
+                                "/api/v1/atlas/places?category=LANDMARK&category=HOTEL"
+                                        + "&list=Starred&list=Ulubione&account=personal")
+                        .retrieve()
+                        .body(AtlasPlacesResponse.class);
+        assertThat(categoriesAndListsTogether).isNotNull();
+        assertThat(categoriesAndListsTogether.places())
+                .extracting(AtlasPlaceView::canonicalName)
+                .containsExactlyInAnyOrder("Wawel Royal Castle", "Kyoto Garden Hotel");
+
+        AtlasPlacesResponse oldSingleValueUrls =
+                client.get()
+                        .uri("/api/v1/atlas/places?category=RESTAURANT&list=Ulubione")
+                        .retrieve()
+                        .body(AtlasPlacesResponse.class);
+        assertThat(oldSingleValueUrls).isNotNull();
+        assertThat(oldSingleValueUrls.places())
+                .extracting(AtlasPlaceView::canonicalName)
+                .containsExactly("Hala Targowa");
+
+        AtlasPlacesResponse blankSelection =
+                client.get()
+                        .uri("/api/v1/atlas/places?category=&list=")
+                        .retrieve()
+                        .body(AtlasPlacesResponse.class);
+        assertThat(blankSelection).isNotNull();
+        assertThat(blankSelection.totalCount()).isEqualTo(4);
+
+        List<RegionSummaryView> categoryRegionCounts =
+                client.get()
+                        .uri(
+                                "/api/v1/atlas/regions?level=COUNTRY&category=LANDMARK&category=SACRAL")
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<>() {});
+        assertThat(categoryRegionCounts).isNotNull().hasSize(2);
+        assertThat(categoryRegionCounts)
+                .extracting(RegionSummaryView::code, RegionSummaryView::totalPlaces)
+                .containsExactlyInAnyOrder(tuple("PL-API", 1), tuple("JP-API", 1));
+
+        List<RegionSummaryView> listRegionCounts =
+                client.get()
+                        .uri(
+                                "/api/v1/atlas/regions?level=COUNTRY&account=personal"
+                                        + "&list=Starred&list=Ulubione")
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<>() {});
+        assertThat(listRegionCounts).isNotNull().hasSize(2);
+        assertThat(listRegionCounts)
+                .extracting(RegionSummaryView::code, RegionSummaryView::totalPlaces)
+                .containsExactlyInAnyOrder(tuple("PL-API", 2), tuple("JP-API", 1));
     }
 
     private static void verifyRegionsAndDossiers(RestClient client) {

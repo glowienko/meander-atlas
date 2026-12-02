@@ -15,6 +15,7 @@ import com.meanderatlas.atlas.application.QueryAtlasPlaces;
 import com.meanderatlas.atlas.application.ReconcileTimelineVisit;
 import com.meanderatlas.atlas.application.RestorePlaceVisitStates;
 import com.meanderatlas.atlas.application.SeedRegionBoundaries;
+import com.meanderatlas.atlas.application.UpdateListPreference;
 import com.meanderatlas.atlas.application.UpdatePlaceCategory;
 import com.meanderatlas.atlas.application.UpdatePlaceLists;
 import com.meanderatlas.atlas.application.UpdatePlaceNote;
@@ -50,6 +51,7 @@ public class AtlasFacade {
     private final FindPlacesNeedingEnrichment findPlacesNeedingEnrichment;
     private final FindPlaceEnrichmentTargets findPlaceEnrichmentTargets;
     private final ApplyPlaceEnrichment applyPlaceEnrichment;
+    private final UpdateListPreference updateListPreference;
 
     public AtlasFacade(
             GetAtlasHealth getAtlasHealth,
@@ -71,7 +73,8 @@ public class AtlasFacade {
             ReconcileTimelineVisit reconcileTimelineVisit,
             FindPlacesNeedingEnrichment findPlacesNeedingEnrichment,
             FindPlaceEnrichmentTargets findPlaceEnrichmentTargets,
-            ApplyPlaceEnrichment applyPlaceEnrichment) {
+            ApplyPlaceEnrichment applyPlaceEnrichment,
+            UpdateListPreference updateListPreference) {
         this.getAtlasHealth = getAtlasHealth;
         this.seedRegionBoundaries = seedRegionBoundaries;
         this.getRegionMvtTile = getRegionMvtTile;
@@ -92,6 +95,7 @@ public class AtlasFacade {
         this.findPlacesNeedingEnrichment = findPlacesNeedingEnrichment;
         this.findPlaceEnrichmentTargets = findPlaceEnrichmentTargets;
         this.applyPlaceEnrichment = applyPlaceEnrichment;
+        this.updateListPreference = updateListPreference;
     }
 
     public AtlasHealthView health() {
@@ -180,5 +184,9 @@ public class AtlasFacade {
 
     public PlaceEnrichmentResultView applyPlaceEnrichment(PlaceEnrichmentCommand command) {
         return applyPlaceEnrichment.execute(command);
+    }
+
+    public ListPreferenceView updateListPreference(ListPreferenceRequest request) {
+        return updateListPreference.execute(request);
     }
 }

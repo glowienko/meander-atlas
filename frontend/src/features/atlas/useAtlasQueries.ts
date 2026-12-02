@@ -32,9 +32,9 @@ export function toFilterParams(state: AtlasViewState): AtlasFilterParams {
     q: state.q,
     visitStatus: state.visitStatus,
     derivedRole: state.derivedRole,
-    category: state.category,
+    categories: [...state.categories],
     account: state.account,
-    list: state.list,
+    lists: [...state.lists],
   };
 }
 

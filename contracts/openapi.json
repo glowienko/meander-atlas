@@ -81,6 +81,34 @@
         "tags" : [ "atlas-lists-controller" ]
       }
     },
+    "/api/v1/atlas/lists/preferences" : {
+      "put" : {
+        "operationId" : "updatePreference",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ListPreferenceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListPreferenceView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "atlas-lists-controller" ]
+      }
+    },
     "/api/v1/atlas/places" : {
       "get" : {
         "operationId" : "places",
@@ -112,8 +140,11 @@
           "name" : "category",
           "required" : false,
           "schema" : {
-            "type" : [ "string", "null" ],
-            "enum" : [ "RESTAURANT", "CAFE_BAR", "HOTEL", "MUSEUM", "LANDMARK", "SACRAL", "MOUNTAIN", "WATER", "NATURE_PARK", "VIEWPOINT", "GROCERIES", "PHARMACY", "RESTROOM", "TRANSPORT", "PARKING", "SHOPPING", "UNCATEGORIZED" ]
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "string",
+              "enum" : [ "RESTAURANT", "CAFE_BAR", "HOTEL", "MUSEUM", "LANDMARK", "SACRAL", "MOUNTAIN", "WATER", "NATURE_PARK", "VIEWPOINT", "GROCERIES", "PHARMACY", "RESTROOM", "TRANSPORT", "PARKING", "SHOPPING", "UNCATEGORIZED" ]
+            }
           }
         }, {
           "in" : "query",
@@ -127,7 +158,10 @@
           "name" : "list",
           "required" : false,
           "schema" : {
-            "type" : [ "string", "null" ]
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "string"
+            }
           }
         }, {
           "in" : "query",
@@ -435,8 +469,11 @@
           "name" : "category",
           "required" : false,
           "schema" : {
-            "type" : [ "string", "null" ],
-            "enum" : [ "RESTAURANT", "CAFE_BAR", "HOTEL", "MUSEUM", "LANDMARK", "SACRAL", "MOUNTAIN", "WATER", "NATURE_PARK", "VIEWPOINT", "GROCERIES", "PHARMACY", "RESTROOM", "TRANSPORT", "PARKING", "SHOPPING", "UNCATEGORIZED" ]
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "string",
+              "enum" : [ "RESTAURANT", "CAFE_BAR", "HOTEL", "MUSEUM", "LANDMARK", "SACRAL", "MOUNTAIN", "WATER", "NATURE_PARK", "VIEWPOINT", "GROCERIES", "PHARMACY", "RESTROOM", "TRANSPORT", "PARKING", "SHOPPING", "UNCATEGORIZED" ]
+            }
           }
         }, {
           "in" : "query",
@@ -450,7 +487,10 @@
           "name" : "list",
           "required" : false,
           "schema" : {
-            "type" : [ "string", "null" ]
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "string"
+            }
           }
         } ],
         "responses" : {
@@ -793,6 +833,12 @@
           "accountLabel" : {
             "type" : "string"
           },
+          "colorHex" : {
+            "type" : "string"
+          },
+          "hidden" : {
+            "type" : "boolean"
+          },
           "listKind" : {
             "type" : "string",
             "enum" : [ "STARRED", "FAVORITE", "WANT_TO_GO", "CUSTOM", "REVIEW" ]
@@ -805,7 +851,7 @@
             "format" : "int32"
           }
         },
-        "required" : [ "accountLabel", "listKind", "listName", "placeCount" ]
+        "required" : [ "accountLabel", "hidden", "listKind", "listName", "placeCount" ]
       },
       "AtlasHealthView" : {
         "type" : "object",
@@ -1277,6 +1323,46 @@
           }
         },
         "required" : [ "accounts", "approximatePlaceCount", "completedBatches", "enrichedPlaceCount", "enrichmentRunning", "failedOrUnresolvableCount", "pendingCoordinateLookupCount", "pendingEnrichmentCount", "pendingResolutionCount", "retryableFailureCount" ]
+      },
+      "ListPreferenceRequest" : {
+        "type" : "object",
+        "properties" : {
+          "accountLabel" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 0
+          },
+          "colorHex" : {
+            "type" : "string",
+            "pattern" : "^#[0-9A-Fa-f]{6}$"
+          },
+          "hidden" : {
+            "type" : "boolean"
+          },
+          "listName" : {
+            "type" : "string",
+            "maxLength" : 160,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "accountLabel", "listName" ]
+      },
+      "ListPreferenceView" : {
+        "type" : "object",
+        "properties" : {
+          "accountLabel" : {
+            "type" : "string"
+          },
+          "colorHex" : {
+            "type" : "string"
+          },
+          "hidden" : {
+            "type" : "boolean"
+          },
+          "listName" : {
+            "type" : "string"
+          }
+        }
       },
       "LocalImportSummaryView" : {
         "type" : "object",

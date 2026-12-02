@@ -19,6 +19,7 @@ import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.VisitStatus;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
@@ -47,9 +48,10 @@ class AtlasPlacesController {
             @RequestParam(required = false) @Nullable String q,
             @RequestParam(required = false) @Nullable VisitStatus visitStatus,
             @RequestParam(required = false) @Nullable DerivedRole derivedRole,
-            @RequestParam(required = false) @Nullable PlaceCategory category,
+            @RequestParam(name = "category", required = false)
+                    @Nullable List<PlaceCategory> categories,
             @RequestParam(required = false) @Nullable String account,
-            @RequestParam(required = false) @Nullable String list,
+            @RequestParam(name = "list", required = false) @Nullable List<String> lists,
             @RequestParam(required = false) @Nullable String countryCode,
             @RequestParam(required = false) @Nullable UUID admin1Id,
             @RequestParam(required = false) @Nullable Double minLng,
@@ -61,9 +63,9 @@ class AtlasPlacesController {
                         q,
                         visitStatus,
                         derivedRole,
-                        category,
+                        categories == null ? List.of() : categories,
                         account,
-                        list,
+                        lists == null ? List.of() : lists,
                         countryCode,
                         admin1Id,
                         minLng,

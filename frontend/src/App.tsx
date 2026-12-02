@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type {
   AccountListFacetView,
   AtlasPlaceView,
+  CategoryStatView,
   RegionLevel,
   RegionSummaryView,
   VisitStateSnapshotView,
@@ -62,6 +63,7 @@ const NO_PLACES: readonly AtlasPlaceView[] = Object.freeze([]);
 const NO_REGIONS: readonly RegionSummaryView[] = Object.freeze([]);
 const NO_IDS: readonly string[] = Object.freeze([]);
 const NO_ACCOUNT_LISTS: readonly AccountListFacetView[] = Object.freeze([]);
+const NO_CATEGORY_STATS: readonly CategoryStatView[] = Object.freeze([]);
 const NO_SNAPSHOTS: readonly VisitStateSnapshotView[] = Object.freeze([]);
 const VIEWPORT_BULK_MAX_PLACES = 200;
 
@@ -125,7 +127,6 @@ function AtlasShell() {
     [bulkDialog],
   );
   const dossierOpen = viewState.regionLevel !== "" && viewState.regionCode.length > 0;
-  const filtersActive = hasActiveFilters(viewState);
 
   const openBulkDialog = (dialog: Omit<BulkDialogState, "id">) =>
     setBulkDialog((previous) => ({ ...dialog, id: (previous?.id ?? 0) + 1 }));
@@ -219,7 +220,7 @@ function AtlasShell() {
 
       <BrandMarkButton onResetView={resetView} />
 
-      <header className="pointer-events-none fixed inset-x-0 top-3 z-10 flex flex-col items-center gap-2 px-4 sm:px-16">
+      <header className="pointer-events-none fixed inset-x-0 top-3 z-30 flex flex-col items-center gap-2 px-4 sm:px-16">
         <AtlasHealthPill
           health={healthQuery.data}
           isLoading={healthQuery.isLoading}
@@ -259,6 +260,7 @@ function AtlasShell() {
         <AtlasFilterBar
           viewState={viewState}
           accountLists={accountLists}
+          categoryStats={statsQuery.data?.categories ?? NO_CATEGORY_STATS}
           totalCount={placesQuery.data?.totalCount}
           onChange={setViewState}
           onClear={clearFilters}
@@ -271,7 +273,7 @@ function AtlasShell() {
           isLoading={statsQuery.isLoading}
           isError={statsQuery.isError}
           onClose={() => setViewState((previous) => ({ ...previous, statsOpen: false }))}
-          onFilterCategory={(category) => setViewState((previous) => ({ ...previous, category }))}
+          onFilterCategory={(categories) => setViewState((prev) => ({ ...prev, categories }))}
           importSlot={
             <ImportStatusBadge
               mappedCount={statsQuery.data?.totalMappedPlaces ?? 0}
@@ -287,7 +289,7 @@ function AtlasShell() {
           isLoading={dossierQuery.isLoading}
           isError={dossierQuery.isError}
           isMutating={visits.isMutating}
-          activeFilterCount={filtersActive ? places.length : undefined}
+          activeFilterCount={hasActiveFilters(viewState) ? places.length : undefined}
           onClearFilters={clearFilters}
           onResetView={resetView}
           onClose={closeRegion}
@@ -358,7 +360,7 @@ function AtlasShell() {
             <ListAssignActionBar
               selectedPlaceIds={selectedPlaceIds}
               accountLists={accountLists}
-              defaultSourceList={viewState.list}
+              defaultSourceList={viewState.lists[0] ?? ""}
               isSubmitting={visits.isBulkUpdating || lists.isBulkAssigning}
               onAssign={(request) => lists.bulkAssign(request, closeBulkDialog)}
             />

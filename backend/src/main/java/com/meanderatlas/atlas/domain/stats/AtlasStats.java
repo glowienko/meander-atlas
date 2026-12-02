@@ -3,6 +3,7 @@ package com.meanderatlas.atlas.domain.stats;
 import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.PlaceCategory;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 public record AtlasStats(
         int totalMappedPlaces,
@@ -46,5 +47,10 @@ public record AtlasStats(
             String subcategory, PlaceCategory category, int totalCount, int visitedCount) {}
 
     public record AccountListCount(
-            String accountLabel, String listName, ListKind listKind, int placeCount) {}
+            String accountLabel,
+            String listName,
+            ListKind listKind,
+            int placeCount,
+            @Nullable String colorHex,
+            boolean hidden) {}
 }

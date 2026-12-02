@@ -1,17 +1,19 @@
 import { Search, X } from "lucide-react";
-import type { AccountListFacetView } from "../../api/client";
+import type { AccountListFacetView, CategoryStatView, PlaceCategory } from "../../api/client";
 import { CATEGORY_OPTIONS, DERIVED_ROLE_OPTIONS, VISIT_STATUS_OPTIONS } from "./atlasLabels";
+import { listFilterOptions } from "./listFilters";
+import { MultiSelectFilter, type MultiSelectOption } from "./MultiSelectFilter";
 import {
   type AtlasViewState,
   type DerivedRoleFilter,
   hasActiveFilters,
-  type PlaceCategoryFilter,
   type VisitStatusFilter,
 } from "./viewState";
 
 interface AtlasFilterBarProps {
   viewState: AtlasViewState;
   accountLists: readonly AccountListFacetView[];
+  categoryStats: readonly CategoryStatView[];
   totalCount: number | undefined;
   onChange: (next: AtlasViewState) => void;
   onClear: () => void;
@@ -26,7 +28,6 @@ interface FilterSelectProps {
   onChange: (value: string) => void;
 }
 
-const FACET_SEPARATOR = "\u0000";
 const FIELD_CLASS =
   "h-8 cursor-pointer rounded-full border border-atlas-border bg-white/75 px-3 text-[13px] text-atlas-ink outline-none focus:border-atlas-accent";
 
@@ -56,29 +57,24 @@ function FilterSelect({
   );
 }
 
+function categoryOptions(categoryStats: readonly CategoryStatView[]): MultiSelectOption[] {
+  const counts = new Map(categoryStats.map((stat) => [stat.category, stat.totalCount]));
+  return CATEGORY_OPTIONS.map((option) => ({
+    value: option.value,
+    label: option.label,
+    count: counts.get(option.value),
+  }));
+}
+
 export function AtlasFilterBar({
   viewState,
   accountLists,
+  categoryStats,
   totalCount,
   onChange,
   onClear,
 }: AtlasFilterBarProps) {
-  const distinctAccountCount = new Set(accountLists.map((facet) => facet.accountLabel)).size;
-  const showAccountPrefix = distinctAccountCount >= 2;
-  const activeAccountListValue =
-    viewState.account.length > 0 && viewState.list.length > 0
-      ? `${viewState.account}${FACET_SEPARATOR}${viewState.list}`
-      : "";
   const filtersActive = hasActiveFilters(viewState);
-
-  const handleAccountListChange = (raw: string) => {
-    if (raw.length === 0) {
-      onChange({ ...viewState, account: "", list: "" });
-      return;
-    }
-    const [account = "", list = ""] = raw.split(FACET_SEPARATOR);
-    onChange({ ...viewState, account, list });
-  };
 
   return (
     <div
@@ -119,33 +115,23 @@ export function AtlasFilterBar({
         onChange={(value) => onChange({ ...viewState, derivedRole: value as DerivedRoleFilter })}
       />
 
-      <FilterSelect
+      <MultiSelectFilter
         testId="filter-category"
         ariaLabel="Filter by category"
         emptyLabel="All categories"
-        value={viewState.category}
-        options={CATEGORY_OPTIONS}
-        onChange={(value) => onChange({ ...viewState, category: value as PlaceCategoryFilter })}
+        options={categoryOptions(categoryStats)}
+        selected={viewState.categories}
+        onChange={(values) => onChange({ ...viewState, categories: values as PlaceCategory[] })}
       />
 
-      <select
-        data-testid="filter-account-list"
-        aria-label="Filter by account or list"
-        value={activeAccountListValue}
-        onChange={(e) => handleAccountListChange(e.target.value)}
-        className={`${FIELD_CLASS} max-w-52`}
-      >
-        <option value="">All lists</option>
-        {accountLists.map((facet) => (
-          <option
-            key={`${facet.accountLabel}:${facet.listName}`}
-            value={`${facet.accountLabel}${FACET_SEPARATOR}${facet.listName}`}
-          >
-            {showAccountPrefix ? `${facet.accountLabel} · ` : ""}
-            {facet.listName} ({facet.placeCount})
-          </option>
-        ))}
-      </select>
+      <MultiSelectFilter
+        testId="filter-list"
+        ariaLabel="Filter by account or list"
+        emptyLabel="All lists"
+        options={listFilterOptions(accountLists)}
+        selected={viewState.lists}
+        onChange={(values) => onChange({ ...viewState, lists: values })}
+      />
 
       {typeof totalCount === "number" && (
         <span

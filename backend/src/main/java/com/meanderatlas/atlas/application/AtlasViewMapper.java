@@ -36,9 +36,9 @@ final class AtlasViewMapper {
                 query.q(),
                 query.visitStatus(),
                 query.derivedRole(),
-                query.category(),
+                query.categories(),
                 query.account(),
-                query.list(),
+                query.lists(),
                 query.countryCode(),
                 query.admin1Id(),
                 bbox);
@@ -46,7 +46,7 @@ final class AtlasViewMapper {
 
     static RegionSummaryFilter toRegionSummaryFilter(RegionFilterQuery query) {
         return new RegionSummaryFilter(
-                query.q(), query.derivedRole(), query.category(), query.account(), query.list());
+                query.q(), query.derivedRole(), query.categories(), query.account(), query.lists());
     }
 
     static RegionLevel toRegionLevel(RegionScope scope) {
@@ -155,7 +155,9 @@ final class AtlasViewMapper {
                                         item.accountLabel(),
                                         item.listName(),
                                         item.listKind(),
-                                        item.placeCount()))
+                                        item.placeCount(),
+                                        item.colorHex(),
+                                        item.hidden()))
                         .toList());
     }
 

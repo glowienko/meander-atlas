@@ -32,11 +32,19 @@ class AtlasRegionsController {
             @RequestParam(required = false) @Nullable String countryCode,
             @RequestParam(required = false) @Nullable String q,
             @RequestParam(required = false) @Nullable DerivedRole derivedRole,
-            @RequestParam(required = false) @Nullable PlaceCategory category,
+            @RequestParam(name = "category", required = false)
+                    @Nullable List<PlaceCategory> categories,
             @RequestParam(required = false) @Nullable String account,
-            @RequestParam(required = false) @Nullable String list) {
+            @RequestParam(name = "list", required = false) @Nullable List<String> lists) {
         return atlasFacade.regionSummaries(
-                level, countryCode, new RegionFilterQuery(q, derivedRole, category, account, list));
+                level,
+                countryCode,
+                new RegionFilterQuery(
+                        q,
+                        derivedRole,
+                        categories == null ? List.of() : categories,
+                        account,
+                        lists == null ? List.of() : lists));
     }
 
     @GetMapping(value = "/{level}/{code}", produces = MediaType.APPLICATION_JSON_VALUE)

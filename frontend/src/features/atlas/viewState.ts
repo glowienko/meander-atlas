@@ -8,7 +8,6 @@ export type MapBasemap = AtlasBasemap | "offline";
 export type RegionScope = "COUNTRY" | "ADMIN1";
 export type VisitStatusFilter = "UNVISITED" | "VISITED" | "NEEDS_TRIAGE" | "";
 export type DerivedRoleFilter = "PREFERRED_HOTEL" | "MUST_SEE" | "FAVORITE" | "BACKLOG" | "";
-export type PlaceCategoryFilter = PlaceCategory | "";
 
 export interface AtlasViewState {
   projection: AtlasProjection;
@@ -16,9 +15,9 @@ export interface AtlasViewState {
   q: string;
   visitStatus: VisitStatusFilter;
   derivedRole: DerivedRoleFilter;
-  category: PlaceCategoryFilter;
+  categories: readonly PlaceCategory[];
   account: string;
-  list: string;
+  lists: readonly string[];
   regionLevel: RegionScope | "";
   regionCode: string;
   statsOpen: boolean;
@@ -36,9 +35,9 @@ export function defaultAtlasViewState(): AtlasViewState {
     q: "",
     visitStatus: "",
     derivedRole: "",
-    category: "",
+    categories: [],
     account: "",
-    list: "",
+    lists: [],
     regionLevel: "",
     regionCode: "",
     statsOpen: false,
@@ -51,7 +50,13 @@ export function readAtlasViewState(search: string): AtlasViewState {
   const basemapParam = params.get("basemap");
   const statusParam = params.get("status") ?? "";
   const roleParam = params.get("role") ?? "";
-  const categoryParam = params.get("category") ?? "";
+  const categoryParams = params
+    .getAll("category")
+    .filter((value) => VALID_CATEGORIES.has(value)) as PlaceCategory[];
+  const listParams = params
+    .getAll("list")
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
   const regionLevelParam = params.get("regionLevel") ?? "";
   const regionCodeParam = params.get("region")?.trim() ?? "";
 
@@ -67,9 +72,9 @@ export function readAtlasViewState(search: string): AtlasViewState {
     q: params.get("q") ?? "",
     visitStatus: VALID_VISIT_STATUSES.has(statusParam) ? (statusParam as VisitStatusFilter) : "",
     derivedRole: VALID_DERIVED_ROLES.has(roleParam) ? (roleParam as DerivedRoleFilter) : "",
-    category: VALID_CATEGORIES.has(categoryParam) ? (categoryParam as PlaceCategoryFilter) : "",
+    categories: unique(categoryParams),
     account: params.get("account") ?? "",
-    list: params.get("list") ?? "",
+    lists: unique(listParams),
     regionLevel: regionCodeParam.length > 0 ? regionLevel : "",
     regionCode: regionLevel !== "" ? regionCodeParam : "",
     statsOpen: params.get("stats") === "1",
@@ -86,9 +91,9 @@ export function writeAtlasViewState(state: AtlasViewState, currentSearch: string
   setOrDelete(params, "q", state.q.trim());
   setOrDelete(params, "status", state.visitStatus);
   setOrDelete(params, "role", state.derivedRole);
-  setOrDelete(params, "category", state.category);
+  setAll(params, "category", state.categories);
   setOrDelete(params, "account", state.account);
-  setOrDelete(params, "list", state.list);
+  setAll(params, "list", state.lists);
 
   if (state.regionLevel !== "" && state.regionCode.trim().length > 0) {
     params.set("regionLevel", state.regionLevel);
@@ -126,9 +131,9 @@ export function hasActiveFilters(state: AtlasViewState): boolean {
     state.q.trim().length > 0 ||
     state.visitStatus !== "" ||
     state.derivedRole !== "" ||
-    state.category !== "" ||
+    state.categories.length > 0 ||
     state.account.length > 0 ||
-    state.list.length > 0
+    state.lists.length > 0
   );
 }
 
@@ -138,9 +143,9 @@ export function clearAtlasFilters(state: AtlasViewState): AtlasViewState {
     q: "",
     visitStatus: "",
     derivedRole: "",
-    category: "",
+    categories: [],
     account: "",
-    list: "",
+    lists: [],
   };
 }
 
@@ -164,6 +169,17 @@ export function isPlaceInViewport(
   const arcSpan = span >= 0 ? span : ((span % 360) + 360) % 360;
   const delta = (((place.lng - viewport.minLng) % 360) + 360) % 360;
   return delta <= arcSpan;
+}
+
+function unique<T>(values: readonly T[]): readonly T[] {
+  return [...new Set(values)];
+}
+
+function setAll(params: URLSearchParams, key: string, values: readonly string[]): void {
+  params.delete(key);
+  for (const value of values) {
+    params.append(key, value);
+  }
 }
 
 function setOrDelete(params: URLSearchParams, key: string, value: string): void {
