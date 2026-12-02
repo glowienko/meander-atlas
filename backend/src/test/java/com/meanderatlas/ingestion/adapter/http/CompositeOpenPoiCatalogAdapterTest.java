@@ -2,10 +2,14 @@ package com.meanderatlas.ingestion.adapter.http;
 
 import static com.meanderatlas.ingestion.OpenCatalogTestData.BARBAKAN_THUMB_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.COMMONS_URL;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.GEOAPIFY_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.OVERPASS_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.WAWEL_THUMB_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.anchoredTarget;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.commonsThumbResponse;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geoapifyFeature;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geoapifyPoiWithHours;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.geoapifyResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.geosearchHit;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.geosearchResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.overpassResponse;
@@ -14,7 +18,9 @@ import static com.meanderatlas.ingestion.OpenCatalogTestData.pageImagesResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.photonPoi;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.photonResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.properties;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.propertiesWithGeoapify;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -74,13 +80,27 @@ class CompositeOpenPoiCatalogAdapterTest {
                                     "historic", "fort",
                                     "image", "https://external.example/barbakan.jpg")));
 
+    private static final String GEOAPIFY_WAWEL_QUERY_EXACT =
+            GEOAPIFY_URL
+                    + "?name=Wawel%20Royal%20Castle"
+                    + "&filter=circle:19.935400,50.054000,600"
+                    + "&bias=proximity:19.935400,50.054000&limit=5";
+    private static final String GEOAPIFY_WAWEL_QUERY_APPROX =
+            GEOAPIFY_URL
+                    + "?name=Wawel%20Royal%20Castle"
+                    + "&filter=circle:19.935400,50.054000,2500"
+                    + "&bias=proximity:19.935400,50.054000&limit=5";
+
     private final RestClient.Builder overpassBuilder = RestClient.builder();
     private final RestClient.Builder photonBuilder = RestClient.builder();
+    private final RestClient.Builder geoapifyBuilder = RestClient.builder();
     private final RestClient.Builder wikiBuilder = RestClient.builder();
     private final MockRestServiceServer overpassServer =
             MockRestServiceServer.bindTo(overpassBuilder).build();
     private final MockRestServiceServer photonServer =
             MockRestServiceServer.bindTo(photonBuilder).build();
+    private final MockRestServiceServer geoapifyServer =
+            MockRestServiceServer.bindTo(geoapifyBuilder).build();
     private final MockRestServiceServer wikiServer =
             MockRestServiceServer.bindTo(wikiBuilder).build();
     private final CompositeOpenPoiCatalogAdapter adapter =
@@ -355,6 +375,160 @@ class CompositeOpenPoiCatalogAdapterTest {
                         matched -> assertThat(matched.match().cityName()).isEqualTo("Rome"));
     }
 
+    @Test
+    void fallsBackToGeoapifyWhenOverpassFailsAndGeoapifyHasThePlace() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget(
+                        "Wawel Royal Castle",
+                        50.0540,
+                        19.9354,
+                        CoordSource.TAKEOUT_S2_APPROX,
+                        "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        geoapifyServer
+                .expect(requestTo(GEOAPIFY_WAWEL_QUERY_APPROX))
+                .andExpect(header("x-api-key", "test-key"))
+                .andRespond(
+                        withSuccess(
+                                geoapifyResponse(
+                                        List.of(
+                                                geoapifyFeature(
+                                                        geoapifyPoiWithHours(
+                                                                "Wawel Royal Castle",
+                                                                "Kraków",
+                                                                "PL",
+                                                                50.0541,
+                                                                19.9355,
+                                                                List.of("tourism.attraction"),
+                                                                "Mo-Su 09:00-17:00")))),
+                                MediaType.APPLICATION_JSON));
+        CompositeOpenPoiCatalogAdapter geoapifyAdapter =
+                adapter(
+                        propertiesWithGeoapify("test-key"),
+                        new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO));
+
+        Map<?, EnrichmentLookupOutcome> outcomes =
+                geoapifyAdapter.enrichAnchoredBatch(List.of(wawel));
+
+        verifyAll();
+        assertThat(outcomes.get(wawel.placeId()))
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Matched.class,
+                        matched -> {
+                            assertThat(matched.match().category())
+                                    .isEqualTo(PlaceCategory.LANDMARK);
+                            assertThat(matched.match().subcategory())
+                                    .isEqualTo("tourism.attraction");
+                            assertThat(matched.match().cityName()).isEqualTo("Kraków");
+                            assertThat(matched.match().openingHoursRaw())
+                                    .isEqualTo("Mo-Su 09:00-17:00");
+                        });
+    }
+
+    @Test
+    void defersInsteadOfFailingWhenGeoapifyIsRateLimited() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        geoapifyServer
+                .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        CompositeOpenPoiCatalogAdapter geoapifyAdapter =
+                adapter(
+                        propertiesWithGeoapify("test-key"),
+                        new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO));
+
+        EnrichmentLookupOutcome outcome =
+                geoapifyAdapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isEqualTo(new EnrichmentLookupOutcome.RateLimited(EnrichmentProvider.GEOAPIFY));
+    }
+
+    @Test
+    void keepsTheBatchFailureWhenNoGeoapifyKeyIsConfigured() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        EnrichmentLookupOutcome outcome =
+                adapter(properties(), new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO))
+                        .enrichAnchoredBatch(List.of(wawel))
+                        .get(wawel.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.TransientFailure.class,
+                        failure -> assertThat(failure.error()).contains("overpass"));
+    }
+
+    @Test
+    void reportsTransientFailureWhenGeoapifyRejectsTheKeyOrIsUnavailable() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        geoapifyServer
+                .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        geoapifyServer
+                .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
+                .andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        CompositeOpenPoiCatalogAdapter geoapifyAdapter =
+                adapter(
+                        propertiesWithGeoapify("test-key"),
+                        new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO));
+
+        EnrichmentLookupOutcome rejectedKey =
+                geoapifyAdapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+        EnrichmentLookupOutcome unavailable =
+                geoapifyAdapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+
+        verifyAll();
+        assertThat(rejectedKey)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.TransientFailure.class,
+                        failure -> assertThat(failure.error()).contains("overpass"));
+        assertThat(unavailable)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.TransientFailure.class,
+                        failure -> assertThat(failure.error()).contains("geoapify"));
+    }
+
+    @Test
+    void skipsGeoapifyForGenericPlaceholdersWithoutSpendingACredit() {
+        AnchoredEnrichmentTarget droppedPin =
+                anchoredTarget("Dropped Pin", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        EnrichmentLookupOutcome outcome =
+                adapter(
+                                propertiesWithGeoapify("test-key"),
+                                new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO))
+                        .enrichAnchoredBatch(List.of(droppedPin))
+                        .get(droppedPin.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.TransientFailure.class,
+                        failure -> assertThat(failure.error()).contains("overpass"));
+    }
+
     private CompositeOpenPoiCatalogAdapter adapter(
             EnrichmentProperties props, OverpassRequestBudget overpassBudget) {
         return new CompositeOpenPoiCatalogAdapter(
@@ -363,12 +537,18 @@ class CompositeOpenPoiCatalogAdapterTest {
                         photonBuilder,
                         props,
                         new PhotonRequestBudget(Clock.systemUTC(), Duration.ZERO)),
-                new WikimediaPhotoClient(wikiBuilder, props));
+                new GeoapifyPoiClient(
+                        geoapifyBuilder,
+                        props,
+                        new GeoapifyCreditBudget(Clock.systemUTC(), Duration.ZERO, 150)),
+                new WikimediaPhotoClient(wikiBuilder, props),
+                props);
     }
 
     private void verifyAll() {
         overpassServer.verify();
         photonServer.verify();
+        geoapifyServer.verify();
         wikiServer.verify();
     }
 }

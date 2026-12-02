@@ -37,6 +37,20 @@ class EnrichmentHttpConfiguration {
     }
 
     @Bean
+    GeoapifyPoiClient geoapifyPoiClient(
+            EnrichmentProperties properties, GeoapifyCreditBudget budget) {
+        return new GeoapifyPoiClient(buildRestClientBuilder(properties), properties, budget);
+    }
+
+    @Bean
+    GeoapifyCreditBudget geoapifyCreditBudget(EnrichmentProperties properties, Clock clock) {
+        return new GeoapifyCreditBudget(
+                clock,
+                Duration.ofMillis(properties.geoapifyMinIntervalMs()),
+                properties.geoapifyDailyRequestLimit());
+    }
+
+    @Bean
     WikimediaPhotoClient wikimediaPhotoClient(EnrichmentProperties properties) {
         return new WikimediaPhotoClient(buildRestClientBuilder(properties), properties);
     }

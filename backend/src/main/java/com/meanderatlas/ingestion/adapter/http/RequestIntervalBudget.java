@@ -4,7 +4,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
-abstract sealed class RequestIntervalBudget permits OverpassRequestBudget, PhotonRequestBudget {
+abstract sealed class RequestIntervalBudget
+        permits OverpassRequestBudget, PhotonRequestBudget, GeoapifyCreditBudget {
 
     private final Clock clock;
     private final Duration interval;

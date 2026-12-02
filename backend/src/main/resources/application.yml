@@ -88,6 +88,11 @@ app:
     wikimedia-user-agent: ${APP_ENRICHMENT_WIKIMEDIA_USER_AGENT:MeanderAtlas/0.1 (local-personal-atlas)}
     overpass-min-interval-ms: ${APP_ENRICHMENT_OVERPASS_MIN_INTERVAL_MS:2500}
     photon-min-interval-ms: ${APP_ENRICHMENT_PHOTON_MIN_INTERVAL_MS:1100}
+    geoapify-url: ${APP_ENRICHMENT_GEOAPIFY_URL:https://api.geoapify.com/v2/places}
+    geoapify-api-key: ${APP_ENRICHMENT_GEOAPIFY_API_KEY:}
+    geoapify-daily-request-limit: ${APP_ENRICHMENT_GEOAPIFY_DAILY_REQUEST_LIMIT:150}
+    geoapify-min-interval-ms: ${APP_ENRICHMENT_GEOAPIFY_MIN_INTERVAL_MS:1100}
+    geoapify-details-enabled: ${APP_ENRICHMENT_GEOAPIFY_DETAILS_ENABLED:false}
     requeue-cooldown-minutes: ${APP_ENRICHMENT_REQUEUE_COOLDOWN_MINUTES:30}
     auto-drain: ${APP_ENRICHMENT_AUTO_DRAIN:true}
     drain-poll-interval-ms: ${APP_ENRICHMENT_DRAIN_POLL_INTERVAL_MS:5000}

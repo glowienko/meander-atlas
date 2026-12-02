@@ -33,6 +33,7 @@ import com.meanderatlas.shared.UserId;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +68,120 @@ class RunEnrichmentBatchTest {
         assertThat(result.claimedCount()).isZero();
         assertThat(result.remainingPendingCount()).isEqualTo(1);
         assertThat(disabledRunner.startBackgroundDrainIfEnabled()).isFalse();
+    }
+
+    @Test
+    void defersGeoapifyRateLimitedJobsWithoutBurningAttempts(@TempDir Path tempDir) {
+        SteppingClock clock = new SteppingClock();
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+        PlaceId placeId = insertApproxPlace(placeRepo, "Geoapify Budget Spot");
+        UUID jobId = jobRepo.addPendingEnrichment(placeId);
+        catalogPort.anchoredOutcomes.put(
+                placeId,
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited(
+                        EnrichmentProvider.GEOAPIFY));
+        RunEnrichmentBatch runner =
+                createRunner(
+                        tempDir,
+                        propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100, 1750),
+                        placeRepo,
+                        jobRepo,
+                        catalogPort,
+                        clock);
+
+        EnrichmentBatchResultView result = runner.runBatch(10, false);
+
+        assertThat(result.deferredCount()).isEqualTo(1);
+        assertThat(result.failedCount()).isZero();
+        assertThat(result.skippedCount()).isZero();
+        assertThat(jobRepo.statusOf(jobId)).isEqualTo("PENDING");
+        assertThat(jobRepo.attemptsOf(jobId)).isZero();
+        assertThat(jobRepo.outcomeOf(jobId)).isNull();
+        assertThat(jobRepo.lastErrorOf(jobId)).contains("geoapify");
+        assertThat(jobRepo.nextRunAtOf(jobId)).isEqualTo(clock.instant().plusMillis(1750));
+    }
+
+    @Test
+    void defersGeoapifyDailyQuotaExhaustionUntilTheNextUtcMidnight(@TempDir Path tempDir) {
+        SteppingClock clock = new SteppingClock();
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+        PlaceId placeId = insertApproxPlace(placeRepo, "Quota Spot");
+        UUID jobId = jobRepo.addPendingEnrichment(placeId);
+        Instant nextMidnight = Instant.parse("2026-01-02T00:00:00Z");
+        catalogPort.anchoredOutcomes.put(
+                placeId,
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited(
+                        EnrichmentProvider.GEOAPIFY, nextMidnight));
+        RunEnrichmentBatch runner =
+                createRunner(
+                        tempDir,
+                        propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100, 1750),
+                        placeRepo,
+                        jobRepo,
+                        catalogPort,
+                        clock);
+
+        EnrichmentBatchResultView result = runner.runBatch(10, false);
+
+        assertThat(result.deferredCount()).isEqualTo(1);
+        assertThat(result.failedCount()).isZero();
+        assertThat(jobRepo.statusOf(jobId)).isEqualTo("PENDING");
+        assertThat(jobRepo.attemptsOf(jobId)).isZero();
+        assertThat(jobRepo.nextRunAtOf(jobId)).isEqualTo(nextMidnight);
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(jobRepo.countClaimablePendingJobs(USER_ID)).isZero();
+
+        clock.advance(Duration.ofHours(24));
+
+        assertThat(jobRepo.countClaimablePendingJobs(USER_ID)).isEqualTo(1);
+    }
+
+    @Test
+    void geoapifyRateLimitsStopTheDrainInsteadOfSweepingTheBacklog(@TempDir Path tempDir)
+            throws InterruptedException {
+        SteppingClock clock = new SteppingClock();
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+
+        List<UUID> jobIds =
+                java.util.stream.IntStream.range(0, 5)
+                        .mapToObj(i -> {
+                            PlaceId placeId = insertApproxPlace(placeRepo, "Geoapify Spot " + i);
+                            catalogPort.anchoredOutcomes.put(
+                                    placeId,
+                                    new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited(
+                                            EnrichmentProvider.GEOAPIFY));
+                            return jobRepo.addPendingEnrichment(placeId);
+                        })
+                        .toList();
+
+        RunEnrichmentBatch runner =
+                createRunner(
+                        tempDir,
+                        propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100, 1750),
+                        placeRepo,
+                        jobRepo,
+                        catalogPort,
+                        clock);
+
+        EnrichmentBatchResultView started = runner.startDrain(2, false);
+        assertThat(started.startedInBackground()).isTrue();
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (runner.isRunning() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+
+        assertThat(runner.isRunning()).isFalse();
+        assertThat(jobIds.stream().filter(id -> jobRepo.lastErrorOf(id) != null).count())
+                .isEqualTo(2);
+        assertThat(jobIds.stream().allMatch(id -> jobRepo.attemptsOf(id) == 0)).isTrue();
+        assertThat(jobRepo.countClaimablePendingJobs(USER_ID)).isEqualTo(3);
+        runner.onShutdown();
     }
 
     @Test

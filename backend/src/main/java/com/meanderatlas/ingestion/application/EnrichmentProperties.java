@@ -21,6 +21,11 @@ public record EnrichmentProperties(
         @DefaultValue("MeanderAtlas/0.1 (local-personal-atlas)") String wikimediaUserAgent,
         @DefaultValue("2500") long overpassMinIntervalMs,
         @DefaultValue("1100") long photonMinIntervalMs,
+        @DefaultValue("https://api.geoapify.com/v2/places") String geoapifyUrl,
+        @DefaultValue("") String geoapifyApiKey,
+        @DefaultValue("150") int geoapifyDailyRequestLimit,
+        @DefaultValue("1100") long geoapifyMinIntervalMs,
+        @DefaultValue("false") boolean geoapifyDetailsEnabled,
         @DefaultValue("30") long requeueCooldownMinutes) {
 
     public static final String DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter";

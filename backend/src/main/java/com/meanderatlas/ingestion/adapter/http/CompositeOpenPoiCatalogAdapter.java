@@ -1,6 +1,7 @@
 package com.meanderatlas.ingestion.adapter.http;
 
 import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.OpenDataResponseException;
+import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
 import com.meanderatlas.ingestion.domain.TitleCoordinateParser;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort;
@@ -17,8 +18,11 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 @Component
 public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
@@ -29,15 +33,21 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
 
     private final OverpassPoiClient overpassPoiClient;
     private final PhotonPoiClient photonPoiClient;
+    private final GeoapifyPoiClient geoapifyPoiClient;
     private final WikimediaPhotoClient wikimediaPhotoClient;
+    private final boolean geoapifyEnabled;
 
     CompositeOpenPoiCatalogAdapter(
             OverpassPoiClient overpassPoiClient,
             PhotonPoiClient photonPoiClient,
-            WikimediaPhotoClient wikimediaPhotoClient) {
+            GeoapifyPoiClient geoapifyPoiClient,
+            WikimediaPhotoClient wikimediaPhotoClient,
+            EnrichmentProperties properties) {
         this.overpassPoiClient = overpassPoiClient;
         this.photonPoiClient = photonPoiClient;
+        this.geoapifyPoiClient = geoapifyPoiClient;
         this.wikimediaPhotoClient = wikimediaPhotoClient;
+        this.geoapifyEnabled = !properties.geoapifyApiKey().isBlank();
     }
 
     @Override
@@ -83,12 +93,23 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
             overpassCandidates = overpassPoiClient.fetchBatch(batch);
         } catch (OpenDataHttp.RateLimitedException ex) {
             EnrichmentLookupOutcome rateLimited =
-                    new EnrichmentLookupOutcome.RateLimited(ex.provider());
+                    new EnrichmentLookupOutcome.RateLimited(ex.provider(), ex.retryAfter());
             LOG.info("Overpass batch deferred for {} request budget", ex.provider().label());
             return batch.stream().map(target -> Map.entry(target.placeId(), rateLimited));
         } catch (RestClientException | OpenDataResponseException ex) {
             EnrichmentLookupOutcome overpassFailure =
                     new EnrichmentLookupOutcome.TransientFailure(describe("overpass", ex));
+            if (geoapifyEnabled) {
+                LOG.warn(
+                        "Overpass batch failed for {} targets ({}); trying Geoapify",
+                        batch.size(),
+                        overpassFailure);
+                return batch.stream()
+                        .map(target ->
+                                Map.entry(
+                                        target.placeId(),
+                                        resolveViaGeoapify(target, overpassFailure)));
+            }
             LOG.warn(
                     "Overpass batch failed for {} targets ({}); retrying the batch via the job queue",
                     batch.size(),
@@ -121,6 +142,47 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                                 .orElse(whenUnmatched));
     }
 
+    private EnrichmentLookupOutcome resolveViaGeoapify(
+            AnchoredEnrichmentTarget target, EnrichmentLookupOutcome whenUnavailable) {
+        if (OpenPoiMatcher.isGenericPlaceholder(target.canonicalName())) {
+            return whenUnavailable;
+        }
+        try {
+            return OpenPoiMatcher.matchAnchored(
+                            target,
+                            geoapifyPoiClient.search(
+                                    target.canonicalName(),
+                                    target.coordinates(),
+                                    OpenPoiMatcher.searchRadiusMeters(target.coordSource())))
+                    .map(match -> matched(match, target.photoUrl(), false))
+                    .orElse(whenUnavailable);
+        } catch (OpenDataHttp.RateLimitedException ex) {
+            LOG.info("Enrichment lookup deferred for {} request budget", ex.provider().label());
+            return new EnrichmentLookupOutcome.RateLimited(ex.provider(), ex.retryAfter());
+        } catch (HttpClientErrorException ex) {
+            if (isAuthFailure(ex)) {
+                LOG.warn(
+                        "Geoapify rejected the configured API key (HTTP {}); keeping the Overpass failure",
+                        ex.getStatusCode().value());
+                return whenUnavailable;
+            }
+            return geoapifyTransientFailure(ex);
+        } catch (RestClientException | OpenDataResponseException ex) {
+            return geoapifyTransientFailure(ex);
+        }
+    }
+
+    private static boolean isAuthFailure(HttpClientErrorException ex) {
+        int status = ex.getStatusCode().value();
+        return status == HttpStatus.UNAUTHORIZED.value() || status == HttpStatus.FORBIDDEN.value();
+    }
+
+    private static EnrichmentLookupOutcome geoapifyTransientFailure(RuntimeException ex) {
+        String error = describe("geoapify", ex);
+        LOG.warn("Enrichment lookup failed: {}", error);
+        return new EnrichmentLookupOutcome.TransientFailure(error);
+    }
+
     private EnrichmentLookupOutcome resolveByReverse(AnchoredEnrichmentTarget target) {
         return lookup(
                 "photon-reverse",
@@ -140,7 +202,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
             return action.get();
         } catch (OpenDataHttp.RateLimitedException ex) {
             LOG.info("Enrichment lookup deferred for {} request budget", ex.provider().label());
-            return new EnrichmentLookupOutcome.RateLimited(ex.provider());
+            return new EnrichmentLookupOutcome.RateLimited(ex.provider(), ex.retryAfter());
         } catch (RestClientException | OpenDataResponseException ex) {
             String error = describe(source, ex);
             LOG.warn("Enrichment lookup failed: {}", error);
@@ -191,6 +253,13 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
     }
 
     private static String describe(String source, RuntimeException ex) {
+        if (ex instanceof RestClientResponseException responseException) {
+            return source
+                    + ": HTTP "
+                    + responseException.getStatusCode().value()
+                    + " "
+                    + responseException.getStatusText();
+        }
         return source
                 + ": "
                 + Objects.requireNonNullElse(ex.getMessage(), ex.getClass().getSimpleName());

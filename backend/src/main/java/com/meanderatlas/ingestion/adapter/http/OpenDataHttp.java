@@ -4,7 +4,9 @@ import com.meanderatlas.ingestion.domain.TextNormalizer;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.shared.GeoPoint;
 import java.net.URI;
+import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -30,13 +32,14 @@ final class OpenDataHttp {
     }
 
     JsonNode get(URI uri) {
-        return readTree(
-                restClient
-                        .get()
-                        .uri(uri)
-                        .header(HttpHeaders.USER_AGENT, userAgent)
-                        .retrieve()
-                        .body(String.class));
+        return get(uri, Map.of());
+    }
+
+    JsonNode get(URI uri, Map<String, String> headers) {
+        RestClient.RequestHeadersSpec<?> request =
+                restClient.get().uri(uri).header(HttpHeaders.USER_AGENT, userAgent);
+        headers.forEach(request::header);
+        return readTree(request.retrieve().body(String.class));
     }
 
     JsonNode postForm(String url, String formBody) {
@@ -102,14 +105,24 @@ final class OpenDataHttp {
     static final class RateLimitedException extends RuntimeException {
 
         private final EnrichmentProvider provider;
+        private final @Nullable Instant retryAfter;
 
         RateLimitedException(EnrichmentProvider provider) {
+            this(provider, null);
+        }
+
+        RateLimitedException(EnrichmentProvider provider, @Nullable Instant retryAfter) {
             super(provider.label());
             this.provider = provider;
+            this.retryAfter = retryAfter;
         }
 
         EnrichmentProvider provider() {
             return provider;
+        }
+
+        @Nullable Instant retryAfter() {
+            return retryAfter;
         }
     }
 }
