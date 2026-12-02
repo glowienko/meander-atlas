@@ -157,6 +157,7 @@ class ImportLocalDirectoryTest {
         assertThat(alpha.queuedResolutionJobs()).isEqualTo(1);
         assertThat(beta.placesCreated()).isEqualTo(1);
         assertThat(beta.timelineMatchedVisited()).isEqualTo(1);
+        assertThat(beta.timelineSkippedVisits()).isZero();
         assertThat(importRepo.jobs).hasSize(1);
 
         PlaceId createdPlaceId = placeRepo.findByGoogleCid(USER_ID, 536870913L).orElseThrow().id();
@@ -226,6 +227,7 @@ class ImportLocalDirectoryTest {
         assertThat(summary.totalTimelineMatchedVisited()).isZero();
         assertThat(summary.totalTimelineMarkedTriage()).isZero();
         assertThat(summary.totalTimelineUnmatched()).isZero();
+        assertThat(summary.totalTimelineSkippedVisits()).isEqualTo(2);
         PlaceId placeId = placeRepo.findByGoogleCid(USER_ID, 536870925L).orElseThrow().id();
         assertThat(placeRepo.visitState(placeId).status()).isEqualTo(VisitStatus.UNVISITED);
         assertThat(placeRepo.visitState(placeId).source()).isNull();

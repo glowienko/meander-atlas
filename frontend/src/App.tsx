@@ -300,7 +300,7 @@ function AtlasShell() {
 
       {selectedPlace && (
         <PlaceDetailCard
-          key={selectedPlace.id}
+          key={`${selectedPlace.id}:${selectedPlace.personalNote ?? ""}`}
           place={selectedPlace}
           accountLists={accountLists}
           isMutating={visits.isMutating || lists.isMutating}

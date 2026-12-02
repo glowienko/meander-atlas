@@ -333,6 +333,8 @@ export interface components {
             /** Format: int32 */
             timelineMatchedVisited: number;
             /** Format: int32 */
+            timelineSkippedVisits: number;
+            /** Format: int32 */
             timelineUnmatched: number;
         };
         AccountListFacetView: {
@@ -518,6 +520,8 @@ export interface components {
             totalTimelineMarkedTriage: number;
             /** Format: int32 */
             totalTimelineMatchedVisited: number;
+            /** Format: int32 */
+            totalTimelineSkippedVisits: number;
             /** Format: int32 */
             totalTimelineUnmatched: number;
         };

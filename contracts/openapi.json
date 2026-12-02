@@ -776,12 +776,16 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "timelineSkippedVisits" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "timelineUnmatched" : {
             "type" : "integer",
             "format" : "int32"
           }
         },
-        "required" : [ "accountLabel", "contentSha256", "csvCidMatched", "discoveredFiles", "importRecordsCreated", "placesCreated", "placesMerged", "queuedResolutionJobs", "skipped", "timelineMarkedTriage", "timelineMatchedVisited", "timelineUnmatched" ]
+        "required" : [ "accountLabel", "contentSha256", "csvCidMatched", "discoveredFiles", "importRecordsCreated", "placesCreated", "placesMerged", "queuedResolutionJobs", "skipped", "timelineMarkedTriage", "timelineMatchedVisited", "timelineSkippedVisits", "timelineUnmatched" ]
       },
       "AccountListFacetView" : {
         "type" : "object",
@@ -1252,12 +1256,16 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "totalTimelineSkippedVisits" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "totalTimelineUnmatched" : {
             "type" : "integer",
             "format" : "int32"
           }
         },
-        "required" : [ "accounts", "totalCsvCidMatched", "totalPlacesCreated", "totalPlacesMerged", "totalQueuedResolutionJobs", "totalTimelineMarkedTriage", "totalTimelineMatchedVisited", "totalTimelineUnmatched" ]
+        "required" : [ "accounts", "totalCsvCidMatched", "totalPlacesCreated", "totalPlacesMerged", "totalQueuedResolutionJobs", "totalTimelineMarkedTriage", "totalTimelineMatchedVisited", "totalTimelineSkippedVisits", "totalTimelineUnmatched" ]
       },
       "OfflineMaterializationSummaryView" : {
         "type" : "object",
@@ -1620,9 +1628,7 @@
         "type" : "object",
         "properties" : {
           "personalNote" : {
-            "type" : "string",
-            "maxLength" : 2000,
-            "minLength" : 0
+            "type" : "string"
           }
         }
       },

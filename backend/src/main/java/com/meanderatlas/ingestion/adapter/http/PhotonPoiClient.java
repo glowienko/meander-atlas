@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.client.RestClient;
@@ -20,6 +21,7 @@ class PhotonPoiClient {
 
     private static final int DEFAULT_LIMIT = 5;
     private static final int REVERSE_LIMIT = 3;
+    private static final Set<String> WEAK_CATEGORY_TAGS = Set.of("leisure", "boundary");
 
     private final OpenDataHttp http;
     private final EnrichmentProperties properties;
@@ -123,7 +125,10 @@ class PhotonPoiClient {
                         .orElse(null);
 
         Map<String, String> tags =
-                osmKey == null || osmValue == null || osmKey.equals("name")
+                osmKey == null
+                                || osmValue == null
+                                || osmKey.equals("name")
+                                || WEAK_CATEGORY_TAGS.contains(osmKey)
                         ? Map.of("name", name)
                         : Map.of("name", name, osmKey, osmValue);
         return Optional.of(

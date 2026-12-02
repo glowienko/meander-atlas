@@ -53,6 +53,12 @@ class UpdatePlaceNoteTest {
                 useCase.execute(placeId.value(), new UpdatePlaceNoteRequest("   "));
         assertThat(cleared.personalNote()).isNull();
         assertThat(repo.place(placeId).personalNote).isNull();
+
+        String paddedMaximum = " " + "x".repeat(2000) + " ";
+        PlaceNoteStateView maximum =
+                useCase.execute(placeId.value(), new UpdatePlaceNoteRequest(paddedMaximum));
+        assertThat(maximum.personalNote()).hasSize(2000);
+        assertThat(repo.place(placeId).personalNote).hasSize(2000);
     }
 
     @Test

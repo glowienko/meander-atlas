@@ -409,6 +409,17 @@ class AtlasApiE2eTest {
         assertThat(cleared).isNotNull();
         assertThat(cleared.personalNote()).isNull();
 
+        String paddedMaximum =
+                " " + "x".repeat(UpdatePlaceNoteRequest.MAX_PERSONAL_NOTE_LENGTH) + " ";
+        PlaceNoteStateView maximum =
+                client.patch()
+                        .uri("/api/v1/atlas/places/{id}/note", placeId)
+                        .body(new UpdatePlaceNoteRequest(paddedMaximum))
+                        .retrieve()
+                        .body(PlaceNoteStateView.class);
+        assertThat(maximum).isNotNull();
+        assertThat(maximum.personalNote()).hasSize(UpdatePlaceNoteRequest.MAX_PERSONAL_NOTE_LENGTH);
+
         String tooLong = "x".repeat(UpdatePlaceNoteRequest.MAX_PERSONAL_NOTE_LENGTH + 1);
         assertThatThrownBy(() ->
                         client.patch()

@@ -513,6 +513,7 @@ class LocalImportE2eTest {
         assertThat(personal.timelineMatchedVisited()).isEqualTo(5);
         assertThat(personal.timelineMarkedTriage()).isZero();
         assertThat(personal.timelineUnmatched()).isEqualTo(5);
+        assertThat(personal.timelineSkippedVisits()).isZero();
     }
 
     private void verifyImportStatusEndpoint(RestClient client) {

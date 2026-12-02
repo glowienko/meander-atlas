@@ -84,6 +84,30 @@ class PhotonPoiClientTest {
         assertThat(global).hasSize(1);
         assertThat(global.getFirst().osmId()).isEqualTo("way/5013364");
         assertThat(global.getFirst().cityName()).isEqualTo("Paris");
+
+        server.expect(
+                        requestTo(
+                                "https://photon.example/api?q=Gobekli%20Tepe&lat=37.223000&lon=38.922000&limit=5"))
+                .andRespond(
+                        withSuccess(
+                                photonResponse(
+                                        photonPoi(
+                                                "W/124331302",
+                                                "leisure=nature_reserve",
+                                                "Göbekli Tepe",
+                                                "Haliliye",
+                                                "tr",
+                                                37.2238,
+                                                38.9221)),
+                                MediaType.APPLICATION_JSON));
+        List<OpenPoiCandidate> weakTag =
+                client.search("Gobekli Tepe", new GeoPoint(37.223, 38.922));
+        server.verify();
+        server.reset();
+        assertThat(weakTag).hasSize(1);
+        assertThat(weakTag.getFirst().tags())
+                .containsEntry("name", "Göbekli Tepe")
+                .doesNotContainKey("leisure");
         assertThat(client.search("   ", null)).isEmpty();
         assertThatThrownBy(() -> OpenDataHttp.readTree("{bad"))
                 .isInstanceOf(OpenDataResponseException.class);

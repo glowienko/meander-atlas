@@ -57,9 +57,11 @@ const SECOND_PLACE: AtlasPlaceView = {
 function detailCardElement(
   place: AtlasPlaceView,
   overrides: Partial<Parameters<typeof PlaceDetailCard>[0]> = {},
+  keyName?: string,
 ) {
   return (
     <PlaceDetailCard
+      key={keyName}
       place={place}
       accountLists={[]}
       isMutating={false}
@@ -422,6 +424,22 @@ describe("Living Atlas components", () => {
 
     rerender(detailCardElement(SAMPLE_PLACE));
     expect(screen.queryByTestId("place-visit-dates")).not.toBeInTheDocument();
+  });
+
+  it("resets the inline note draft when the keyed place changes and echoes the saved value", () => {
+    const { rerender } = render(detailCardElement(SAMPLE_PLACE, {}, "note-draft-before"));
+
+    fireEvent.change(screen.getByTestId("place-note-input"), {
+      target: { value: "  Untrimmed draft  " },
+    });
+
+    const savedPlace: AtlasPlaceView = {
+      ...SAMPLE_PLACE,
+      personalNote: "Untrimmed draft",
+    };
+    rerender(detailCardElement(savedPlace, {}, "note-draft-after"));
+
+    expect(screen.getByTestId("place-note-input")).toHaveValue("Untrimmed draft");
   });
 
   it("renders photoUrl banner, Wikimedia attribution, image fallback, and approximate location badge in PlaceDetailCard", () => {

@@ -118,7 +118,7 @@ public class ImportLocalDirectory {
             runEnrichmentBatch.startBackgroundDrainIfEnabled();
         }
         LOG.info(
-                "Local import finished (accounts={}, created={}, merged={}, csvCidMatched={}, queuedLookup={}, timelineMatched={}, timelineTriage={}, timelineUnmatched={})",
+                "Local import finished (accounts={}, created={}, merged={}, csvCidMatched={}, queuedLookup={}, timelineMatched={}, timelineTriage={}, timelineUnmatched={}, timelineSkipped={})",
                 summary.accounts().size(),
                 summary.totalPlacesCreated(),
                 summary.totalPlacesMerged(),
@@ -126,7 +126,8 @@ public class ImportLocalDirectory {
                 summary.totalQueuedResolutionJobs(),
                 summary.totalTimelineMatchedVisited(),
                 summary.totalTimelineMarkedTriage(),
-                summary.totalTimelineUnmatched());
+                summary.totalTimelineUnmatched(),
+                summary.totalTimelineSkippedVisits());
         return summary;
     }
 
@@ -277,9 +278,13 @@ public class ImportLocalDirectory {
         AccountImportSource account = pass1.account();
         ParsedAccountData parsed = pass1.parsed();
 
-        List<TimelineReconciliationOutcome> timelineOutcomes =
+        List<ParsedTimelineVisit> autoReconciledVisits =
                 parsed.timelineVisits().stream()
                         .filter(ImportLocalDirectory::shouldAutoReconcile)
+                        .toList();
+        int skippedVisits = parsed.timelineVisits().size() - autoReconciledVisits.size();
+        List<TimelineReconciliationOutcome> timelineOutcomes =
+                autoReconciledVisits.stream()
                         .sorted(
                                 Comparator.comparing(
                                         ParsedTimelineVisit::startTime,
@@ -306,7 +311,8 @@ public class ImportLocalDirectory {
                 state.queuedResolutionJobs(),
                 countOutcome(timelineOutcomes, TimelineReconciliationOutcome.MATCHED_VISITED),
                 countOutcome(timelineOutcomes, TimelineReconciliationOutcome.MARKED_NEEDS_TRIAGE),
-                countOutcome(timelineOutcomes, TimelineReconciliationOutcome.UNMATCHED));
+                countOutcome(timelineOutcomes, TimelineReconciliationOutcome.UNMATCHED),
+                skippedVisits);
     }
 
     private static boolean shouldAutoReconcile(ParsedTimelineVisit visit) {

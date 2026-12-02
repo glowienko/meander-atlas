@@ -53,7 +53,7 @@ class OsmTagCategoryMapperTest {
     }
 
     @Test
-    void prioritizesHeritageAndArchaeologicalSitesOverNatureReserveTags() {
+    void prioritizesArchaeologicalTagsAndKeepsGenericHeritageAsLandmarkAttraction() {
         assertThat(
                         OsmTagCategoryMapper.map(
                                 Map.of(
@@ -63,7 +63,7 @@ class OsmTagCategoryMapperTest {
                                         "attraction",
                                         "heritage",
                                         "1")))
-                .isEqualTo(new OsmCategoryMapping(PlaceCategory.LANDMARK, "archaeological_site"));
+                .isEqualTo(new OsmCategoryMapping(PlaceCategory.LANDMARK, "attraction"));
         assertThat(
                         OsmTagCategoryMapper.map(
                                 Map.of(
@@ -79,6 +79,28 @@ class OsmTagCategoryMapperTest {
                                         "archaeological",
                                         "boundary",
                                         "protected_area")))
+                .isEqualTo(new OsmCategoryMapping(PlaceCategory.LANDMARK, "archaeological_site"));
+        assertThat(OsmTagCategoryMapper.map(Map.of("heritage", "2", "building", "yes")))
+                .isEqualTo(OsmCategoryMapping.UNCATEGORIZED);
+        assertThat(OsmTagCategoryMapper.map(Map.of("heritage", "2", "leisure", "park")))
+                .isEqualTo(new OsmCategoryMapping(PlaceCategory.NATURE_PARK, "park"));
+        assertThat(OsmTagCategoryMapper.map(Map.of("tourism", "attraction", "historic", "yes")))
+                .isEqualTo(new OsmCategoryMapping(PlaceCategory.LANDMARK, "attraction"));
+    }
+
+    @Test
+    void classifiesTheRealGobekliTepeTagSetAsAnArchaeologicalLandmark() {
+        assertThat(
+                        OsmTagCategoryMapper.map(
+                                Map.ofEntries(
+                                        Map.entry("archaeological_site", "mound"),
+                                        Map.entry("boundary", "protected_area"),
+                                        Map.entry("heritage", "2"),
+                                        Map.entry("historic", "archaeological_site"),
+                                        Map.entry("leisure", "nature_reserve"),
+                                        Map.entry("man_made", "mound"),
+                                        Map.entry("name", "Göbekli Tepe"),
+                                        Map.entry("tourism", "attraction"))))
                 .isEqualTo(new OsmCategoryMapping(PlaceCategory.LANDMARK, "archaeological_site"));
     }
 

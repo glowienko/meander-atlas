@@ -19,7 +19,7 @@ describe("showAdmin1Country", () => {
   it("hides the selected country fill while Admin-1 provinces are visible", () => {
     const { map, setFilter, setTiles, setLayoutProperty } = fakeMap();
 
-    showAdmin1Country(map, "TR");
+    showAdmin1Country(map, "TR", true);
 
     expect(setTiles).toHaveBeenCalledWith([
       `${window.location.origin}/api/v1/atlas/tiles/regions/ADMIN1/{z}/{x}/{y}.mvt?countryCode=TR`,
@@ -29,10 +29,20 @@ describe("showAdmin1Country", () => {
     expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-outline", "visibility", "visible");
   });
 
+  it("keeps the country fill when the selected country has no Admin-1 regions", () => {
+    const { map, setFilter, setTiles, setLayoutProperty } = fakeMap();
+
+    showAdmin1Country(map, "CYN", false);
+
+    expect(setTiles).not.toHaveBeenCalled();
+    expect(setFilter).toHaveBeenCalledWith("atlas-countries-fill", null);
+    expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-fill", "visibility", "none");
+  });
+
   it("restores country fill and hides Admin-1 layers on reset", () => {
     const { map, setFilter, setLayoutProperty } = fakeMap();
 
-    showAdmin1Country(map, "");
+    showAdmin1Country(map, "", false);
 
     expect(setFilter).toHaveBeenCalledWith("atlas-countries-fill", null);
     expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-fill", "visibility", "none");
