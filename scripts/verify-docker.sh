@@ -68,6 +68,15 @@ if ! printf '%s' "$HTML" | grep -q '<title>MeanderAtlas</title>'; then
   exit 1
 fi
 
+for asset in frontend/public/*.png; do
+  asset_name="$(basename "$asset")"
+  content_type="$(curl -fsS -o /dev/null -w '%{content_type}' "http://127.0.0.1:${FE_PORT}/${asset_name}")"
+  if [[ "$content_type" != image/png* ]]; then
+    printf 'FAIL: /%s returned Content-Type %s (expected image/png)\n' "$asset_name" "$content_type" >&2
+    exit 1
+  fi
+done
+
 HEALTH="$(curl -fsS "http://127.0.0.1:${FE_PORT}/api/v1/atlas/health")"
 if ! printf '%s' "$HEALTH" | grep -q '"status":"UP"' || ! printf '%s' "$HEALTH" | grep -q '"postgisVersion":"3\.'; then
   printf 'FAIL: proxied /api/v1/atlas/health returned unexpected payload: %s\n' "$HEALTH" >&2
