@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/atlas/places/{id}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateNote"];
+        trace?: never;
+    };
     "/api/v1/atlas/places/{id}/visit-status": {
         parameters: {
             query?: never;
@@ -317,6 +333,8 @@ export interface components {
             /** Format: int32 */
             timelineMatchedVisited: number;
             /** Format: int32 */
+            timelineSkippedVisits: number;
+            /** Format: int32 */
             timelineUnmatched: number;
         };
         AccountListFacetView: {
@@ -359,6 +377,7 @@ export interface components {
             /** Format: double */
             lng: number;
             memberships: components["schemas"]["PlaceMembershipView"][];
+            personalNote?: string;
             photoUrl?: string;
             subcategory?: string;
             /** Format: int32 */
@@ -502,6 +521,8 @@ export interface components {
             /** Format: int32 */
             totalTimelineMatchedVisited: number;
             /** Format: int32 */
+            totalTimelineSkippedVisits: number;
+            /** Format: int32 */
             totalTimelineUnmatched: number;
         };
         OfflineMaterializationSummaryView: {
@@ -550,6 +571,11 @@ export interface components {
             savedAt?: string;
             sourceUrl?: string;
             tags?: string;
+        };
+        PlaceNoteStateView: {
+            personalNote?: string;
+            /** Format: uuid */
+            placeId: string;
         };
         PlaceVisitStateView: {
             /** Format: date-time */
@@ -638,6 +664,9 @@ export interface components {
         };
         UpdatePlaceListsRequest: {
             lists: components["schemas"]["PlaceListEntryRequest"][];
+        };
+        UpdatePlaceNoteRequest: {
+            personalNote?: string;
         };
         UpdatePlaceVisitStatusRequest: {
             /** @enum {string} */
@@ -861,6 +890,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlaceListsStateView"];
+                };
+            };
+        };
+    };
+    updateNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlaceNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceNoteStateView"];
                 };
             };
         };

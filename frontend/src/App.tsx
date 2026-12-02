@@ -33,6 +33,7 @@ import {
   useVisitActions,
   withCategoryState,
   withListsState,
+  withNoteState,
   withVisitState,
 } from "./features/atlas/useAtlasQueries";
 import {
@@ -299,6 +300,7 @@ function AtlasShell() {
 
       {selectedPlace && (
         <PlaceDetailCard
+          key={`${selectedPlace.id}:${selectedPlace.personalNote ?? ""}`}
           place={selectedPlace}
           accountLists={accountLists}
           isMutating={visits.isMutating || lists.isMutating}
@@ -309,6 +311,9 @@ function AtlasShell() {
           }
           onUpdateCategory={(place, nextCategory) =>
             visits.updateCategory(place, nextCategory, updateSelectedPlace(withCategoryState))
+          }
+          onUpdateNote={(place, personalNote) =>
+            visits.updateNote(place, personalNote, updateSelectedPlace(withNoteState))
           }
           onUpdateLists={(place, nextLists) =>
             lists.updatePlaceLists(place, nextLists, updateSelectedPlace(withListsState))

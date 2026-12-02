@@ -11,9 +11,11 @@ import {
   type PlaceCategoryStateView,
   type PlaceListEntryRequest,
   type PlaceListsStateView,
+  type PlaceNoteStateView,
   type PlaceVisitStateView,
   patchBulkVisitStatus,
   patchPlaceCategory,
+  patchPlaceNote,
   patchPlaceVisitStatus,
   postBulkAssignList,
   postRestoreVisitStates,
@@ -103,6 +105,17 @@ function useUpdatePlaceCategory() {
   });
 }
 
+export function useUpdatePlaceNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ placeId, personalNote }: { placeId: string; personalNote: string }) =>
+      patchPlaceNote(placeId, personalNote),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
+    },
+  });
+}
+
 export function useBulkUpdateVisitStatus() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -155,6 +168,10 @@ export function withCategoryState(
         categorySource: state.categorySource,
       }
     : place;
+}
+
+export function withNoteState(place: AtlasPlaceView, state: PlaceNoteStateView): AtlasPlaceView {
+  return place.id === state.placeId ? { ...place, personalNote: state.personalNote } : place;
 }
 
 export function withListsState(place: AtlasPlaceView, state: PlaceListsStateView): AtlasPlaceView {
@@ -222,10 +239,16 @@ export function useListActions(notify: NotifyVisitChange) {
 export function useVisitActions(notify: NotifyVisitChange) {
   const single = useUpdatePlaceVisitStatus();
   const category = useUpdatePlaceCategory();
+  const note = useUpdatePlaceNote();
   const bulk = useBulkUpdateVisitStatus();
   const restore = useRestoreVisitStates();
   return {
-    isMutating: single.isPending || category.isPending || bulk.isPending || restore.isPending,
+    isMutating:
+      single.isPending ||
+      category.isPending ||
+      note.isPending ||
+      bulk.isPending ||
+      restore.isPending,
     isBulkUpdating: bulk.isPending,
     isRestoring: restore.isPending,
     updateCategory: (
@@ -241,6 +264,21 @@ export function useVisitActions(notify: NotifyVisitChange) {
             notify(`Updated ${place.canonicalName} category to ${categoryLabel(nextCategory)}`);
           },
           onError: () => notify(`Could not update category for ${place.canonicalName}`),
+        },
+      ),
+    updateNote: (
+      place: AtlasPlaceView,
+      personalNote: string,
+      onUpdated: (result: PlaceNoteStateView) => void = () => undefined,
+    ) =>
+      note.mutate(
+        { placeId: place.id, personalNote },
+        {
+          onSuccess: (result) => {
+            onUpdated(result);
+            notify(`Saved note for ${place.canonicalName}`);
+          },
+          onError: () => notify(`Could not save note for ${place.canonicalName}`),
         },
       ),
     updatePlace: (

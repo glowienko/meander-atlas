@@ -298,7 +298,8 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                     rb.name AS admin1_name,
                     p.city_name,
                     p.coord_source,
-                    p.photo_url
+                    p.photo_url,
+                    p.personal_note
                 FROM places p
                 LEFT JOIN place_visit_state pvs ON pvs.place_id = p.id
                 LEFT JOIN region_boundaries rb ON rb.id = p.admin1_id
@@ -715,6 +716,22 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                         .addValue("userId", userId.value())
                         .addValue("category", category.name())
                         .addValue("subcategory", subcategory, Types.VARCHAR));
+    }
+
+    @Override
+    public void updatePersonalNote(UserId userId, PlaceId placeId, @Nullable String personalNote) {
+        jdbcTemplate.update(
+                """
+                UPDATE places
+                SET personal_note = :personalNote,
+                    updated_at = now()
+                WHERE id = :placeId
+                  AND user_id = :userId
+                """,
+                new MapSqlParameterSource()
+                        .addValue("placeId", placeId.value())
+                        .addValue("userId", userId.value())
+                        .addValue("personalNote", personalNote, Types.VARCHAR));
     }
 
     @Override
@@ -1197,6 +1214,7 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                 rs.getString("city_name"),
                 CoordSource.valueOf(JdbcRowReaders.requiredString(rs, "coord_source")),
                 rs.getString("photo_url"),
+                rs.getString("personal_note"),
                 List.of());
     }
 

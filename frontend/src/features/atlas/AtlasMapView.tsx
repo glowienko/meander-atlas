@@ -117,6 +117,16 @@ function clearMapDataset(container: HTMLElement): void {
   delete container.dataset.zoom;
 }
 
+function updateAdmin1Overlay(
+  map: MapLibreMap,
+  countryCode: string,
+  hasAdmin1Regions: boolean,
+): void {
+  showAdmin1Country(map, countryCode, hasAdmin1Regions);
+  map.getContainer().dataset.countryFill =
+    countryCode.length > 0 && hasAdmin1Regions ? "hidden" : "visible";
+}
+
 function boxRect(box: DragBox): ScreenRect {
   return {
     minX: Math.min(box.startX, box.currentX),
@@ -441,9 +451,9 @@ export function AtlasMapView({
   useEffect(() => {
     const map = styledMap(mapRef, styleLoadedRef, styleRevision);
     if (map) {
-      showAdmin1Country(map, selectedCountryCode);
+      updateAdmin1Overlay(map, selectedCountryCode, admin1Summaries.length > 0);
     }
-  }, [selectedCountryCode, styleRevision]);
+  }, [selectedCountryCode, admin1Summaries, styleRevision]);
 
   useEffect(() => {
     const map = styledMap(mapRef, styleLoadedRef, styleRevision);

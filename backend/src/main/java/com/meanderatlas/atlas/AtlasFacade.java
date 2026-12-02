@@ -17,6 +17,7 @@ import com.meanderatlas.atlas.application.RestorePlaceVisitStates;
 import com.meanderatlas.atlas.application.SeedRegionBoundaries;
 import com.meanderatlas.atlas.application.UpdatePlaceCategory;
 import com.meanderatlas.atlas.application.UpdatePlaceLists;
+import com.meanderatlas.atlas.application.UpdatePlaceNote;
 import com.meanderatlas.atlas.application.UpdatePlaceVisitStatus;
 import com.meanderatlas.atlas.application.UpsertImportedPlace;
 import com.meanderatlas.shared.PlaceId;
@@ -38,6 +39,7 @@ public class AtlasFacade {
     private final GetAtlasStats getAtlasStats;
     private final UpdatePlaceVisitStatus updatePlaceVisitStatus;
     private final UpdatePlaceCategory updatePlaceCategory;
+    private final UpdatePlaceNote updatePlaceNote;
     private final UpdatePlaceLists updatePlaceLists;
     private final BulkAssignPlacesToList bulkAssignPlacesToList;
     private final BulkUpdatePlaceVisitStatus bulkUpdatePlaceVisitStatus;
@@ -59,6 +61,7 @@ public class AtlasFacade {
             GetAtlasStats getAtlasStats,
             UpdatePlaceVisitStatus updatePlaceVisitStatus,
             UpdatePlaceCategory updatePlaceCategory,
+            UpdatePlaceNote updatePlaceNote,
             UpdatePlaceLists updatePlaceLists,
             BulkAssignPlacesToList bulkAssignPlacesToList,
             BulkUpdatePlaceVisitStatus bulkUpdatePlaceVisitStatus,
@@ -78,6 +81,7 @@ public class AtlasFacade {
         this.getAtlasStats = getAtlasStats;
         this.updatePlaceVisitStatus = updatePlaceVisitStatus;
         this.updatePlaceCategory = updatePlaceCategory;
+        this.updatePlaceNote = updatePlaceNote;
         this.updatePlaceLists = updatePlaceLists;
         this.bulkAssignPlacesToList = bulkAssignPlacesToList;
         this.bulkUpdatePlaceVisitStatus = bulkUpdatePlaceVisitStatus;
@@ -128,6 +132,10 @@ public class AtlasFacade {
     public PlaceCategoryStateView updatePlaceCategory(
             UUID placeId, UpdatePlaceCategoryRequest request) {
         return updatePlaceCategory.execute(placeId, request);
+    }
+
+    public PlaceNoteStateView updatePlaceNote(UUID placeId, UpdatePlaceNoteRequest request) {
+        return updatePlaceNote.execute(placeId, request);
     }
 
     public PlaceListsStateView updatePlaceLists(UUID placeId, UpdatePlaceListsRequest request) {

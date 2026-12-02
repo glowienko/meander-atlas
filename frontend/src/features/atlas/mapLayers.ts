@@ -355,14 +355,22 @@ export function setPlaceHighlights(
   }
 }
 
-export function showAdmin1Country(map: MapLibreMap, countryCode: string): void {
-  if (countryCode.length > 0) {
+export function showAdmin1Country(
+  map: MapLibreMap,
+  countryCode: string,
+  hasAdmin1Regions: boolean,
+): void {
+  const admin1Active = countryCode.length > 0 && hasAdmin1Regions;
+  if (admin1Active) {
     map
       .getSource<VectorTileSource>(ADMIN1_SOURCE_ID)
       ?.setTiles([regionTileUrl("ADMIN1", countryCode)]);
   }
   for (const layerId of ADMIN1_LAYERS.filter((id) => map.getLayer(id))) {
-    map.setLayoutProperty(layerId, "visibility", countryCode.length > 0 ? "visible" : "none");
+    map.setLayoutProperty(layerId, "visibility", admin1Active ? "visible" : "none");
+  }
+  if (map.getLayer(LAYER.countriesFill)) {
+    map.setFilter(LAYER.countriesFill, admin1Active ? ["!=", ["get", "code"], countryCode] : null);
   }
 }
 

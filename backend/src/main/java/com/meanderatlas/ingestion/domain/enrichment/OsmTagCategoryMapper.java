@@ -147,7 +147,9 @@ public final class OsmTagCategoryMapper {
         }
         return mapSpecificTourism(tags)
                 .or(() -> mapAmenity(tags))
+                .or(() -> mapArchaeological(tags))
                 .or(() -> mapHistoric(tags))
+                .or(() -> mapHeritageAttraction(tags))
                 .or(() -> mapNatural(tags))
                 .or(() -> mapWaterway(tags))
                 .or(() -> mapLeisure(tags))
@@ -233,6 +235,35 @@ public final class OsmTagCategoryMapper {
             return Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, historic));
         }
         return Optional.empty();
+    }
+
+    private static Optional<OsmCategoryMapping> mapArchaeological(Map<String, String> tags) {
+        String heritage = normalizeValue(tags.get("heritage"));
+        String siteType = normalizeValue(tags.get("site_type"));
+        String archaeologicalSite = normalizeValue(tags.get("archaeological_site"));
+        String historic = normalizeValue(tags.get("historic"));
+        String ruins = normalizeValue(tags.get("ruins"));
+        boolean archaeological =
+                "archaeological".equals(siteType)
+                        || "archaeological_site".equals(historic)
+                        || archaeologicalSite != null
+                        || "ruins".equals(historic)
+                        || "yes".equals(ruins);
+        boolean heritageArchaeological =
+                heritage != null
+                        && ("ruins".equals(historic) || "archaeological_site".equals(historic));
+        return archaeological || heritageArchaeological
+                ? Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, "archaeological_site"))
+                : Optional.empty();
+    }
+
+    private static Optional<OsmCategoryMapping> mapHeritageAttraction(Map<String, String> tags) {
+        String tourism = normalizeValue(tags.get("tourism"));
+        String heritage = normalizeValue(tags.get("heritage"));
+        String historic = normalizeValue(tags.get("historic"));
+        return "attraction".equals(tourism) && (heritage != null || historic != null)
+                ? Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, "attraction"))
+                : Optional.empty();
     }
 
     private static Optional<OsmCategoryMapping> mapNatural(Map<String, String> tags) {

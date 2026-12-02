@@ -117,6 +117,8 @@ public interface AtlasPlaceRepository {
     void updateManualCategory(
             UserId userId, PlaceId placeId, PlaceCategory category, @Nullable String subcategory);
 
+    void updatePersonalNote(UserId userId, PlaceId placeId, @Nullable String personalNote);
+
     int deleteNonReviewMemberships(
             UserId userId,
             List<PlaceId> placeIds,

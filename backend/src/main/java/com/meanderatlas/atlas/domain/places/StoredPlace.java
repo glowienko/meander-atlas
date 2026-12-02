@@ -33,6 +33,7 @@ public record StoredPlace(
         @Nullable String cityName,
         CoordSource coordSource,
         @Nullable String photoUrl,
+        @Nullable String personalNote,
         List<StoredMembership> memberships) {
 
     public StoredPlace withMemberships(List<StoredMembership> resolvedMemberships) {
@@ -56,6 +57,7 @@ public record StoredPlace(
                 cityName,
                 coordSource,
                 photoUrl,
+                personalNote,
                 resolvedMemberships);
     }
 }

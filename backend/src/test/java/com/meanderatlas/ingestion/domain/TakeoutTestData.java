@@ -38,28 +38,42 @@ public final class TakeoutTestData {
 
     public static String singleVisitTimelineJson(
             String startIso, String endIso, double lat, double lng) {
+        return timelineVisitsJson(timelineVisitSegment(startIso, endIso, lat, lng, 0.90));
+    }
+
+    public static String timelineVisitsJson(String... segments) {
+        return "{\"semanticSegments\": [" + String.join(",", segments) + "]}";
+    }
+
+    public static String timelineVisitSegment(
+            String startIso,
+            String endIso,
+            double lat,
+            double lng,
+            @Nullable Double visitProbability) {
+        String probabilityLine =
+                visitProbability == null
+                        ? ""
+                        : String.format(Locale.ROOT, "\"probability\": %s,", visitProbability);
         return String.format(
                 Locale.ROOT,
                 """
                 {
-                  "semanticSegments": [
-                    {
-                      "startTime": "%s",
-                      "endTime": "%s",
-                      "visit": {
-                        "hierarchyLevel": 0,
-                        "probability": 0.90,
-                        "topCandidate": {
-                          "probability": 0.90,
-                          "placeLocation": {"latLng": "%.7f°, %.7f°"}
-                        }
-                      }
+                  "startTime": "%s",
+                  "endTime": "%s",
+                  "visit": {
+                    "hierarchyLevel": 0,
+                    %s
+                    "topCandidate": {
+                      "probability": 0.90,
+                      "placeLocation": {"latLng": "%.7f°, %.7f°"}
                     }
-                  ]
+                  }
                 }
                 """,
                 startIso,
                 endIso,
+                probabilityLine,
                 lat,
                 lng);
     }

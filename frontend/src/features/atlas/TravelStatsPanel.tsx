@@ -61,7 +61,7 @@ export function TravelStatsPanel({
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="font-medium">Admin-1 regions visited</span>
+                <span className="font-medium">Regions visited</span>
                 <span className="font-semibold tabular-nums">
                   {stats.visitedAdmin1Regions} / {stats.totalSavedAdmin1Regions}
                 </span>

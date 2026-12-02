@@ -1,4 +1,4 @@
-import type { DerivedRole, PlaceCategory, VisitStatus } from "../../api/client";
+import type { DerivedRole, PlaceCategory, VisitSource, VisitStatus } from "../../api/client";
 
 export const CATEGORY_OPTIONS: readonly { value: PlaceCategory; label: string }[] = [
   { value: "RESTAURANT", label: "Restaurants" },
@@ -42,6 +42,12 @@ const STATUS_MAP = new Map<VisitStatus, string>(
 const ROLE_MAP = new Map<DerivedRole, string>(
   DERIVED_ROLE_OPTIONS.map((item) => [item.value, item.label]),
 );
+const VISIT_SOURCE_LABELS: Readonly<Record<VisitSource, string>> = {
+  TIMELINE: "Timeline",
+  REVIEW: "Review",
+  MANUAL_SINGLE: "Manual",
+  MANUAL_BULK: "Manual",
+};
 
 export function categoryLabel(category: PlaceCategory): string {
   return CATEGORY_MAP.get(category) ?? category;
@@ -53,4 +59,8 @@ export function visitStatusLabel(status: VisitStatus): string {
 
 export function derivedRoleLabel(role: DerivedRole): string {
   return ROLE_MAP.get(role) ?? role;
+}
+
+export function visitSourceLabel(source: VisitSource): string {
+  return VISIT_SOURCE_LABELS[source];
 }

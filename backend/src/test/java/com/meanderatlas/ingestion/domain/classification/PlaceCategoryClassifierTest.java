@@ -42,6 +42,8 @@ class PlaceCategoryClassifierTest {
         assertClassified("Mirador San Nicolas", PlaceCategory.VIEWPOINT, "viewpoint");
         assertClassified("Wieża widokowa na Śnieżniku", PlaceCategory.VIEWPOINT, "viewpoint");
 
+        assertClassified("Göbekli Tepe", PlaceCategory.LANDMARK, "archaeological_site");
+        assertClassified("Pyramids of Giza", PlaceCategory.LANDMARK, "archaeological_site");
         assertClassified("Wawel Royal Castle", PlaceCategory.LANDMARK, "castle");
         assertClassified("Schonbrunn Palace", PlaceCategory.LANDMARK, "palace");
         assertClassified("Golden Gate Bridge", PlaceCategory.LANDMARK, "bridge");
@@ -51,6 +53,7 @@ class PlaceCategoryClassifierTest {
 
         assertClassified("Rijksmuseum", PlaceCategory.MUSEUM, "museum");
         assertClassified("Muzeum Narodowe w Krakowie", PlaceCategory.MUSEUM, "museum");
+        assertClassified("Istanbul Archaeological Museums", PlaceCategory.MUSEUM, "museum");
 
         assertClassified("Restauracja Pod Aniołami", PlaceCategory.RESTAURANT, "restaurant");
         assertClassified("Bar Mleczny Pod Temidą", PlaceCategory.RESTAURANT, "milk_bar");
@@ -136,6 +139,12 @@ class PlaceCategoryClassifierTest {
         assertThat(PlaceCategoryClassifier.classify("Salzburg", null, null).category())
                 .isEqualTo(PlaceCategory.UNCATEGORIZED);
         assertThat(PlaceCategoryClassifier.classify("Walking Tour", null, null).category())
+                .isEqualTo(PlaceCategory.UNCATEGORIZED);
+        assertThat(PlaceCategoryClassifier.classify("Büyük Tepe", null, null).category())
+                .isEqualTo(PlaceCategory.UNCATEGORIZED);
+        assertThat(PlaceCategoryClassifier.classify("Pyramid of Tirana", null, null).category())
+                .isEqualTo(PlaceCategory.UNCATEGORIZED);
+        assertThat(PlaceCategoryClassifier.classify("Louvre Pyramid", null, null).category())
                 .isEqualTo(PlaceCategory.UNCATEGORIZED);
         assertThat(PlaceCategoryClassifier.classify("Galeria Krakowska", null, null).category())
                 .isEqualTo(PlaceCategory.UNCATEGORIZED);

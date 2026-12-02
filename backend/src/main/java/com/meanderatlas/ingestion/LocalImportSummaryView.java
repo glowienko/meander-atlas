@@ -13,7 +13,8 @@ public record LocalImportSummaryView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalQueuedResolutionJobs,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalTimelineMatchedVisited,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalTimelineMarkedTriage,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalTimelineUnmatched) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalTimelineUnmatched,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int totalTimelineSkippedVisits) {
 
     public static LocalImportSummaryView fromAccounts(List<AccountImportSummaryView> accounts) {
         return new LocalImportSummaryView(
@@ -24,7 +25,8 @@ public record LocalImportSummaryView(
                 sum(accounts, AccountImportSummaryView::queuedResolutionJobs),
                 sum(accounts, AccountImportSummaryView::timelineMatchedVisited),
                 sum(accounts, AccountImportSummaryView::timelineMarkedTriage),
-                sum(accounts, AccountImportSummaryView::timelineUnmatched));
+                sum(accounts, AccountImportSummaryView::timelineUnmatched),
+                sum(accounts, AccountImportSummaryView::timelineSkippedVisits));
     }
 
     private static int sum(

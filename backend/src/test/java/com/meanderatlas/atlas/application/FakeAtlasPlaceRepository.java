@@ -413,6 +413,14 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
     }
 
     @Override
+    public void updatePersonalNote(UserId userId, PlaceId placeId, @Nullable String personalNote) {
+        MutablePlaceRecord record = places.get(placeId);
+        if (record != null && record.userId.equals(userId)) {
+            record.personalNote = personalNote;
+        }
+    }
+
+    @Override
     public int deleteNonReviewMemberships(
             UserId userId,
             List<PlaceId> placeIds,
@@ -500,6 +508,7 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
         public @Nullable Long googleCid;
         public @Nullable String osmId;
         public @Nullable String photoUrl;
+        public @Nullable String personalNote;
         public PlaceCategory category;
         public @Nullable String subcategory;
         public CategorySource categorySource;
