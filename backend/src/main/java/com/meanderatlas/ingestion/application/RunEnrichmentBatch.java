@@ -28,6 +28,7 @@ import com.meanderatlas.shared.UserId;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -321,10 +322,15 @@ public class RunEnrichmentBatch {
                             case PHOTON -> properties.photonMinIntervalMs();
                             case GEOAPIFY -> properties.geoapifyMinIntervalMs();
                         };
+                Instant now = clock.instant();
+                Instant nextRunAt =
+                        Optional.ofNullable(rateLimited.retryAfter())
+                                .filter(retryAfter -> retryAfter.isAfter(now))
+                                .orElseGet(() -> now.plusMillis(delayMs));
                 enrichmentJobRepository.markJobDeferred(
                         job.jobId(),
                         "Deferred: " + provider.label() + " request budget exhausted",
-                        clock.instant().plusMillis(delayMs));
+                        nextRunAt);
                 yield BatchStats.DEFERRED;
             }
             case EnrichmentLookupOutcome.TransientFailure(String error) -> failOrSkip(job, error);

@@ -18,6 +18,10 @@ public final class GeoapifyCategoryMapper {
     private static final Map<String, PlaceCategory> BY_GROUP =
             Map.ofEntries(
                     Map.entry("catering", PlaceCategory.RESTAURANT),
+                    Map.entry("catering.cafe", PlaceCategory.CAFE_BAR),
+                    Map.entry("catering.bar", PlaceCategory.CAFE_BAR),
+                    Map.entry("catering.pub", PlaceCategory.CAFE_BAR),
+                    Map.entry("catering.ice_cream", PlaceCategory.CAFE_BAR),
                     Map.entry("accommodation", PlaceCategory.HOTEL),
                     Map.entry("entertainment.museum", PlaceCategory.MUSEUM),
                     Map.entry("tourism.sights", PlaceCategory.LANDMARK),

@@ -10,6 +10,7 @@ import static com.meanderatlas.ingestion.OpenCatalogTestData.propertiesWithGeoap
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -39,9 +40,9 @@ class GeoapifyPoiClientTest {
     private static final String EXPECTED_QUERY =
             GEOAPIFY_URL
                     + "?name=Wawel%20Royal%20Castle"
-                    + "&filter=circle:19.935400,50.054000,300"
+                    + "&filter=circle:19.935400,50.054000,600"
                     + "&bias=proximity:19.935400,50.054000"
-                    + "&limit=5&apiKey=test-key";
+                    + "&limit=5";
 
     @Test
     void queriesByNameAndAnchorAndNormalizesGeoapifyFeatures() {
@@ -51,6 +52,7 @@ class GeoapifyPoiClientTest {
                 new GeoapifyPoiClient(builder, propertiesWithGeoapify("test-key"), unrestricted());
         server.expect(requestTo(EXPECTED_QUERY))
                 .andExpect(method(HttpMethod.GET))
+                .andExpect(header("x-api-key", "test-key"))
                 .andRespond(
                         withSuccess(
                                 geoapifyResponse(
@@ -89,7 +91,7 @@ class GeoapifyPoiClientTest {
                                 MediaType.APPLICATION_JSON));
 
         List<OpenPoiCandidate> candidates =
-                client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354));
+                client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0);
         server.verify();
 
         assertThat(candidates).hasSize(2);
@@ -108,7 +110,7 @@ class GeoapifyPoiClientTest {
                 .containsEntry(GeoapifyCategoryMapper.CATEGORIES_TAG, "tourism.sights.castle")
                 .containsEntry("geoapify:datasource.sourcename", "openstreetmap")
                 .containsEntry("geoapify:datasource.license", "ODbL");
-        assertThat(client.search("   ", new GeoPoint(50.0540, 19.9354))).isEmpty();
+        assertThat(client.search("   ", new GeoPoint(50.0540, 19.9354), 600.0)).isEmpty();
     }
 
     @Test
@@ -120,8 +122,8 @@ class GeoapifyPoiClientTest {
         server.expect(requestTo(EXPECTED_QUERY))
                 .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
 
-        assertThatThrownBy(
-                        () -> client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354)))
+        assertThatThrownBy(() ->
+                        client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
                 .isInstanceOfSatisfying(
                         RateLimitedException.class,
                         ex -> assertThat(ex.provider()).isEqualTo(EnrichmentProvider.GEOAPIFY));
@@ -139,10 +141,11 @@ class GeoapifyPoiClientTest {
         server.expect(requestTo(EXPECTED_QUERY))
                 .andRespond(withSuccess(geoapifyResponse(List.of()), MediaType.APPLICATION_JSON));
 
-        assertThat(client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354))).isEmpty();
+        assertThat(client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
+                .isEmpty();
         server.verify();
-        assertThatThrownBy(
-                        () -> client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354)))
+        assertThatThrownBy(() ->
+                        client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
                 .isInstanceOfSatisfying(
                         RateLimitedException.class,
                         ex -> assertThat(ex.provider()).isEqualTo(EnrichmentProvider.GEOAPIFY));
@@ -157,19 +160,19 @@ class GeoapifyPoiClientTest {
         server.expect(requestTo(EXPECTED_QUERY)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
         server.expect(requestTo(EXPECTED_QUERY)).andRespond(withStatus(HttpStatus.FORBIDDEN));
 
-        assertThatThrownBy(
-                        () -> client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354)))
+        assertThatThrownBy(() ->
+                        client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
                 .isInstanceOf(HttpClientErrorException.Unauthorized.class);
-        assertThatThrownBy(
-                        () -> client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354)))
+        assertThatThrownBy(() ->
+                        client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
                 .isInstanceOf(HttpClientErrorException.Forbidden.class);
         server.verify();
         server.reset();
 
         server.expect(requestTo(EXPECTED_QUERY)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
 
-        assertThatThrownBy(
-                        () -> client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354)))
+        assertThatThrownBy(() ->
+                        client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
                 .isInstanceOf(HttpServerErrorException.class);
         server.verify();
     }
@@ -183,8 +186,8 @@ class GeoapifyPoiClientTest {
         server.expect(requestTo(EXPECTED_QUERY))
                 .andRespond(withSuccess("{bad", MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(
-                        () -> client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354)))
+        assertThatThrownBy(() ->
+                        client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
                 .isInstanceOf(OpenDataResponseException.class);
         server.verify();
         server.reset();
@@ -192,10 +195,36 @@ class GeoapifyPoiClientTest {
         server.expect(requestTo(EXPECTED_QUERY))
                 .andRespond(withSuccess("", MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(
-                        () -> client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354)))
+        assertThatThrownBy(() ->
+                        client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
                 .isInstanceOf(OpenDataResponseException.class);
         server.verify();
+    }
+
+    @Test
+    void refundsTheDailyCreditWhenTheRequestFailsBeforeAResponse() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        GeoapifyCreditBudget budget = new GeoapifyCreditBudget(Clock.systemUTC(), Duration.ZERO, 2);
+        GeoapifyPoiClient client =
+                new GeoapifyPoiClient(builder, propertiesWithGeoapify("test-key"), budget);
+        server.expect(requestTo(EXPECTED_QUERY)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+        server.expect(requestTo(EXPECTED_QUERY))
+                .andRespond(withSuccess(geoapifyResponse(List.of()), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(EXPECTED_QUERY))
+                .andRespond(withSuccess(geoapifyResponse(List.of()), MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() ->
+                        client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
+                .isInstanceOf(HttpClientErrorException.Unauthorized.class);
+        assertThat(client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
+                .isEmpty();
+        assertThat(client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
+                .isEmpty();
+        server.verify();
+        assertThatThrownBy(() ->
+                        client.search("Wawel Royal Castle", new GeoPoint(50.0540, 19.9354), 600.0))
+                .isInstanceOf(RateLimitedException.class);
     }
 
     private static GeoapifyCreditBudget unrestricted() {

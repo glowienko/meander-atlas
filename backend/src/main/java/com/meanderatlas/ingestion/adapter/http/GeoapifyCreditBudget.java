@@ -2,6 +2,7 @@ package com.meanderatlas.ingestion.adapter.http;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import org.jspecify.annotations.Nullable;
@@ -21,7 +22,7 @@ final class GeoapifyCreditBudget extends RequestIntervalBudget {
 
     @Override
     synchronized boolean tryAcquire() {
-        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+        LocalDate today = today();
         if (!today.equals(countedDay)) {
             countedDay = today;
             usedToday = 0;
@@ -31,5 +32,22 @@ final class GeoapifyCreditBudget extends RequestIntervalBudget {
         }
         usedToday++;
         return true;
+    }
+
+    synchronized void refund() {
+        if (today().equals(countedDay) && usedToday > 0) {
+            usedToday--;
+        }
+    }
+
+    synchronized @Nullable Instant retryAfter() {
+        if (usedToday < dailyLimit) {
+            return null;
+        }
+        return today().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+    }
+
+    private LocalDate today() {
+        return LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
     }
 }

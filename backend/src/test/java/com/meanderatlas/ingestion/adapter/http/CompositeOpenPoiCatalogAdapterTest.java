@@ -20,6 +20,7 @@ import static com.meanderatlas.ingestion.OpenCatalogTestData.photonResponse;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.properties;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.propertiesWithGeoapify;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -79,12 +80,16 @@ class CompositeOpenPoiCatalogAdapterTest {
                                     "historic", "fort",
                                     "image", "https://external.example/barbakan.jpg")));
 
-    private static final String GEOAPIFY_WAWEL_QUERY =
+    private static final String GEOAPIFY_WAWEL_QUERY_EXACT =
             GEOAPIFY_URL
                     + "?name=Wawel%20Royal%20Castle"
-                    + "&filter=circle:19.935400,50.054000,300"
-                    + "&bias=proximity:19.935400,50.054000"
-                    + "&limit=5&apiKey=test-key";
+                    + "&filter=circle:19.935400,50.054000,600"
+                    + "&bias=proximity:19.935400,50.054000&limit=5";
+    private static final String GEOAPIFY_WAWEL_QUERY_APPROX =
+            GEOAPIFY_URL
+                    + "?name=Wawel%20Royal%20Castle"
+                    + "&filter=circle:19.935400,50.054000,2500"
+                    + "&bias=proximity:19.935400,50.054000&limit=5";
 
     private final RestClient.Builder overpassBuilder = RestClient.builder();
     private final RestClient.Builder photonBuilder = RestClient.builder();
@@ -383,7 +388,8 @@ class CompositeOpenPoiCatalogAdapterTest {
                 .expect(requestTo(OVERPASS_URL))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         geoapifyServer
-                .expect(requestTo(GEOAPIFY_WAWEL_QUERY))
+                .expect(requestTo(GEOAPIFY_WAWEL_QUERY_APPROX))
+                .andExpect(header("x-api-key", "test-key"))
                 .andRespond(
                         withSuccess(
                                 geoapifyResponse(
@@ -429,7 +435,7 @@ class CompositeOpenPoiCatalogAdapterTest {
                 .expect(requestTo(OVERPASS_URL))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         geoapifyServer
-                .expect(requestTo(GEOAPIFY_WAWEL_QUERY))
+                .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
                 .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         CompositeOpenPoiCatalogAdapter geoapifyAdapter =
                 adapter(
@@ -472,13 +478,13 @@ class CompositeOpenPoiCatalogAdapterTest {
                 .expect(requestTo(OVERPASS_URL))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         geoapifyServer
-                .expect(requestTo(GEOAPIFY_WAWEL_QUERY))
+                .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         geoapifyServer
-                .expect(requestTo(GEOAPIFY_WAWEL_QUERY))
+                .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
                 .andRespond(withStatus(HttpStatus.BAD_GATEWAY));
         CompositeOpenPoiCatalogAdapter geoapifyAdapter =
                 adapter(
@@ -494,11 +500,33 @@ class CompositeOpenPoiCatalogAdapterTest {
         assertThat(rejectedKey)
                 .isInstanceOfSatisfying(
                         EnrichmentLookupOutcome.TransientFailure.class,
-                        failure -> assertThat(failure.error()).contains("geoapify"));
+                        failure -> assertThat(failure.error()).contains("overpass"));
         assertThat(unavailable)
                 .isInstanceOfSatisfying(
                         EnrichmentLookupOutcome.TransientFailure.class,
                         failure -> assertThat(failure.error()).contains("geoapify"));
+    }
+
+    @Test
+    void skipsGeoapifyForGenericPlaceholdersWithoutSpendingACredit() {
+        AnchoredEnrichmentTarget droppedPin =
+                anchoredTarget("Dropped Pin", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        EnrichmentLookupOutcome outcome =
+                adapter(
+                                propertiesWithGeoapify("test-key"),
+                                new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO))
+                        .enrichAnchoredBatch(List.of(droppedPin))
+                        .get(droppedPin.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.TransientFailure.class,
+                        failure -> assertThat(failure.error()).contains("overpass"));
     }
 
     private CompositeOpenPoiCatalogAdapter adapter(

@@ -20,13 +20,14 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
 class GeoapifyPoiClient {
 
     private static final int SEARCH_LIMIT = 5;
-    private static final String SEARCH_RADIUS_METERS = "300";
+    private static final String API_KEY_HEADER = "x-api-key";
     private static final String OPENING_HOURS_TAG = "opening_hours";
     private static final String DATASOURCE_TAG_PREFIX = "geoapify:datasource.";
 
@@ -43,7 +44,7 @@ class GeoapifyPoiClient {
         this.budget = budget;
     }
 
-    List<OpenPoiCandidate> search(String query, GeoPoint anchor) {
+    List<OpenPoiCandidate> search(String query, GeoPoint anchor, double radiusMeters) {
         String normalizedQuery = TextNormalizer.trimToNull(query);
         if (normalizedQuery == null) {
             return List.of();
@@ -55,10 +56,14 @@ class GeoapifyPoiClient {
                         .queryParam("name", normalizedQuery)
                         .queryParam(
                                 "filter",
-                                "circle:" + longitude + "," + latitude + "," + SEARCH_RADIUS_METERS)
+                                "circle:"
+                                        + longitude
+                                        + ","
+                                        + latitude
+                                        + ","
+                                        + formatRadius(radiusMeters))
                         .queryParam("bias", "proximity:" + longitude + "," + latitude)
                         .queryParam("limit", SEARCH_LIMIT)
-                        .queryParam("apiKey", properties.geoapifyApiKey())
                         .build()
                         .encode()
                         .toUri();
@@ -67,16 +72,25 @@ class GeoapifyPoiClient {
 
     private JsonNode authorize(URI uri) {
         if (!budget.tryAcquire()) {
-            throw new OpenDataHttp.RateLimitedException(EnrichmentProvider.GEOAPIFY);
+            throw new OpenDataHttp.RateLimitedException(
+                    EnrichmentProvider.GEOAPIFY, budget.retryAfter());
         }
         try {
-            return http.get(uri);
-        } catch (HttpClientErrorException ex) {
-            if (ex.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
-                throw new OpenDataHttp.RateLimitedException(EnrichmentProvider.GEOAPIFY);
+            return http.get(uri, Map.of(API_KEY_HEADER, properties.geoapifyApiKey()));
+        } catch (RestClientException ex) {
+            budget.refund();
+            if (ex instanceof HttpClientErrorException clientError
+                    && clientError.getStatusCode().value()
+                            == HttpStatus.TOO_MANY_REQUESTS.value()) {
+                throw new OpenDataHttp.RateLimitedException(
+                        EnrichmentProvider.GEOAPIFY, budget.retryAfter());
             }
             throw ex;
         }
+    }
+
+    private static String formatRadius(double radiusMeters) {
+        return String.format(Locale.ROOT, "%.0f", radiusMeters);
     }
 
     static List<OpenPoiCandidate> parseResponse(JsonNode root) {

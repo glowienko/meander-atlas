@@ -33,6 +33,7 @@ import com.meanderatlas.shared.UserId;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,6 +101,43 @@ class RunEnrichmentBatchTest {
         assertThat(jobRepo.outcomeOf(jobId)).isNull();
         assertThat(jobRepo.lastErrorOf(jobId)).contains("geoapify");
         assertThat(jobRepo.nextRunAtOf(jobId)).isEqualTo(clock.instant().plusMillis(1750));
+    }
+
+    @Test
+    void defersGeoapifyDailyQuotaExhaustionUntilTheNextUtcMidnight(@TempDir Path tempDir) {
+        SteppingClock clock = new SteppingClock();
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+        PlaceId placeId = insertApproxPlace(placeRepo, "Quota Spot");
+        UUID jobId = jobRepo.addPendingEnrichment(placeId);
+        Instant nextMidnight = Instant.parse("2026-01-02T00:00:00Z");
+        catalogPort.anchoredOutcomes.put(
+                placeId,
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.RateLimited(
+                        EnrichmentProvider.GEOAPIFY, nextMidnight));
+        RunEnrichmentBatch runner =
+                createRunner(
+                        tempDir,
+                        propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100, 1750),
+                        placeRepo,
+                        jobRepo,
+                        catalogPort,
+                        clock);
+
+        EnrichmentBatchResultView result = runner.runBatch(10, false);
+
+        assertThat(result.deferredCount()).isEqualTo(1);
+        assertThat(result.failedCount()).isZero();
+        assertThat(jobRepo.statusOf(jobId)).isEqualTo("PENDING");
+        assertThat(jobRepo.attemptsOf(jobId)).isZero();
+        assertThat(jobRepo.nextRunAtOf(jobId)).isEqualTo(nextMidnight);
+        clock.advance(Duration.ofSeconds(5));
+        assertThat(jobRepo.countClaimablePendingJobs(USER_ID)).isZero();
+
+        clock.advance(Duration.ofHours(24));
+
+        assertThat(jobRepo.countClaimablePendingJobs(USER_ID)).isEqualTo(1);
     }
 
     @Test

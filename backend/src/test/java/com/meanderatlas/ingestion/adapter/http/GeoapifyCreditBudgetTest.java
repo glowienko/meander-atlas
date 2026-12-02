@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.ingestion.SteppingClock;
 import java.time.Duration;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 class GeoapifyCreditBudgetTest {
@@ -31,6 +32,32 @@ class GeoapifyCreditBudgetTest {
 
         clock.advance(Duration.ofDays(1));
 
+        assertThat(budget.tryAcquire()).isTrue();
+        assertThat(budget.tryAcquire()).isTrue();
+        assertThat(budget.tryAcquire()).isFalse();
+    }
+
+    @Test
+    void reportsTheNextUtcMidnightOnlyAfterTheDailyLimitIsSpent() {
+        SteppingClock clock = new SteppingClock();
+        GeoapifyCreditBudget budget = new GeoapifyCreditBudget(clock, Duration.ofMillis(1100), 1);
+
+        assertThat(budget.retryAfter()).isNull();
+        assertThat(budget.tryAcquire()).isTrue();
+        assertThat(budget.tryAcquire()).isFalse();
+        assertThat(budget.retryAfter()).isEqualTo(Instant.parse("2026-01-02T00:00:00Z"));
+    }
+
+    @Test
+    void refundsCreditsForRequestsThatNeverReachedTheProvider() {
+        SteppingClock clock = new SteppingClock();
+        GeoapifyCreditBudget budget = new GeoapifyCreditBudget(clock, Duration.ZERO, 2);
+
+        assertThat(budget.tryAcquire()).isTrue();
+        budget.refund();
+        budget.refund();
+
+        assertThat(budget.retryAfter()).isNull();
         assertThat(budget.tryAcquire()).isTrue();
         assertThat(budget.tryAcquire()).isTrue();
         assertThat(budget.tryAcquire()).isFalse();

@@ -38,6 +38,10 @@ class GeoapifyCategoryMapperTest {
                 .isEqualTo(PlaceCategory.PHARMACY);
         assertThat(GeoapifyCategoryMapper.categoryOf(List.of("national_park")))
                 .isEqualTo(PlaceCategory.NATURE_PARK);
+        assertThat(GeoapifyCategoryMapper.categoryOf(List.of("catering.cafe")))
+                .isEqualTo(PlaceCategory.CAFE_BAR);
+        assertThat(GeoapifyCategoryMapper.categoryOf(List.of("catering.bar.pub")))
+                .isEqualTo(PlaceCategory.CAFE_BAR);
     }
 
     @Test

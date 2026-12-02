@@ -5,6 +5,7 @@ import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.PlaceId;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -93,6 +94,12 @@ public interface OpenPoiCatalogPort {
 
         record TransientFailure(String error) implements EnrichmentLookupOutcome {}
 
-        record RateLimited(EnrichmentProvider provider) implements EnrichmentLookupOutcome {}
+        record RateLimited(EnrichmentProvider provider, @Nullable Instant retryAfter)
+                implements EnrichmentLookupOutcome {
+
+            public RateLimited(EnrichmentProvider provider) {
+                this(provider, null);
+            }
+        }
     }
 }
