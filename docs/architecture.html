@@ -688,12 +688,13 @@
         tab: "overview",
         path: "backend/src/main/java/com/meanderatlas/atlas/adapter/web/",
         tx: null,
-        summary: "5 Spring MVC controllers + RFC 9457 ProblemDetail exception handler + startup BoundaryAutoSeeder. Every controller delegates exclusively to AtlasFacade.",
+        summary: "6 Spring MVC controllers + RFC 9457 ProblemDetail exception handler + startup BoundaryAutoSeeder/CityAutoSeeder. Every controller delegates exclusively to AtlasFacade.",
         functions: [
           "AtlasPlacesController: GET /places, PATCH /{id}/visit-status, PATCH /bulk-visit-status, POST /bulk-visit-status/restore",
           "AtlasRegionsController: GET /regions, GET /regions/{level}/{code}",
+          "AtlasSearchController: GET /search?q=&limit= -> UnifiedSearchResponse (places, cities, admin1, countries)",
           "AtlasBoundariesController: POST /boundaries/seed, GET /tiles/regions/{level}/{z}/{x}/{y}.mvt",
-          "AtlasStatsController & AtlasHealthController + BoundaryAutoSeeder"
+          "AtlasStatsController & AtlasHealthController + BoundaryAutoSeeder + CityAutoSeeder"
         ],
         dependsOn: ["hl-atlas-facade"],
         jumpTab: "backend",
@@ -707,7 +708,7 @@
         tab: "overview",
         path: "backend/src/main/java/com/meanderatlas/atlas/",
         tx: "@Transactional / @Transactional(readOnly=true) / TransactionOperations",
-        summary: "Owns canonical places, memberships, visit states, and Natural Earth boundaries. All public cross-module entry points sit on AtlasFacade (13 methods), backed by single-use-case application services, pure Java 25 domain logic, and NamedParameterJdbcTemplate PostGIS repositories.",
+        summary: "Owns canonical places, memberships, visit states, Natural Earth boundaries, and GeoNames cities (V13). All public cross-module entry points sit on AtlasFacade (15 methods), backed by single-use-case application services, pure Java 25 domain logic, and NamedParameterJdbcTemplate PostGIS repositories.",
         functions: [
           "AtlasFacade: single public module API (checked by ArchitectureTest)",
           "Use cases: QueryAtlasPlaces, GetRegionSummaries, GetRegionDossier, GetAtlasStats, UpdatePlaceVisitStatus, BulkUpdatePlaceVisitStatus, RestorePlaceVisitStates, UpsertImportedPlace, AttachCsvMembershipByCid, ReconcileTimelineVisit, SeedRegionBoundaries, GetRegionMvtTile, GetAtlasHealth",
@@ -744,12 +745,13 @@
         tab: "overview",
         path: "backend/src/main/resources/db/migration/V1..V3",
         tx: "Owned by atlas",
-        summary: "Stores canonical Point(4326) places, visit state machine rows, user-level list memberships, and MultiPolygon(4326) Natural Earth boundaries with geometry & geography GiST indexes and pg_trgm trigram index.",
+        summary: "Stores canonical Point(4326) places, visit state machine rows, user-level list memberships, MultiPolygon(4326) Natural Earth boundaries, and Point(4326) GeoNames cities with geometry & geography GiST indexes and pg_trgm trigram indexes.",
         functions: [
           "places (geom GiST, geom::geography GiST, canonical_name GIN trgm, unique user+google_place_id / user+google_cid)",
           "place_visit_state (PK/FK place_id, CHECK invariants for UNVISITED / NEEDS_TRIAGE / VISITED)",
           "place_memberships (UNIQUE place_id + list_name, index user_id + list_name)",
-          "region_boundaries (geom + simplified_geom + geom::geography GiST)"
+          "region_boundaries (geom + simplified_geom + geom::geography GiST)",
+          "cities V13 (geoname_id PK, name/asciiname GIN trgm, geom GiST, population DESC btree; seeder via app.cities-file)"
         ],
         dependsOn: [],
         jumpTab: "frontend-db",
@@ -858,6 +860,16 @@
         functions: ["GET /api/v1/atlas/stats -> AtlasStatsView"],
         dependsOn: ["AtlasFacade"]
       },
+      "AtlasSearchController": {
+        id: "AtlasSearchController", title: "AtlasSearchController", module: "atlas", layer: "Web Adapter", col: 0, row: 4,
+        path: "atlas/adapter/web/AtlasSearchController.java", tx: null,
+        summary: "Unified omnibox search across saved places, GeoNames cities, ADMIN1 regions, and countries with per-kind ranking.",
+        functions: [
+          "GET /api/v1/atlas/search?q=&limit= -> UnifiedSearchResponse",
+          "Ranking: saved places -> cities (prefix, population) -> ADMIN1 -> COUNTRY; word_similarity >= 0.3 fuzzy match"
+        ],
+        dependsOn: ["AtlasFacade"]
+      },
       "AtlasBoundariesController": {
         id: "AtlasBoundariesController", title: "AtlasBoundariesController", module: "atlas", layer: "Web Adapter", col: 0, row: 4,
         path: "atlas/adapter/web/AtlasBoundariesController.java", tx: null,
@@ -896,10 +908,10 @@
       "AtlasFacade": {
         id: "AtlasFacade", title: "AtlasFacade", module: "atlas", layer: "Module Public API", col: 1, row: 2,
         path: "atlas/AtlasFacade.java", tx: null,
-        summary: "Single public facade for the atlas module. Exposes 13 methods accepting/returning only JDK, shared, and root-package DTO records.",
+        summary: "Single public facade for the atlas module. Exposes 15 methods accepting/returning only JDK, shared, and root-package DTO records.",
         functions: [
-          "Read: health, regionMvtTile, places, regionSummaries, regionDossier, stats",
-          "Write: seedBoundaries, updatePlaceVisitStatus, bulkUpdatePlaceVisitStatus, restorePlaceVisitStates",
+          "Read: health, regionMvtTile, places, regionSummaries, regionDossier, stats, search",
+          "Write: seedBoundaries, seedCities, updatePlaceVisitStatus, bulkUpdatePlaceVisitStatus, restorePlaceVisitStates",
           "Ingestion SPI: upsertImportedPlace, attachCsvMembershipByCid, reconcileTimelineVisit"
         ],
         dependsOn: [

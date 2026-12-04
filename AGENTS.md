@@ -1,6 +1,6 @@
 # MeanderAtlas — Agent & Engineering Guide
 
-> **Status:** Phase 0, v0.1 (Slices 1–7), v0.1.5 UX Polish & Enrichment Pacing merged on `master` (PRs #1–#18); v0.1.6 hardening in progress. Decisions locked in `docs/adr/0004-v01-living-atlas-schema-and-resolution.md` and Google Drive Architecture Plan Section 8.
+> **Status:** Phase 0, v0.1 (Slices 1–7), v0.1.5 UX Polish, v0.1.6 hardening (Slices 1–4) merged on `master` (PRs #1–#29); v0.1.6 completed by #30 (Slice 5 omnibox + V13 `cities`) and #31 (close-out); next: `v0.1.7`. Decisions locked in `docs/adr/0004-v01-living-atlas-schema-and-resolution.md` and Google Drive Architecture Plan Section 8.
 
 ## Pinned Toolchain & Stack
 - **Java:** 25 LTS (pure Java, no Lombok; records + JSpecify `@NullMarked` / `@Nullable`; extract `static final` constants for reused values, thresholds, and pinned versions in `libs.versions.toml` → `TestEnvironment`, but inline single-use error/validation messages and field names)
@@ -22,7 +22,7 @@
 | Module | Owns (tables) | Public API (root package only) | Phase |
 | --- | --- | --- | --- |
 | `shared` | none | `UserId`, `PlaceId`, `GeoPoint`, `VisitSource`, `VisitStatus`, `DerivedRole`, `CoordSource`, `PlaceCategory`, `CategorySource`, `ListKind`, `CurrentUserProvider` (interface) | Phase 0 / v0.1 |
-| `atlas` | `places`, `place_visit_state`, `place_memberships`, `region_boundaries` | `AtlasFacade`, `*View`/`*Response`/`*Query`/`*Request`/`*Command` DTOs, `RegionScope`, `TimelineVisitSignal`, `TimelineReconciliationOutcome` | Phase 0 / v0.1 |
+| `atlas` | `places`, `place_visit_state`, `place_memberships`, `region_boundaries`, `cities` | `AtlasFacade`, `*View`/`*Response`/`*Query`/`*Request`/`*Command` DTOs, `RegionScope`, `SearchKind`, `UnifiedSearchResponse`, `SearchResultView`, `TimelineVisitSignal`, `TimelineReconciliationOutcome` | Phase 0 / v0.1 |
 | `ingestion` | `import_batches`, `import_records`, `resolution_jobs` | `ImportFacade`, `ImportStatusView`, `LocalImportSummaryView`, `AccountImportSummaryView` | v0.1 |
 | `memories` | `location_visits`, `trips`, `home_bases`, `reviews` | `MemoriesFacade` | v0.2 |
 | `planning` | `trip_plans`, `trip_chat_sessions`, chat memory | `PlanningFacade` | v0.3–v0.4 |

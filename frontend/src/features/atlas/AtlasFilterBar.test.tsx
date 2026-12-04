@@ -163,4 +163,23 @@ describe("AtlasFilterBar multi-select popovers", () => {
     fireEvent.click(within(starred).getByRole("checkbox"));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ lists: ["Starred"] }));
   });
+
+  it("restores focus to the trigger when Escape closes a popover", () => {
+    renderFilterBar();
+    const popoverTestIds: Readonly<Record<string, string>> = {
+      "filter-category": "filter-category-popover",
+      "filter-list": "filter-list-popover",
+      "list-preferences-button": "list-preferences-panel",
+    };
+    for (const [triggerId, popoverId] of Object.entries(popoverTestIds)) {
+      const trigger = screen.getByTestId(triggerId);
+      trigger.focus();
+      fireEvent.click(trigger);
+      expect(screen.getByTestId(popoverId)).toBeInTheDocument();
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByTestId(popoverId)).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(trigger);
+    }
+  });
 });

@@ -247,7 +247,7 @@ const PLACE_LAYERS: readonly LayerSpecification[] = [
     filter: ["all", NOT_CLUSTER, ["!=", ["get", "icon"], ""]],
     layout: {
       "icon-image": ["get", "icon"],
-      "icon-size": byRole(0.85, 0.75, 0.65),
+      "icon-size": byRole(1.0, 0.9, 0.8),
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
     },

@@ -646,6 +646,10 @@ test.describe
         .toBeGreaterThan(Math.max(startZoom, 8));
       await expect(page.getByTestId("region-dossier-drawer")).not.toBeVisible();
 
+      const viewportPill = page.getByTestId("bulk-viewport-button");
+      await expect(viewportPill).toBeVisible({ timeout: 10_000 });
+      await expect(viewportPill).toHaveText(/Mark 1 visible as visited/);
+
       await omnibox.fill("Wawel");
       await expect(page.getByTestId("omnibox-option-0")).toContainText("Wawel Royal Castle", {
         timeout: 10_000,
