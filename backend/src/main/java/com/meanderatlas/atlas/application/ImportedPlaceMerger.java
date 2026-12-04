@@ -49,7 +49,6 @@ class ImportedPlaceMerger {
         placeRepository.upsertMembership(
                 userId,
                 matched.id(),
-                membership.accountLabel(),
                 membership.listName(),
                 membership.listKind(),
                 membership.note(),
@@ -110,7 +109,6 @@ class ImportedPlaceMerger {
     }
 
     record MembershipDetails(
-            String accountLabel,
             String listName,
             ListKind listKind,
             @Nullable String note,
@@ -120,7 +118,6 @@ class ImportedPlaceMerger {
 
         static MembershipDetails from(ImportedPlaceUpsertCommand command) {
             return new MembershipDetails(
-                    command.accountLabel(),
                     command.listName(),
                     command.listKind(),
                     command.note(),
@@ -131,7 +128,6 @@ class ImportedPlaceMerger {
 
         static MembershipDetails from(AttachCsvMembershipCommand command) {
             return new MembershipDetails(
-                    command.accountLabel(),
                     command.listName(),
                     command.listKind(),
                     command.note(),

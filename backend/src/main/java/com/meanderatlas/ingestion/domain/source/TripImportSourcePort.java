@@ -5,5 +5,5 @@ import org.jspecify.annotations.Nullable;
 
 public interface TripImportSourcePort {
 
-    List<AccountImportSource> discoverAccounts(@Nullable String accountFilter);
+    List<GoogleAccountImportSource> discoverAccounts(@Nullable String googleAccountFilter);
 }

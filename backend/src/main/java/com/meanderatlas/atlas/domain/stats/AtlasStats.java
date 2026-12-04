@@ -18,7 +18,7 @@ public record AtlasStats(
         EarthLandCoverage earthLandCoverage,
         List<CategoryCount> categories,
         List<SubcategoryCount> topSubcategories,
-        List<AccountListCount> accountLists) {
+        List<ListCount> lists) {
 
     public record CountryCount(
             String countryCode, String countryName, int totalPlaces, int visitedPlaces) {}
@@ -46,8 +46,7 @@ public record AtlasStats(
     public record SubcategoryCount(
             String subcategory, PlaceCategory category, int totalCount, int visitedCount) {}
 
-    public record AccountListCount(
-            String accountLabel,
+    public record ListCount(
             String listName,
             ListKind listKind,
             int placeCount,

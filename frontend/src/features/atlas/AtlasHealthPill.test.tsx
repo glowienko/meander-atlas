@@ -99,7 +99,6 @@ describe("viewState URL serialization", () => {
       visitStatus: "VISITED" as const,
       derivedRole: "MUST_SEE" as const,
       categories: ["LANDMARK"] as const,
-      account: "personal",
       lists: ["Starred"],
       regionLevel: "COUNTRY" as const,
       regionCode: "PL",
@@ -113,7 +112,6 @@ describe("viewState URL serialization", () => {
     expect(serialized).toContain("status=VISITED");
     expect(serialized).toContain("role=MUST_SEE");
     expect(serialized).toContain("category=LANDMARK");
-    expect(serialized).toContain("account=personal");
     expect(serialized).toContain("list=Starred");
     expect(serialized).toContain("regionLevel=COUNTRY");
     expect(serialized).toContain("region=PL");

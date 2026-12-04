@@ -11,17 +11,15 @@ public record RegionSummaryFilter(
         @Nullable String q,
         @Nullable DerivedRole derivedRole,
         List<PlaceCategory> categories,
-        @Nullable String account,
         List<String> lists) {
 
     public RegionSummaryFilter {
         q = RegionCodeNormalizer.trimToNull(q);
-        account = RegionCodeNormalizer.trimToNull(account);
         categories = FilterValues.normalizeCategories(categories);
         lists = FilterValues.normalizeLists(lists);
     }
 
     public static RegionSummaryFilter empty() {
-        return new RegionSummaryFilter(null, null, List.of(), null, List.of());
+        return new RegionSummaryFilter(null, null, List.of(), List.of());
     }
 }

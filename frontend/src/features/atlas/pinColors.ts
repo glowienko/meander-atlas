@@ -1,4 +1,4 @@
-import type { AccountListFacetView, AtlasPlaceView, ListKind } from "../../api/client";
+import type { AtlasPlaceView, ListFacetView, ListKind } from "../../api/client";
 import {
   CATEGORY_COLORS,
   FAVORITE_RING,
@@ -9,7 +9,7 @@ import {
 } from "./atlasPalette";
 import type { AtlasColorBy } from "./viewState";
 
-export type ListPreferences = ReadonlyMap<string, AccountListFacetView>;
+export type ListPreferences = ReadonlyMap<string, ListFacetView>;
 
 type PlaceMembership = AtlasPlaceView["memberships"][number];
 
@@ -27,12 +27,8 @@ interface PinPaint {
   strokeWidth: number;
 }
 
-export function listKey(accountLabel: string, listName: string): string {
-  return `${accountLabel}\u0000${listName}`;
-}
-
-export function toListPreferences(facets: readonly AccountListFacetView[]): ListPreferences {
-  return new Map(facets.map((facet) => [listKey(facet.accountLabel, facet.listName), facet]));
+export function toListPreferences(facets: readonly ListFacetView[]): ListPreferences {
+  return new Map(facets.map((facet) => [facet.listName, facet]));
 }
 
 export function orderedListMemberships(
@@ -40,28 +36,20 @@ export function orderedListMemberships(
   preferences: ListPreferences,
 ): readonly PlaceMembership[] {
   const isVisible = (membership: PlaceMembership) =>
-    preferences.get(listKey(membership.accountLabel, membership.listName))?.hidden !== true;
+    preferences.get(membership.listName)?.hidden !== true;
   const sorted = [...place.memberships]
     .filter(isVisible)
     .sort(
       (left, right) =>
         LIST_KIND_RANK[left.listKind] - LIST_KIND_RANK[right.listKind] ||
-        left.listName.localeCompare(right.listName) ||
-        left.accountLabel.localeCompare(right.accountLabel),
+        left.listName.localeCompare(right.listName),
     );
-  return [
-    ...new Map(
-      sorted.map((membership) => [
-        listKey(membership.accountLabel, membership.listName),
-        membership,
-      ]),
-    ).values(),
-  ];
+  return [...new Map(sorted.map((membership) => [membership.listName, membership])).values()];
 }
 
 function listColor(membership: PlaceMembership, preferences: ListPreferences): string {
-  const facet = preferences.get(listKey(membership.accountLabel, membership.listName));
-  return facet?.colorHex ?? fallbackListColor(membership.accountLabel, membership.listName);
+  const facet = preferences.get(membership.listName);
+  return facet?.colorHex ?? fallbackListColor(membership.listName);
 }
 
 function roleRing(derivedRole: AtlasPlaceView["derivedRole"]): { color: string; width: number } {

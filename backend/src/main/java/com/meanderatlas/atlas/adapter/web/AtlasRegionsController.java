@@ -34,7 +34,6 @@ class AtlasRegionsController {
             @RequestParam(required = false) @Nullable DerivedRole derivedRole,
             @RequestParam(name = "category", required = false)
                     @Nullable List<PlaceCategory> categories,
-            @RequestParam(required = false) @Nullable String account,
             @RequestParam(name = "list", required = false) @Nullable List<String> lists) {
         return atlasFacade.regionSummaries(
                 level,
@@ -43,7 +42,6 @@ class AtlasRegionsController {
                         q,
                         derivedRole,
                         categories == null ? List.of() : categories,
-                        account,
                         lists == null ? List.of() : lists));
     }
 

@@ -50,7 +50,6 @@ class AtlasPlacesController {
             @RequestParam(required = false) @Nullable DerivedRole derivedRole,
             @RequestParam(name = "category", required = false)
                     @Nullable List<PlaceCategory> categories,
-            @RequestParam(required = false) @Nullable String account,
             @RequestParam(name = "list", required = false) @Nullable List<String> lists,
             @RequestParam(required = false) @Nullable String countryCode,
             @RequestParam(required = false) @Nullable UUID admin1Id,
@@ -64,7 +63,6 @@ class AtlasPlacesController {
                         visitStatus,
                         derivedRole,
                         categories == null ? List.of() : categories,
-                        account,
                         lists == null ? List.of() : lists,
                         countryCode,
                         admin1Id,

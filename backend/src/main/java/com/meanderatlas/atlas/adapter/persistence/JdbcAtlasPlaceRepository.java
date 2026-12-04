@@ -43,6 +43,17 @@ import org.springframework.stereotype.Repository;
 @Repository
 class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
 
+    private static final String KEEP_STRONGEST_LIST_KIND_SQL =
+            """
+            CASE
+                WHEN %s > %s THEN EXCLUDED.list_kind
+                ELSE place_memberships.list_kind
+            END
+            """
+                    .formatted(
+                            ListKindRankSql.rankOf("EXCLUDED.list_kind"),
+                            ListKindRankSql.rankOf("place_memberships.list_kind"));
+
     private static final String INSERT_IMPORTED_PLACE_SQL =
             """
             WITH pt AS (
@@ -272,7 +283,6 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                 filter.q(),
                 filter.derivedRole(),
                 filter.categories(),
-                filter.account(),
                 filter.lists());
         appendPlaceSpecificPredicates(predicates, params, filter);
 
@@ -520,7 +530,6 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
     public void upsertMembership(
             UserId userId,
             PlaceId placeId,
-            String accountLabel,
             String listName,
             ListKind listKind,
             @Nullable String note,
@@ -530,14 +539,13 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
         jdbcTemplate.update(
                 """
                 INSERT INTO place_memberships (
-                    id, place_id, user_id, account_label, list_name, list_kind,
+                    id, place_id, user_id, list_name, list_kind,
                     note, tags, source_url, saved_at
                 )
                 VALUES (
                     CAST(:id AS uuid),
                     CAST(:placeId AS uuid),
                     CAST(:userId AS uuid),
-                    :accountLabel,
                     :listName,
                     :listKind,
                     CAST(:note AS TEXT),
@@ -545,19 +553,19 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                     CAST(:sourceUrl AS TEXT),
                     CAST(:savedAt AS timestamptz)
                 )
-                ON CONFLICT (place_id, account_label, list_name) DO UPDATE
-                SET list_kind = EXCLUDED.list_kind,
+                ON CONFLICT (place_id, list_name) DO UPDATE
+                SET list_kind = %s,
                     note = COALESCE(EXCLUDED.note, place_memberships.note),
                     tags = COALESCE(EXCLUDED.tags, place_memberships.tags),
                     source_url = COALESCE(EXCLUDED.source_url, place_memberships.source_url),
                     saved_at = COALESCE(EXCLUDED.saved_at, place_memberships.saved_at)
                 WHERE place_memberships.user_id = EXCLUDED.user_id
-                """,
+                """
+                        .formatted(KEEP_STRONGEST_LIST_KIND_SQL),
                 new MapSqlParameterSource()
                         .addValue("id", UUID.randomUUID())
                         .addValue("placeId", placeId.value())
                         .addValue("userId", userId.value())
-                        .addValue("accountLabel", accountLabel)
                         .addValue("listName", listName)
                         .addValue("listKind", listKind.name())
                         .addValue("note", note, Types.VARCHAR)
@@ -739,7 +747,6 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
             UserId userId,
             List<PlaceId> placeIds,
             @Nullable String sourceListName,
-            String excludedAccountLabel,
             String excludedListName) {
         if (placeIds.isEmpty()) {
             return 0;
@@ -750,7 +757,7 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                 WHERE user_id = :userId
                   AND place_id = ANY(:placeIds)
                   AND list_kind <> 'REVIEW'
-                  AND NOT (account_label = :excludedAccountLabel AND list_name = :excludedListName)
+                  AND list_name <> :excludedListName
                   AND (CAST(:sourceListName AS TEXT) IS NULL OR list_name = CAST(:sourceListName AS TEXT))
                 """,
                 new MapSqlParameterSource()
@@ -760,17 +767,12 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                                 JdbcRowReaders.uuidArray(
                                         placeIds.stream().map(PlaceId::value).toList()))
                         .addValue("sourceListName", sourceListName, Types.VARCHAR)
-                        .addValue("excludedAccountLabel", excludedAccountLabel)
                         .addValue("excludedListName", excludedListName));
     }
 
     @Override
     public void bulkUpsertMemberships(
-            UserId userId,
-            List<PlaceId> placeIds,
-            String accountLabel,
-            String listName,
-            ListKind listKind) {
+            UserId userId, List<PlaceId> placeIds, String listName, ListKind listKind) {
         if (placeIds.isEmpty()) {
             return;
         }
@@ -781,24 +783,22 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                                         .addValue("id", UUID.randomUUID())
                                         .addValue("placeId", placeId.value())
                                         .addValue("userId", userId.value())
-                                        .addValue("accountLabel", accountLabel)
                                         .addValue("listName", listName)
                                         .addValue("listKind", listKind.name()))
                         .toArray(SqlParameterSource[]::new);
         jdbcTemplate.batchUpdate(
                 """
                 INSERT INTO place_memberships (
-                    id, place_id, user_id, account_label, list_name, list_kind
+                    id, place_id, user_id, list_name, list_kind
                 )
                 VALUES (
                     CAST(:id AS uuid),
                     CAST(:placeId AS uuid),
                     CAST(:userId AS uuid),
-                    :accountLabel,
                     :listName,
                     :listKind
                 )
-                ON CONFLICT (place_id, account_label, list_name) DO UPDATE
+                ON CONFLICT (place_id, list_name) DO UPDATE
                 SET list_kind = EXCLUDED.list_kind
                 WHERE place_memberships.user_id = EXCLUDED.user_id
                 """,
@@ -819,10 +819,6 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                     Map.of("userId", userId.value(), "placeId", placeId.value()));
             return;
         }
-        String[] keepAccounts =
-                targets.stream()
-                        .map(PlaceListMembershipTarget::accountLabel)
-                        .toArray(String[]::new);
         String[] keepLists =
                 targets.stream().map(PlaceListMembershipTarget::listName).toArray(String[]::new);
         jdbcTemplate.update(
@@ -833,28 +829,42 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                   AND pm.list_kind <> 'REVIEW'
                   AND NOT EXISTS (
                       SELECT 1
-                      FROM unnest(CAST(:keepAccounts AS text[]), CAST(:keepLists AS text[]))
-                           AS keep(account_label, list_name)
-                      WHERE keep.account_label = pm.account_label
-                        AND keep.list_name = pm.list_name
+                      FROM unnest(CAST(:keepLists AS text[])) AS keep(list_name)
+                      WHERE keep.list_name = pm.list_name
                   )
                 """,
                 new MapSqlParameterSource()
                         .addValue("userId", userId.value())
                         .addValue("placeId", placeId.value())
-                        .addValue("keepAccounts", keepAccounts)
                         .addValue("keepLists", keepLists));
         targets.forEach(target ->
                 upsertMembership(
                         userId,
                         placeId,
-                        target.accountLabel(),
                         target.listName(),
                         target.listKind(),
                         null,
                         null,
                         null,
                         null));
+        String[] keepKinds =
+                targets.stream().map(target -> target.listKind().name()).toArray(String[]::new);
+        jdbcTemplate.update(
+                """
+                UPDATE place_memberships pm
+                SET list_kind = keep.list_kind
+                FROM unnest(CAST(:keepLists AS text[]), CAST(:keepKinds AS text[]))
+                     AS keep(list_name, list_kind)
+                WHERE pm.user_id = :userId
+                  AND pm.place_id = :placeId
+                  AND pm.list_name = keep.list_name
+                  AND pm.list_kind <> keep.list_kind
+                """,
+                new MapSqlParameterSource()
+                        .addValue("userId", userId.value())
+                        .addValue("placeId", placeId.value())
+                        .addValue("keepLists", keepLists)
+                        .addValue("keepKinds", keepKinds));
     }
 
     @Override
@@ -1130,7 +1140,6 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                         """
                         SELECT
                             place_id,
-                            account_label,
                             list_name,
                             list_kind,
                             note,
@@ -1139,13 +1148,12 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                             saved_at
                         FROM place_memberships
                         WHERE place_id = ANY(:placeIds)
-                        ORDER BY saved_at DESC NULLS LAST, account_label ASC, list_name ASC
+                        ORDER BY saved_at DESC NULLS LAST, list_name ASC
                         """,
                         new MapSqlParameterSource("placeIds", JdbcRowReaders.uuidArray(placeIds)),
                         (rs, _) ->
                                 new StoredMembership(
                                         new PlaceId(JdbcRowReaders.requiredUuid(rs, "place_id")),
-                                        JdbcRowReaders.requiredString(rs, "account_label"),
                                         JdbcRowReaders.requiredString(rs, "list_name"),
                                         ListKind.valueOf(
                                                 JdbcRowReaders.requiredString(rs, "list_kind")),

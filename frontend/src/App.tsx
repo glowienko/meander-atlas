@@ -2,9 +2,9 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { CheckCircle2, SquareDashed } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type {
-  AccountListFacetView,
   AtlasPlaceView,
   CategoryStatView,
+  ListFacetView,
   RegionDossierView,
   RegionLevel,
   RegionSummaryView,
@@ -58,7 +58,7 @@ interface BulkDialogState {
 const NO_PLACES: readonly AtlasPlaceView[] = Object.freeze([]);
 const NO_REGIONS: readonly RegionSummaryView[] = Object.freeze([]);
 const NO_IDS: readonly string[] = Object.freeze([]);
-const NO_ACCOUNT_LISTS: readonly AccountListFacetView[] = Object.freeze([]);
+const NO_LIST_FACETS: readonly ListFacetView[] = Object.freeze([]);
 const NO_CATEGORY_STATS: readonly CategoryStatView[] = Object.freeze([]);
 const NO_SNAPSHOTS: readonly VisitStateSnapshotView[] = Object.freeze([]);
 const VIEWPORT_BULK_MAX_PLACES = 200;
@@ -112,9 +112,9 @@ function AtlasShell() {
   const importStatusQuery = useImportStatus();
   const imports = useImportActions(notify);
   const visits = useVisitActions(notify);
-  const lists = useListActions(notify);
+  const listActions = useListActions(notify);
   const preferences = useUpdateListPreference();
-  const accountLists = statsQuery.data?.accountLists ?? NO_ACCOUNT_LISTS;
+  const listFacets = statsQuery.data?.lists ?? NO_LIST_FACETS;
 
   const places = placesQuery.data?.places ?? NO_PLACES;
   const dossierPlaces = dossierQuery.data?.places ?? NO_PLACES;
@@ -211,7 +211,7 @@ function AtlasShell() {
         highlightedPlaceIds={highlightedPlaceIds}
         areaSelectMode={areaSelectMode}
         colorBy={viewState.colorBy}
-        accountLists={accountLists}
+        lists={listFacets}
         onSelectPlace={selectPlaceById}
         onSelectRegion={selectRegion}
         onViewportChange={setViewport}
@@ -266,7 +266,7 @@ function AtlasShell() {
 
         <AtlasFilterBar
           viewState={viewState}
-          accountLists={accountLists}
+          lists={listFacets}
           categoryStats={statsQuery.data?.categories ?? NO_CATEGORY_STATS}
           totalCount={placesQuery.data?.totalCount}
           isSavingPreferences={preferences.isPending}
@@ -313,8 +313,8 @@ function AtlasShell() {
         <PlaceDetailCard
           key={`${selectedPlace.id}:${selectedPlace.personalNote ?? ""}`}
           place={selectedPlace}
-          accountLists={accountLists}
-          isMutating={visits.isMutating || lists.isMutating}
+          lists={listFacets}
+          isMutating={visits.isMutating || listActions.isMutating}
           offsetForStats={viewState.statsOpen}
           onClose={() => setSelection(null)}
           onUpdateVisitStatus={(place, status) =>
@@ -327,16 +327,12 @@ function AtlasShell() {
             visits.updateNote(place, personalNote, updateSelectedPlace(withNoteState))
           }
           onUpdateLists={(place, nextLists) =>
-            lists.updatePlaceLists(place, nextLists, updateSelectedPlace(withListsState))
+            listActions.updatePlaceLists(place, nextLists, updateSelectedPlace(withListsState))
           }
         />
       )}
 
-      <MapLegend
-        dossierOpen={dossierOpen}
-        colorBy={viewState.colorBy}
-        accountLists={accountLists}
-      />
+      <MapLegend dossierOpen={dossierOpen} colorBy={viewState.colorBy} lists={listFacets} />
 
       {unvisitedPlaces.length > 0 && unvisitedPlaces.length <= VIEWPORT_BULK_MAX_PLACES && (
         <div className="pointer-events-none fixed inset-x-0 bottom-5 z-10 flex justify-center px-4">
@@ -364,17 +360,17 @@ function AtlasShell() {
           title={bulkDialog.title}
           subtitle={bulkDialog.subtitle}
           places={bulkDialog.places}
-          isSubmitting={visits.isBulkUpdating || lists.isBulkAssigning}
+          isSubmitting={visits.isBulkUpdating || listActions.isBulkAssigning}
           onClose={closeBulkDialog}
           onMarkVisited={(ids) => visits.updatePlaces(ids, "VISITED", closeBulkDialog)}
           onMarkUnvisited={(ids) => visits.updatePlaces(ids, "UNVISITED", closeBulkDialog)}
           secondaryActions={(selectedPlaceIds) => (
             <ListAssignActionBar
               selectedPlaceIds={selectedPlaceIds}
-              accountLists={accountLists}
+              lists={listFacets}
               defaultSourceList={viewState.lists[0] ?? ""}
-              isSubmitting={visits.isBulkUpdating || lists.isBulkAssigning}
-              onAssign={(request) => lists.bulkAssign(request, closeBulkDialog)}
+              isSubmitting={visits.isBulkUpdating || listActions.isBulkAssigning}
+              onAssign={(request) => listActions.bulkAssign(request, closeBulkDialog)}
             />
           )}
         />

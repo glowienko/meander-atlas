@@ -17,8 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class BulkAssignPlacesToList {
 
-    static final String DEFAULT_ACCOUNT_LABEL = "personal";
-
     private final AtlasPlaceRepository placeRepository;
     private final CurrentUserProvider currentUserProvider;
 
@@ -33,7 +31,6 @@ public class BulkAssignPlacesToList {
         Objects.requireNonNull(request, "request must not be null");
         String targetListName = requireNonBlank(request.targetListName(), "targetListName");
         ListKind targetKind = resolveEditableListKind(request.listKind());
-        String accountLabel = resolveAccountLabel(request.accountLabel());
         String sourceListName = trimToNull(request.sourceListName());
 
         UserId userId = currentUserProvider.currentUserId();
@@ -44,18 +41,13 @@ public class BulkAssignPlacesToList {
         int removedCount =
                 request.mode() == ListAssignMode.MOVE
                         ? placeRepository.deleteNonReviewMemberships(
-                                userId,
-                                distinctPlaceIds,
-                                sourceListName,
-                                accountLabel,
-                                targetListName)
+                                userId, distinctPlaceIds, sourceListName, targetListName)
                         : 0;
-        placeRepository.bulkUpsertMemberships(
-                userId, distinctPlaceIds, accountLabel, targetListName, targetKind);
+        placeRepository.bulkUpsertMemberships(userId, distinctPlaceIds, targetListName, targetKind);
         placeRepository.recomputeDerivedRoles(userId, distinctPlaceIds);
 
         return new BulkAssignListResultView(
-                distinctPlaceIds.size(), removedCount, accountLabel, targetListName, targetKind);
+                distinctPlaceIds.size(), removedCount, targetListName, targetKind);
     }
 
     static ListKind resolveEditableListKind(@Nullable ListKind rawKind) {
@@ -63,11 +55,6 @@ public class BulkAssignPlacesToList {
             return ListKind.CUSTOM;
         }
         return rawKind;
-    }
-
-    static String resolveAccountLabel(@Nullable String rawAccountLabel) {
-        String trimmed = trimToNull(rawAccountLabel);
-        return trimmed == null ? DEFAULT_ACCOUNT_LABEL : trimmed;
     }
 
     static String requireNonBlank(@Nullable String raw, String field) {

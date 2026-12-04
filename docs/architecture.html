@@ -669,7 +669,7 @@
         tab: "overview",
         path: "backend/src/main/java/com/meanderatlas/ingestion/",
         tx: "TransactionOperations (two-pass import)",
-        summary: "Imports Google Takeout (Saved Places JSON, Reviews JSON, Saved CSVs) and Timeline.json from local disk, deduplicates accounts by SHA-256, queues unresolved coordinate jobs, and delegates canonical place merging + Timeline reconciliation to AtlasFacade.",
+        summary: "Imports Google Takeout (Saved Places JSON, Reviews JSON, Saved CSVs) and Timeline.json from local disk, deduplicates Google-account folders by SHA-256, queues unresolved coordinate jobs, and delegates canonical place merging + Timeline reconciliation to AtlasFacade.",
         functions: [
           "ImportController: POST /api/v1/imports/local, GET /api/v1/imports/status",
           "ImportFacade -> ImportLocalDirectory & GetImportStatus",
@@ -744,11 +744,11 @@
         tab: "overview",
         path: "backend/src/main/resources/db/migration/V1..V3",
         tx: "Owned by atlas",
-        summary: "Stores canonical Point(4326) places, visit state machine rows, multi-account list memberships, and MultiPolygon(4326) Natural Earth boundaries with geometry & geography GiST indexes and pg_trgm trigram index.",
+        summary: "Stores canonical Point(4326) places, visit state machine rows, user-level list memberships, and MultiPolygon(4326) Natural Earth boundaries with geometry & geography GiST indexes and pg_trgm trigram index.",
         functions: [
           "places (geom GiST, geom::geography GiST, canonical_name GIN trgm, unique user+google_place_id / user+google_cid)",
           "place_visit_state (PK/FK place_id, CHECK invariants for UNVISITED / NEEDS_TRIAGE / VISITED)",
-          "place_memberships (UNIQUE place_id + account_label + list_name)",
+          "place_memberships (UNIQUE place_id + list_name, index user_id + list_name)",
           "region_boundaries (geom + simplified_geom + geom::geography GiST)"
         ],
         dependsOn: [],
@@ -765,7 +765,7 @@
         tx: "Owned by ingestion",
         summary: "Tracks idempotent import batches by content SHA-256, raw parsed JSONB records, and pending coordinate-lookup jobs for rows without coordinates or CID match.",
         functions: [
-          "import_batches (UNIQUE user_id + account_label + content_sha256)",
+          "import_batches (UNIQUE user_id + google_account + content_sha256)",
           "import_records (FK batch_id ON DELETE CASCADE, payload_json JSONB)",
           "resolution_jobs (partial queue index WHERE status = 'PENDING')"
         ],
@@ -781,7 +781,7 @@
         tab: "overview",
         path: "${user.home}/meander-atlas-data/imports",
         tx: null,
-        summary: "Per-account subdirectories containing raw Google Takeout Saved Places.json, Reviews.json, Saved CSV lists, and Timeline.json semanticSegments.",
+        summary: "Per-Google-account subdirectories (folder name = googleAccount) containing raw Google Takeout Saved Places.json, Reviews.json, Saved CSV lists, and Timeline.json semanticSegments.",
         functions: [
           "Read by LocalDirectoryImportAdapter",
           "SHA-256 computed across relative path + file bytes for idempotency",
@@ -834,7 +834,7 @@
         path: "atlas/adapter/web/AtlasPlacesController.java", tx: null,
         summary: "Handles place search/filtering, single visit status updates, bulk visit updates, and bulk undo restore.",
         functions: [
-          "GET /api/v1/atlas/places (q, visitStatus, derivedRole, category, account, list, countryCode, admin1Id, bbox)",
+          "GET /api/v1/atlas/places (q, visitStatus, derivedRole, category, list, countryCode, admin1Id, bbox)",
           "PATCH /api/v1/atlas/places/{id}/visit-status",
           "PATCH /api/v1/atlas/places/bulk-visit-status",
           "POST /api/v1/atlas/places/bulk-visit-status/restore"
@@ -854,7 +854,7 @@
       "AtlasStatsController": {
         id: "AtlasStatsController", title: "AtlasStatsController", module: "atlas", layer: "Web Adapter", col: 0, row: 3,
         path: "atlas/adapter/web/AtlasStatsController.java", tx: null,
-        summary: "Returns aggregate travel metrics, category breakdowns, top subcategories, and account/list facets.",
+        summary: "Returns aggregate travel metrics, category breakdowns, top subcategories, and user-level list facets (colour + hidden).",
         functions: ["GET /api/v1/atlas/stats -> AtlasStatsView"],
         dependsOn: ["AtlasFacade"]
       },
@@ -887,7 +887,7 @@
         path: "ingestion/adapter/web/ImportController.java", tx: null,
         summary: "Triggers local directory import and reports pending resolution jobs + completed batches.",
         functions: [
-          "POST /api/v1/imports/local?account=...&force=false",
+          "POST /api/v1/imports/local?googleAccount=...&force=false",
           "GET /api/v1/imports/status -> ImportStatusView"
         ],
         dependsOn: ["ImportFacade"]
@@ -913,7 +913,7 @@
         id: "ImportFacade", title: "ImportFacade", module: "ingestion", layer: "Module Public API", col: 1, row: 7,
         path: "ingestion/ImportFacade.java", tx: null,
         summary: "Single public facade for the ingestion module.",
-        functions: ["importLocalDirectory(account, force)", "status()"],
+        functions: ["importLocalDirectory(googleAccount, force)", "status()"],
         dependsOn: ["ImportLocalDirectory", "GetImportStatus"]
       },
 
@@ -948,7 +948,7 @@
       "GetAtlasStats": {
         id: "GetAtlasStats", title: "GetAtlasStats", module: "atlas", layer: "Use Case (Read)", col: 2, row: 4,
         path: "atlas/application/GetAtlasStats.java", tx: "@Transactional(readOnly = true)",
-        summary: "Fetches totals, category counts, top 15 subcategories, and account/list facets under one read-only snapshot.",
+        summary: "Fetches totals, category counts, top 15 subcategories, and user-level list facets under one read-only snapshot.",
         functions: ["execute() -> AtlasStatsView"],
         dependsOn: ["AtlasStatsRepository", "AtlasViewMapper", "SharedKernel"]
       },
@@ -997,7 +997,7 @@
       "AttachCsvMembershipByCid": {
         id: "AttachCsvMembershipByCid", title: "AttachCsvMembershipByCid", module: "atlas", layer: "Use Case (Write)", col: 2, row: 11,
         path: "atlas/application/AttachCsvMembershipByCid.java", tx: "@Transactional",
-        summary: "Pass 2 cross-account linker: matches coord-less CSV rows or coord-less reviews to existing places by googleCid and delegates merge to ImportedPlaceMerger.",
+        summary: "Pass 2 cross-provenance linker: matches coord-less CSV rows or coord-less reviews to existing places by googleCid and delegates merge to ImportedPlaceMerger.",
         functions: ["execute(AttachCsvMembershipCommand) -> boolean"],
         dependsOn: ["AtlasPlaceRepository", "ImportedPlaceMerger", "SharedKernel"]
       },
@@ -1025,14 +1025,14 @@
       "ImportLocalDirectory": {
         id: "ImportLocalDirectory", title: "ImportLocalDirectory", module: "ingestion", layer: "Use Case (Orchestrator)", col: 2, row: 15,
         path: "ingestion/application/ImportLocalDirectory.java", tx: "TransactionOperations",
-        summary: "Scans & parses unimported accounts outside DB transaction, then executes Pass 1 (saved places + geocoded reviews) and Pass 2 (coord-less reviews, CSV CID links, resolution_jobs, chronological Timeline reconciliation) atomically inside TransactionOperations.",
-        functions: ["execute(accountFilter, force)", "prepareAccount()", "runPass1()", "runPass2ReconcileLinks()", "runPass2TimelineAndFinalize()", "reconcileByCid()"],
+        summary: "Scans & parses unimported Google-account folders outside DB transaction, then executes Pass 1 (saved places + geocoded reviews) and Pass 2 (coord-less reviews, CSV CID links, resolution_jobs, chronological Timeline reconciliation) atomically inside TransactionOperations.",
+        functions: ["execute(googleAccountFilter, force)", "prepareAccount()", "runPass1()", "runPass2ReconcileLinks()", "runPass2TimelineAndFinalize()", "reconcileByCid()"],
         dependsOn: ["TripImportSourcePort", "ImportRepository", "AtlasFacade", "TakeoutParsers", "PlaceCategoryClassifier", "SharedKernel"]
       },
       "GetImportStatus": {
         id: "GetImportStatus", title: "GetImportStatus", module: "ingestion", layer: "Use Case (Read)", col: 2, row: 16,
         path: "ingestion/application/GetImportStatus.java", tx: "@Transactional(readOnly = true)",
-        summary: "Returns pending resolution jobs, completed batch count, distinct account labels, and last import timestamp.",
+        summary: "Returns pending resolution jobs, completed batch count, distinct google_account provenance, and last import timestamp.",
         functions: ["execute() -> ImportStatusView"],
         dependsOn: ["ImportRepository", "SharedKernel"]
       },
@@ -1152,7 +1152,7 @@
         id: "AtlasPlaceFilterSql", title: "AtlasPlaceFilterSql", module: "atlas", layer: "SQL Builder Helper", col: 4, row: 2,
         path: "atlas/adapter/persistence/AtlasPlaceFilterSql.java", tx: null,
         summary: "Appends parameterized predicates only for non-null filters and escapes LIKE wildcards (\\, %, _) for ILIKE substring search.",
-        functions: ["appendCommonPredicates(Stream.Builder<String>, params, q, derivedRole, category, account, list)"],
+        functions: ["appendCommonPredicates(Stream.Builder<String>, params, q, derivedRole, category, list)"],
         dependsOn: ["SharedKernel"]
       },
       "SpatialRegionSql": {
@@ -1172,7 +1172,7 @@
       "JdbcAtlasStatsRepository": {
         id: "JdbcAtlasStatsRepository", title: "JdbcAtlasStatsRepository", module: "atlas", layer: "JDBC + PostGIS Adapter", col: 4, row: 5,
         path: "atlas/adapter/persistence/JdbcAtlasStatsRepository.java", tx: "Participates in caller tx",
-        summary: "Pre-aggregates places by country_code or admin1_id before joining region_boundaries; computes dashboard stats across totals, categories, top subcategories, and account lists.",
+        summary: "Pre-aggregates places by country_code or admin1_id before joining region_boundaries; computes dashboard stats across totals, categories, top subcategories, and user-level list facets.",
         functions: ["findRegionSummaries()", "findRegionSummary()", "fetchStats()"],
         dependsOn: ["AtlasStatsRepository", "AtlasPlaceFilterSql", "JdbcRowReaders", "TablesAtlas"]
       },
@@ -1200,8 +1200,8 @@
       "LocalDirectoryImportAdapter": {
         id: "LocalDirectoryImportAdapter", title: "LocalDirectoryImportAdapter", module: "ingestion", layer: "Filesystem Adapter", col: 4, row: 9,
         path: "ingestion/adapter/fs/LocalDirectoryImportAdapter.java", tx: null,
-        summary: "Walks APP_IMPORTS_DIR per-account directories, classifies CSV/JSON files, and streams SHA-256 content hashes.",
-        functions: ["discoverAccounts(accountFilter)", "detectFileKind()", "computeSha256()"],
+        summary: "Walks APP_IMPORTS_DIR per-Google-account directories, classifies CSV/JSON files, and streams SHA-256 content hashes.",
+        functions: ["discoverAccounts(googleAccountFilter)", "detectFileKind()", "computeSha256()"],
         dependsOn: ["ImportRepository", "TakeoutParsers"]
       },
       "TablesAtlas": {
@@ -1215,7 +1215,7 @@
         id: "TablesIngestion", title: "ingestion Tables", module: "database", layer: "PostgreSQL Tables", col: 4, row: 11,
         path: "db/migration/V2__living_atlas_schema.sql", tx: null,
         summary: "import_batches, import_records, resolution_jobs.",
-        functions: ["UNIQUE(user_id, account_label, content_sha256)", "PENDING partial queue index"],
+        functions: ["UNIQUE(user_id, google_account, content_sha256)", "PENDING partial queue index"],
         dependsOn: []
       },
 
@@ -1250,8 +1250,8 @@
       "fe-filters": {
         id: "fe-filters", title: "AtlasFilterBar.tsx & AtlasHealthPill.tsx", module: "frontend", layer: "Filter & Status UI",
         path: "frontend/src/features/atlas/AtlasFilterBar.tsx", tx: null,
-        summary: "Controls search query q, visitStatus, derivedRole, category, account, list, projection toggle (globe/mercator), and PostGIS health pill.",
-        functions: ["Updates AtlasViewState filters", "Displays account/list facets from AtlasStatsView"],
+        summary: "Controls search query q, visitStatus, derivedRole, category, list, colorBy, projection toggle (globe/mercator), and PostGIS health pill.",
+        functions: ["Updates AtlasViewState filters", "Displays user-level list facets from AtlasStatsView"],
         dependsOn: ["fe-hooks"]
       },
       "fe-dossier": {
@@ -1264,14 +1264,14 @@
       "fe-stats": {
         id: "fe-stats", title: "TravelStatsPanel.tsx", module: "frontend", layer: "Analytics Drawer",
         path: "frontend/src/features/atlas/TravelStatsPanel.tsx", tx: null,
-        summary: "Shows mapped/visited/triage counts, visited countries & Admin-1 counts, category breakdown, and clickable account/list quick-filters.",
-        functions: ["Reads AtlasStatsView", "Applies account/list filter or closes"],
+        summary: "Shows mapped/visited/triage counts, visited countries & Admin-1 counts, category breakdown, and clickable list quick-filters.",
+        functions: ["Reads AtlasStatsView", "Applies list filter or closes"],
         dependsOn: ["fe-hooks"]
       },
       "fe-place-card": {
         id: "fe-place-card", title: "PlaceDetailCard.tsx", module: "frontend", layer: "Place Card",
         path: "frontend/src/features/atlas/PlaceDetailCard.tsx", tx: null,
-        summary: "Displays selected place category, derivedRole, region breadcrumbs, visit history, multi-account memberships/notes, and single-place visit toggle.",
+        summary: "Displays selected place category, derivedRole, region breadcrumbs, visit history, user-level list memberships/notes, and single-place visit toggle.",
         functions: ["Triggers PATCH /places/{id}/visit-status"],
         dependsOn: ["fe-hooks"]
       },
@@ -1292,7 +1292,7 @@
       "fe-import-ui": {
         id: "fe-import-ui", title: "SyncImportsButton & ImportStatusBadge", module: "frontend", layer: "Ingestion UI",
         path: "frontend/src/features/ingestion/", tx: null,
-        summary: "Triggers POST /api/v1/imports/local and displays completed batch count, active accounts, and pending coordinate resolution jobs.",
+        summary: "Triggers POST /api/v1/imports/local and displays completed batch count, active Google-account folders, and pending coordinate resolution jobs.",
         functions: ["SyncImportsButton", "ImportStatusBadge"],
         dependsOn: ["fe-hooks"]
       },
@@ -1333,21 +1333,32 @@
       },
       "db-place_memberships": {
         id: "db-place_memberships", title: "place_memberships", module: "database", layer: "atlas Table",
-        path: "V2__living_atlas_schema.sql", tx: "Owned by atlas",
-        summary: "Multi-account Takeout list memberships, notes, tags, and review metadata attached to canonical places.",
+        path: "V2__living_atlas_schema.sql + V12__unify_lists_per_user.sql", tx: "Owned by atlas",
+        summary: "User-level Takeout list memberships (one bucket per list name across Google accounts), notes, tags, and review metadata attached to canonical places.",
         functions: [
           "PK id (uuid), FK place_id -> places(id) ON DELETE CASCADE",
-          "UNIQUE (place_id, account_label, list_name)",
-          "Index: idx_place_memberships_user_account (user_id, account_label)"
+          "UNIQUE (place_id, list_name)",
+          "Index: idx_place_memberships_user_list (user_id, list_name)"
         ],
         dependsOn: ["db-places"]
       },
+      "db-list_preferences": {
+        id: "db-list_preferences", title: "list_preferences", module: "database", layer: "atlas Table",
+        path: "V11__add_list_preferences.sql + V12__unify_lists_per_user.sql", tx: "Owned by atlas",
+        summary: "User-level presentation preferences per list name: colour override and hidden flag; never filters place, region or dossier queries.",
+        functions: [
+          "PK (user_id, list_name)",
+          "CHECK: color_hex IS NULL OR color_hex ~ '^#[0-9A-Fa-f]{6}$'",
+          "hidden BOOLEAN NOT NULL DEFAULT FALSE, updated_at TIMESTAMPTZ"
+        ],
+        dependsOn: []
+      },
       "db-import_batches": {
         id: "db-import_batches", title: "import_batches", module: "database", layer: "ingestion Table",
-        path: "V2__living_atlas_schema.sql", tx: "Owned by ingestion",
-        summary: "Idempotency ledger per (user_id, account_label, content_sha256) tracking RUNNING/COMPLETED/FAILED status and record count.",
+        path: "V2__living_atlas_schema.sql + V12__unify_lists_per_user.sql", tx: "Owned by ingestion",
+        summary: "Idempotency ledger per (user_id, google_account, content_sha256) tracking RUNNING/COMPLETED/FAILED status and record count.",
         functions: [
-          "PK id (uuid), UNIQUE(user_id, account_label, content_sha256)",
+          "PK id (uuid), UNIQUE(user_id, google_account, content_sha256)",
           "Columns: source_type, status, record_count, started_at, completed_at"
         ],
         dependsOn: []
@@ -1438,7 +1449,7 @@
             title: "1. URL State & Query Hooks",
             nodeId: "fe-viewstate",
             badge: "Frontend",
-            detail: "readAtlasViewState() restores projection, q, status, role, category, account, list, and region into AtlasShell, triggering useAtlasPlaces, useRegionSummaries, and useRegionDossier."
+            detail: "readAtlasViewState() restores projection, q, status, role, categories, lists, colorBy, and region into AtlasShell, triggering useAtlasPlaces, useRegionSummaries, and useRegionDossier."
           },
           {
             title: "2. Dynamic Place Predicate Builder",
@@ -1957,8 +1968,9 @@
         { id: "db-region_boundaries", x: 20, y: 20, w: 260, h: 120, cols: ["PK id : uuid", "region_level · code · country_code", "name · geom (MultiPolygon)", "simplified_geom · GiST geog"] },
         { id: "db-places", x: 330, y: 20, w: 290, h: 140, cols: ["PK id : uuid · user_id", "FK admin1_id → region_boundaries", "geom Point(4326) · GiST geog · trgm", "google_place_id · google_cid (uq)", "category · derived_role · country_code"] },
         { id: "db-place_visit_state", x: 670, y: 20, w: 260, h: 112, cols: ["PK/FK place_id → places (cascade)", "status (UNVISITED/VISITED/TRIAGE)", "source · visit_count", "first_visited_at · last_visited_at"] },
-        { id: "db-place_memberships", x: 670, y: 156, w: 260, h: 112, cols: ["PK id · FK place_id → places", "UNIQUE(place_id, account, list)", "list_kind · note · tags · source_url", "saved_at"] },
-        { id: "db-import_batches", x: 20, y: 210, w: 260, h: 112, cols: ["PK id · user_id · account_label", "UNIQUE(user, account, sha256)", "source_type · status · record_count", "started_at · completed_at"] },
+        { id: "db-place_memberships", x: 670, y: 156, w: 260, h: 112, cols: ["PK id · FK place_id → places", "UNIQUE(place_id, list)", "list_kind (strongest wins) · note · tags", "source_url · saved_at"] },
+        { id: "db-list_preferences", x: 20, y: 340, w: 260, h: 108, cols: ["PK (user_id, list_name)", "color_hex (CHECK #RRGGBB)", "hidden · updated_at"] },
+        { id: "db-import_batches", x: 20, y: 210, w: 260, h: 112, cols: ["PK id · user_id · google_account", "UNIQUE(user, google_account, sha256)", "source_type · status · record_count", "started_at · completed_at"] },
         { id: "db-import_records", x: 330, y: 210, w: 290, h: 112, cols: ["PK id · FK batch_id (cascade)", "record_type · source_file", "google_place_id · google_cid · geom", "observed_at · payload_json (JSONB)"] },
         { id: "db-resolution_jobs", x: 670, y: 292, w: 260, h: 108, cols: ["PK id · FK import_record_id", "FK place_id → places (nullable)", "job_type · status (PENDING idx)", "attempts · next_run_at"] }
       ];
@@ -2013,7 +2025,7 @@
               <span style="font-size:12px;color:var(--muted-foreground);">Blue dot = owned by atlas · Teal dot = owned by ingestion</span>
             </div>
             <div class="stage-scroll">
-              <svg viewBox="0 0 950 420" class="svg-board" style="min-width:780px;">
+              <svg viewBox="0 0 950 480" class="svg-board" style="min-width:780px;">
                 ${dbEdgesSvg}
                 ${dbNodesSvg}
               </svg>

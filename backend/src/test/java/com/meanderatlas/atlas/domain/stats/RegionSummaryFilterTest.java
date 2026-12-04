@@ -16,11 +16,9 @@ class RegionSummaryFilterTest {
                         "  museum ",
                         null,
                         List.of(PlaceCategory.MUSEUM, PlaceCategory.NATURE_PARK),
-                        " personal ",
                         List.of(" Ulubione ", "Starred"));
 
         assertThat(filter.q()).isEqualTo("museum");
-        assertThat(filter.account()).isEqualTo("personal");
         assertThat(filter.categories())
                 .containsExactly(PlaceCategory.MUSEUM, PlaceCategory.NATURE_PARK);
         assertThat(filter.lists()).containsExactly("Starred", "Ulubione");
@@ -35,6 +33,5 @@ class RegionSummaryFilterTest {
         assertThat(filter.categories()).isEmpty();
         assertThat(filter.lists()).isEmpty();
         assertThat(filter.q()).isNull();
-        assertThat(filter.account()).isNull();
     }
 }

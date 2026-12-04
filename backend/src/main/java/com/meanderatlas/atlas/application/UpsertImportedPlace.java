@@ -93,7 +93,6 @@ public class UpsertImportedPlace {
         placeRepository.upsertMembership(
                 userId,
                 placeId,
-                membership.accountLabel(),
                 membership.listName(),
                 membership.listKind(),
                 membership.note(),

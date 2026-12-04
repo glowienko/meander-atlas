@@ -60,15 +60,7 @@ class ApplyPlaceEnrichmentTest {
                         "PL",
                         null);
         placeRepo.upsertMembership(
-                USER_ID,
-                approxId,
-                "personal",
-                "Starred Places",
-                ListKind.STARRED,
-                null,
-                null,
-                null,
-                null);
+                USER_ID, approxId, "Starred Places", ListKind.STARRED, null, null, null, null);
 
         List<PlaceEnrichmentTargetView> targets = facade.findEnrichmentTargets(List.of(approxId));
         assertThat(targets).hasSize(1);

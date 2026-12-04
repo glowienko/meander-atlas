@@ -3,8 +3,8 @@ package com.meanderatlas.ingestion.adapter.fs;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.ingestion.domain.FixtureArchiveSupport;
-import com.meanderatlas.ingestion.domain.source.AccountImportSource;
 import com.meanderatlas.ingestion.domain.source.DiscoveredImportFile;
+import com.meanderatlas.ingestion.domain.source.GoogleAccountImportSource;
 import com.meanderatlas.ingestion.domain.source.ImportFileKind;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -40,12 +40,12 @@ class LocalDirectoryImportAdapterTest {
         LocalDirectoryImportAdapter adapter =
                 new LocalDirectoryImportAdapter(importsDir.toString());
 
-        List<AccountImportSource> accounts = adapter.discoverAccounts(null);
+        List<GoogleAccountImportSource> accounts = adapter.discoverAccounts(null);
         assertThat(accounts)
-                .extracting(AccountImportSource::accountLabel)
+                .extracting(GoogleAccountImportSource::googleAccount)
                 .containsExactly("personal", "work");
 
-        AccountImportSource personal = accounts.getFirst();
+        GoogleAccountImportSource personal = accounts.getFirst();
         assertThat(personal.contentSha256()).hasSize(64);
         assertThat(personal.files()).hasSize(6);
         assertThat(personal.files())
@@ -58,9 +58,9 @@ class LocalDirectoryImportAdapterTest {
                         ImportFileKind.SAVED_CSV,
                         ImportFileKind.SAVED_CSV);
 
-        List<AccountImportSource> filtered = adapter.discoverAccounts("work");
+        List<GoogleAccountImportSource> filtered = adapter.discoverAccounts("work");
         assertThat(filtered).hasSize(1);
-        assertThat(filtered.getFirst().accountLabel()).isEqualTo("work");
+        assertThat(filtered.getFirst().googleAccount()).isEqualTo("work");
         assertThat(filtered.getFirst().files())
                 .extracting(DiscoveredImportFile::kind)
                 .containsExactly(ImportFileKind.TIMELINE_JSON);

@@ -50,7 +50,6 @@ class RunStartupIngestionSweepTest {
                 new PendingCoordinateJob(
                         legacyJobId,
                         UUID.randomUUID(),
-                        "personal",
                         ImportRecordKind.SAVED_CSV,
                         "Wawel Legacy S2",
                         "https://www.google.com/maps/place/Wawel/data=!4m2!3m1!1s0x47165b120455da67:0x999004",
@@ -84,7 +83,6 @@ class RunStartupIngestionSweepTest {
                 new PendingCoordinateJob(
                         legacyJobId,
                         UUID.randomUUID(),
-                        "personal",
                         ImportRecordKind.SAVED_CSV,
                         "47°55'12.3\"N 106°54'19.8\"E",
                         null,

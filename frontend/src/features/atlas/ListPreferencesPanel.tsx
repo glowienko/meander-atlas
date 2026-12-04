@@ -1,11 +1,11 @@
 import { Palette, X } from "lucide-react";
 import { useRef, useState } from "react";
-import type { AccountListFacetView, ListPreferenceRequest } from "../../api/client";
+import type { ListFacetView, ListPreferenceRequest } from "../../api/client";
 import { fallbackListColor, LIST_COLORS } from "./atlasPalette";
 import { usePopoverDismiss } from "./usePopoverDismiss";
 
 interface ListPreferencesPanelProps {
-  accountLists: readonly AccountListFacetView[];
+  lists: readonly ListFacetView[];
   isSaving: boolean;
   onUpdate: (request: ListPreferenceRequest) => void;
 }
@@ -13,15 +13,7 @@ interface ListPreferencesPanelProps {
 const TRIGGER_CLASS =
   "flex h-8 cursor-pointer items-center gap-1 rounded-full border border-atlas-border bg-white/75 px-2.5 text-[13px] text-atlas-ink outline-none hover:bg-white focus:border-atlas-accent";
 
-function preferenceRowId(facet: AccountListFacetView): string {
-  return `${facet.accountLabel}-${facet.listName}`;
-}
-
-export function ListPreferencesPanel({
-  accountLists,
-  isSaving,
-  onUpdate,
-}: ListPreferencesPanelProps) {
+export function ListPreferencesPanel({ lists, isSaving, onUpdate }: ListPreferencesPanelProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -59,16 +51,14 @@ export function ListPreferencesPanel({
             </button>
           </div>
 
-          {accountLists.length === 0 ? (
+          {lists.length === 0 ? (
             <p className="px-1 py-2 text-atlas-muted">No saved lists yet.</p>
           ) : (
             <ul className="max-h-80 overflow-y-auto">
-              {accountLists.map((facet) => {
-                const rowId = preferenceRowId(facet);
-                const currentColor =
-                  facet.colorHex ?? fallbackListColor(facet.accountLabel, facet.listName);
+              {lists.map((facet) => {
+                const rowId = facet.listName;
+                const currentColor = facet.colorHex ?? fallbackListColor(facet.listName);
                 const request: ListPreferenceRequest = {
-                  accountLabel: facet.accountLabel,
                   listName: facet.listName,
                   colorHex: facet.colorHex,
                   hidden: facet.hidden,

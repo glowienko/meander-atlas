@@ -221,7 +221,6 @@ class RunEnrichmentBatchTest {
                 new PendingCoordinateJob(
                         unanchoredJobId,
                         UUID.randomUUID(),
-                        "personal",
                         ImportRecordKind.SAVED_CSV,
                         "Colosseum",
                         null,
@@ -234,7 +233,6 @@ class RunEnrichmentBatchTest {
                 new PendingCoordinateJob(
                         placeholderJobId,
                         UUID.randomUUID(),
-                        "personal",
                         ImportRecordKind.SAVED_CSV,
                         "Dropped Pin",
                         null,

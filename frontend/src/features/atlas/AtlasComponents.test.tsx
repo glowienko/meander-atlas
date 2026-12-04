@@ -36,7 +36,6 @@ const SAMPLE_PLACE: AtlasPlaceView = {
   cityName: "Krakow",
   memberships: [
     {
-      accountLabel: "personal",
       listName: "Starred",
       listKind: "STARRED",
       note: "Must visit hill",
@@ -63,7 +62,7 @@ function detailCardElement(
     <PlaceDetailCard
       key={keyName}
       place={place}
-      accountLists={[]}
+      lists={[]}
       isMutating={false}
       onClose={vi.fn()}
       onUpdateVisitStatus={vi.fn()}
@@ -171,16 +170,14 @@ describe("Living Atlas components", () => {
     const onUpdateCategory = vi.fn();
     const onUpdateNote = vi.fn();
     const onUpdateLists = vi.fn();
-    const accountLists = [
+    const listFacets = [
       {
-        accountLabel: "personal",
         listName: "Starred",
         listKind: "STARRED" as const,
         placeCount: 1,
         hidden: false,
       },
       {
-        accountLabel: "personal",
         listName: "Food",
         listKind: "CUSTOM" as const,
         placeCount: 2,
@@ -190,7 +187,7 @@ describe("Living Atlas components", () => {
     const { rerender } = render(
       <PlaceDetailCard
         place={SAMPLE_PLACE}
-        accountLists={accountLists}
+        lists={listFacets}
         isMutating={false}
         onClose={vi.fn()}
         onUpdateVisitStatus={onUpdateVisitStatus}
@@ -223,7 +220,7 @@ describe("Living Atlas components", () => {
     });
     fireEvent.click(screen.getByTestId("place-list-add-button"));
     expect(onUpdateLists).toHaveBeenCalledWith(SAMPLE_PLACE, [
-      { listName: "Starred", listKind: "STARRED", accountLabel: "personal" },
+      { listName: "Starred", listKind: "STARRED" },
       { listName: "Weekend Krakow", listKind: "CUSTOM" },
     ]);
 
@@ -245,7 +242,6 @@ describe("Living Atlas components", () => {
       categorySource: "MANUAL",
       memberships: [
         {
-          accountLabel: "personal",
           listName: "Starred",
           listKind: "STARRED",
           sourceUrl: "javascript:alert(1)",
@@ -255,7 +251,7 @@ describe("Living Atlas components", () => {
     rerender(
       <PlaceDetailCard
         place={unsafePlace}
-        accountLists={accountLists}
+        lists={listFacets}
         isMutating={false}
         onClose={vi.fn()}
         onUpdateVisitStatus={onUpdateVisitStatus}
@@ -273,9 +269,8 @@ describe("Living Atlas components", () => {
 
   it("wires ListAssignActionBar in PlaceSelectionDialog secondaryActions for create and move", () => {
     const onAssign = vi.fn();
-    const accountLists = [
+    const listFacets = [
       {
-        accountLabel: "personal",
         listName: "Want to go",
         listKind: "WANT_TO_GO" as const,
         placeCount: 2,
@@ -293,7 +288,7 @@ describe("Living Atlas components", () => {
         secondaryActions={(selectedPlaceIds) => (
           <ListAssignActionBar
             selectedPlaceIds={selectedPlaceIds}
-            accountLists={accountLists}
+            lists={listFacets}
             defaultSourceList="Want to go"
             isSubmitting={false}
             onAssign={onAssign}
@@ -314,7 +309,6 @@ describe("Living Atlas components", () => {
       listKind: "CUSTOM",
       mode: "MOVE",
       sourceListName: "Want to go",
-      accountLabel: undefined,
     });
   });
 
@@ -371,9 +365,8 @@ describe("Living Atlas components", () => {
       topSubcategories: [
         { subcategory: "peak", category: "MOUNTAIN", totalCount: 4, visitedCount: 2 },
       ],
-      accountLists: [
+      lists: [
         {
-          accountLabel: "personal",
           listName: "Starred",
           listKind: "STARRED",
           placeCount: 12,
@@ -386,7 +379,7 @@ describe("Living Atlas components", () => {
       <>
         <AtlasFilterBar
           viewState={defaultAtlasViewState()}
-          accountLists={stats.accountLists}
+          lists={stats.lists}
           categoryStats={stats.categories}
           totalCount={12}
           isSavingPreferences={false}
@@ -523,7 +516,7 @@ describe("Living Atlas components", () => {
 
   it("toggles MapLegend popover and shifts left when dossierOpen is true", () => {
     const { container, rerender } = render(
-      <MapLegend dossierOpen={false} colorBy="status" accountLists={[]} />,
+      <MapLegend dossierOpen={false} colorBy="status" lists={[]} />,
     );
 
     expect(screen.queryByTestId("map-legend-popover")).not.toBeInTheDocument();
@@ -538,7 +531,7 @@ describe("Living Atlas components", () => {
     expect(popover).toHaveTextContent("Visited (darker = higher %)");
     expect(popover).toHaveTextContent("Must-See / Preferred Hotel");
 
-    rerender(<MapLegend dossierOpen={true} colorBy="status" accountLists={[]} />);
+    rerender(<MapLegend dossierOpen={true} colorBy="status" lists={[]} />);
     expect(container.firstElementChild).toHaveClass("md:right-(--atlas-dossier-offset)");
 
     fireEvent.click(screen.getByRole("button", { name: "Close map legend" }));
@@ -674,9 +667,7 @@ describe("withVisitState", () => {
     const result = {
       placeId: SAMPLE_PLACE.id,
       derivedRole: "FAVORITE" as const,
-      memberships: [
-        { accountLabel: "personal", listName: "Summer", listKind: "FAVORITE" as const },
-      ],
+      memberships: [{ listName: "Summer", listKind: "FAVORITE" as const }],
     };
 
     expect(withListsState(SAMPLE_PLACE, result)).toMatchObject({

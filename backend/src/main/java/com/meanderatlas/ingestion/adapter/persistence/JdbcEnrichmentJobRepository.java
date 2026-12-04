@@ -34,7 +34,6 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
             """
             rj.id AS job_id,
             rj.import_record_id,
-            ir.account_label,
             ir.record_type,
             ir.raw_title,
             ir.raw_url,
@@ -48,7 +47,6 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                 return new PendingCoordinateJob(
                         Objects.requireNonNull(rs.getObject("job_id", UUID.class)),
                         Objects.requireNonNull(rs.getObject("import_record_id", UUID.class)),
-                        Objects.requireNonNull(rs.getString("account_label")),
                         ImportRecordKind.valueOf(
                                 Objects.requireNonNull(rs.getString("record_type"))),
                         rs.getString("raw_title"),

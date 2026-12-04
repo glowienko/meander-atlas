@@ -1,8 +1,8 @@
 import { CheckCircle2, Compass, ExternalLink, RotateCcw, X } from "lucide-react";
 import { useState } from "react";
 import type {
-  AccountListFacetView,
   AtlasPlaceView,
+  ListFacetView,
   PlaceCategory,
   PlaceListEntryRequest,
   VisitStatus,
@@ -18,7 +18,7 @@ import { PlaceListEditor } from "./PlaceListEditor";
 
 interface PlaceDetailCardProps {
   place: AtlasPlaceView;
-  accountLists: readonly AccountListFacetView[];
+  lists: readonly ListFacetView[];
   isMutating: boolean;
   offsetForStats?: boolean;
   onClose: () => void;
@@ -62,7 +62,7 @@ export function formatVisitDates(
 
 export function PlaceDetailCard({
   place,
-  accountLists,
+  lists,
   isMutating,
   offsetForStats = false,
   onClose,
@@ -244,7 +244,7 @@ export function PlaceDetailCard({
 
         <PlaceListEditor
           place={place}
-          accountLists={accountLists}
+          lists={lists}
           isMutating={isMutating}
           onUpdateLists={onUpdateLists}
         />

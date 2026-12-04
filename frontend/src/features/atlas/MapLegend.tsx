@@ -1,6 +1,6 @@
 import { Info, X } from "lucide-react";
 import { type CSSProperties, useState } from "react";
-import type { AccountListFacetView } from "../../api/client";
+import type { ListFacetView } from "../../api/client";
 import {
   ACCENT,
   FAVORITE_RING,
@@ -16,7 +16,7 @@ import type { AtlasColorBy } from "./viewState";
 interface MapLegendProps {
   dossierOpen: boolean;
   colorBy: AtlasColorBy;
-  accountLists: readonly AccountListFacetView[];
+  lists: readonly ListFacetView[];
 }
 
 interface LegendSwatch {
@@ -84,9 +84,9 @@ function ringStyle(color: string): CSSProperties {
   return { backgroundColor: PAPER, borderColor: color };
 }
 
-export function MapLegend({ dossierOpen, colorBy, accountLists }: MapLegendProps) {
+export function MapLegend({ dossierOpen, colorBy, lists }: MapLegendProps) {
   const [open, setOpen] = useState(false);
-  const listLegend = colorBy === "list" ? listFilterOptions(accountLists).slice(0, 6) : [];
+  const listLegend = colorBy === "list" ? listFilterOptions(lists).slice(0, 6) : [];
 
   return (
     <div

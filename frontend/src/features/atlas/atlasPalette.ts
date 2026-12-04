@@ -51,22 +51,17 @@ export const CATEGORY_COLORS: Readonly<Record<PlaceCategory, string>> = {
   UNCATEGORIZED: "#6b6b6b",
 };
 
-export function fallbackListColor(accountLabel: string, listName: string): string {
-  const key = `${accountLabel}:${listName}`;
+export function fallbackListColor(listName: string): string {
   let hash = 2166136261;
-  for (const character of key) {
+  for (const character of listName) {
     hash ^= character.codePointAt(0) ?? 0;
     hash = Math.imul(hash, 16777619);
   }
   return LIST_COLORS[(hash >>> 0) % LIST_COLORS.length] ?? LIST_FALLBACK_COLOR;
 }
 
-export function resolveListColor(
-  accountLabel: string,
-  listName: string,
-  colorHex?: string | null,
-): string {
-  return colorHex ?? fallbackListColor(accountLabel, listName);
+export function resolveListColor(listName: string, colorHex?: string | null): string {
+  return colorHex ?? fallbackListColor(listName);
 }
 
 export function withAlpha(hex: string, alpha: number): string {

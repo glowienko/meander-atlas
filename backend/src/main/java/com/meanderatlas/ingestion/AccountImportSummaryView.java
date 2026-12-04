@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 public record AccountImportSummaryView(
-        @NotNull String accountLabel,
+        @NotNull String googleAccount,
         @NotNull String contentSha256,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean skipped,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int discoveredFiles,
@@ -19,8 +19,8 @@ public record AccountImportSummaryView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int timelineSkippedVisits) {
 
     public static AccountImportSummaryView skipped(
-            String accountLabel, String contentSha256, int discoveredFiles) {
+            String googleAccount, String contentSha256, int discoveredFiles) {
         return new AccountImportSummaryView(
-                accountLabel, contentSha256, true, discoveredFiles, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+                googleAccount, contentSha256, true, discoveredFiles, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 }

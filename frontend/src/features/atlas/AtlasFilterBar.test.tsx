@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { AccountListFacetView, CategoryStatView } from "../../api/client";
+import type { CategoryStatView, ListFacetView } from "../../api/client";
 import { AtlasFilterBar } from "./AtlasFilterBar";
 import type { AtlasViewState } from "./viewState";
 import { defaultAtlasViewState } from "./viewState";
@@ -10,9 +10,8 @@ const CATEGORY_STATS: readonly CategoryStatView[] = [
   { category: "LANDMARK", totalCount: 2, visitedCount: 2 },
 ];
 
-const ACCOUNT_LISTS: readonly AccountListFacetView[] = [
+const LIST_FACETS: readonly ListFacetView[] = [
   {
-    accountLabel: "personal",
     listName: "Starred",
     listKind: "STARRED",
     placeCount: 3,
@@ -20,7 +19,6 @@ const ACCOUNT_LISTS: readonly AccountListFacetView[] = [
     hidden: false,
   },
   {
-    accountLabel: "personal",
     listName: "Secret Plans",
     listKind: "CUSTOM",
     placeCount: 1,
@@ -35,7 +33,7 @@ function renderFilterBar(overrides: Partial<AtlasViewState> = {}) {
   const view = render(
     <AtlasFilterBar
       viewState={viewState}
-      accountLists={ACCOUNT_LISTS}
+      lists={LIST_FACETS}
       categoryStats={CATEGORY_STATS}
       totalCount={5}
       isSavingPreferences={false}
@@ -71,7 +69,7 @@ describe("AtlasFilterBar multi-select popovers", () => {
     view.rerender(
       <AtlasFilterBar
         viewState={{ ...defaultAtlasViewState(), categories: ["LANDMARK", "MUSEUM"] }}
-        accountLists={ACCOUNT_LISTS}
+        lists={LIST_FACETS}
         categoryStats={CATEGORY_STATS}
         totalCount={5}
         isSavingPreferences={false}
@@ -99,28 +97,26 @@ describe("AtlasFilterBar multi-select popovers", () => {
 
     fireEvent.click(screen.getByTestId("list-preferences-button"));
     const panel = screen.getByTestId("list-preferences-panel");
-    expect(within(panel).getByTestId("preference-row-personal-Secret Plans")).toBeVisible();
+    expect(within(panel).getByTestId("preference-row-Secret Plans")).toBeVisible();
 
-    fireEvent.click(within(panel).getByTestId("preference-color-personal-Starred-8c3b5a"));
+    fireEvent.click(within(panel).getByTestId("preference-color-Starred-8c3b5a"));
     expect(onUpdatePreference).toHaveBeenCalledWith(
       expect.objectContaining({
-        accountLabel: "personal",
         listName: "Starred",
         colorHex: "#8c3b5a",
         hidden: false,
       }),
     );
 
-    fireEvent.click(within(panel).getByTestId("preference-hidden-personal-Secret Plans"));
+    fireEvent.click(within(panel).getByTestId("preference-hidden-Secret Plans"));
     expect(onUpdatePreference).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        accountLabel: "personal",
         listName: "Secret Plans",
         hidden: false,
       }),
     );
 
-    fireEvent.click(within(panel).getByTestId("preference-reset-personal-Starred"));
+    fireEvent.click(within(panel).getByTestId("preference-reset-Starred"));
     expect(onUpdatePreference).toHaveBeenLastCalledWith(
       expect.objectContaining({ listName: "Starred", colorHex: "" }),
     );

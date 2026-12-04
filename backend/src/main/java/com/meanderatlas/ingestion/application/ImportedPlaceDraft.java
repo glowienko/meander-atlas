@@ -17,7 +17,6 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 record ImportedPlaceDraft(
-        String accountLabel,
         String canonicalTitle,
         @Nullable String url,
         @Nullable Long cid,
@@ -37,7 +36,6 @@ record ImportedPlaceDraft(
     private static final String FALLBACK_REVIEW_NAME = "Reviewed place";
 
     static ImportedPlaceDraft review(
-            String accountLabel,
             @Nullable String rawName,
             @Nullable String reviewText,
             @Nullable String url,
@@ -47,7 +45,6 @@ record ImportedPlaceDraft(
                 Objects.requireNonNullElse(
                         TextNormalizer.trimToNull(rawName), FALLBACK_REVIEW_NAME);
         return new ImportedPlaceDraft(
-                accountLabel,
                 canonicalName,
                 url,
                 cid,
@@ -64,7 +61,6 @@ record ImportedPlaceDraft(
     }
 
     static ImportedPlaceDraft saved(
-            String accountLabel,
             @Nullable String title,
             @Nullable String url,
             @Nullable Long cid,
@@ -75,7 +71,6 @@ record ImportedPlaceDraft(
             @Nullable Instant savedAt) {
         String canonicalTitle = Objects.requireNonNullElse(title, LIST_NAME_SAVED_DEFAULT);
         return new ImportedPlaceDraft(
-                accountLabel,
                 canonicalTitle,
                 url,
                 cid,
@@ -97,7 +92,6 @@ record ImportedPlaceDraft(
 
     ImportedPlaceDraft withClassification(PlaceClassification override) {
         return new ImportedPlaceDraft(
-                accountLabel,
                 canonicalTitle,
                 url,
                 cid,
@@ -129,7 +123,6 @@ record ImportedPlaceDraft(
                 classification.source(),
                 countryCode,
                 cityName,
-                accountLabel,
                 listName,
                 listKind,
                 note,
@@ -149,7 +142,6 @@ record ImportedPlaceDraft(
                 classification.category(),
                 classification.subcategory(),
                 classification.source(),
-                accountLabel,
                 listName,
                 listKind,
                 note,

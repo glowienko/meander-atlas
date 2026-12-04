@@ -143,7 +143,6 @@ describe("api client bulk chunking", () => {
         data: {
           assignedCount: placeIds.length,
           removedCount: placeIds.length,
-          accountLabel: "personal",
           targetListName: options?.body?.targetListName ?? "Trip",
           listKind: "CUSTOM",
         },
