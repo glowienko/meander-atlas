@@ -17,7 +17,6 @@ export interface AtlasViewState {
   visitStatus: VisitStatusFilter;
   derivedRole: DerivedRoleFilter;
   categories: readonly PlaceCategory[];
-  account: string;
   lists: readonly string[];
   regionLevel: RegionScope | "";
   regionCode: string;
@@ -39,7 +38,6 @@ export function defaultAtlasViewState(): AtlasViewState {
     visitStatus: "",
     derivedRole: "",
     categories: [],
-    account: "",
     lists: [],
     regionLevel: "",
     regionCode: "",
@@ -78,7 +76,6 @@ export function readAtlasViewState(search: string): AtlasViewState {
     visitStatus: VALID_VISIT_STATUSES.has(statusParam) ? (statusParam as VisitStatusFilter) : "",
     derivedRole: VALID_DERIVED_ROLES.has(roleParam) ? (roleParam as DerivedRoleFilter) : "",
     categories: unique(categoryParams),
-    account: params.get("account") ?? "",
     lists: unique(listParams),
     regionLevel: regionCodeParam.length > 0 ? regionLevel : "",
     regionCode: regionLevel !== "" ? regionCodeParam : "",
@@ -98,7 +95,7 @@ export function writeAtlasViewState(state: AtlasViewState, currentSearch: string
   setOrDelete(params, "status", state.visitStatus);
   setOrDelete(params, "role", state.derivedRole);
   setAll(params, "category", state.categories);
-  setOrDelete(params, "account", state.account);
+  params.delete("account");
   setAll(params, "list", state.lists);
 
   if (state.regionLevel !== "" && state.regionCode.trim().length > 0) {
@@ -139,7 +136,6 @@ export function hasActiveFilters(state: AtlasViewState): boolean {
     state.visitStatus !== "" ||
     state.derivedRole !== "" ||
     state.categories.length > 0 ||
-    state.account.length > 0 ||
     state.lists.length > 0
   );
 }
@@ -151,7 +147,6 @@ export function clearAtlasFilters(state: AtlasViewState): AtlasViewState {
     visitStatus: "",
     derivedRole: "",
     categories: [],
-    account: "",
     lists: [],
   };
 }

@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { AccountListFacetView, AtlasPlaceView, RegionLevel } from "../../api/client";
+import type { AtlasPlaceView, ListFacetView, RegionLevel } from "../../api/client";
 import { PAPER } from "./atlasPalette";
 import {
   computeMapPadding,
@@ -61,7 +61,7 @@ interface AtlasMapViewProps extends RegionSelection {
   highlightedPlaceIds: readonly string[];
   areaSelectMode: boolean;
   colorBy: AtlasColorBy;
-  accountLists: readonly AccountListFacetView[];
+  lists: readonly ListFacetView[];
   onSelectPlace: (placeId: string) => void;
   onSelectRegion: (level: RegionLevel, code: string) => void;
   onViewportChange: (viewport: MapViewport) => void;
@@ -213,7 +213,7 @@ export function AtlasMapView({
   highlightedPlaceIds,
   areaSelectMode,
   colorBy,
-  accountLists,
+  lists,
   onSelectPlace,
   onSelectRegion,
   onViewportChange,
@@ -225,7 +225,7 @@ export function AtlasMapView({
   const suppressNextClickRef = useRef(false);
   const [styleRevision, setStyleRevision] = useState(0);
   const [dragBox, setDragBox] = useState<DragBox | null>(null);
-  const listPreferences = useMemo(() => toListPreferences(accountLists), [accountLists]);
+  const listPreferences = useMemo(() => toListPreferences(lists), [lists]);
 
   const emitViewport = useEffectEvent((map: MapLibreMap) => {
     const viewport = viewportOf(map);

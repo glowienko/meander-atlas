@@ -249,7 +249,6 @@ class BulkUpdateAndRestoreVisitStatesTest {
         public void upsertMembership(
                 UserId userId,
                 PlaceId placeId,
-                String accountLabel,
                 String listName,
                 ListKind listKind,
                 @Nullable String note,
@@ -320,18 +319,13 @@ class BulkUpdateAndRestoreVisitStatesTest {
                 UserId userId,
                 List<PlaceId> placeIds,
                 @Nullable String sourceListName,
-                String excludedAccountLabel,
                 String excludedListName) {
             return 0;
         }
 
         @Override
         public void bulkUpsertMemberships(
-                UserId userId,
-                List<PlaceId> placeIds,
-                String accountLabel,
-                String listName,
-                ListKind listKind) {}
+                UserId userId, List<PlaceId> placeIds, String listName, ListKind listKind) {}
 
         @Override
         public void replaceNonReviewMemberships(

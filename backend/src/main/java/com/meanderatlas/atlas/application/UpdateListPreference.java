@@ -26,16 +26,9 @@ public class UpdateListPreference {
     public ListPreferenceView execute(ListPreferenceRequest request) {
         Objects.requireNonNull(request, "request must not be null");
         ListPreference preference =
-                new ListPreference(
-                        request.accountLabel(),
-                        request.listName(),
-                        request.colorHex(),
-                        request.hidden());
+                new ListPreference(request.listName(), request.colorHex(), request.hidden());
         listPreferenceRepository.upsert(currentUserProvider.currentUserId(), preference);
         return new ListPreferenceView(
-                preference.accountLabel(),
-                preference.listName(),
-                preference.colorHex(),
-                preference.hidden());
+                preference.listName(), preference.colorHex(), preference.hidden());
     }
 }

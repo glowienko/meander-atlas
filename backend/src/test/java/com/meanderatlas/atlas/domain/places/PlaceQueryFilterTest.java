@@ -23,14 +23,12 @@ class PlaceQueryFilterTest {
                         null,
                         null,
                         mutableCategories,
-                        " personal ",
                         Arrays.asList("Ulubione", "  Starred  ", "Ulubione", "   "),
                         " pl ",
                         null,
                         null);
 
         assertThat(filter.q()).isEqualTo("krakow");
-        assertThat(filter.account()).isEqualTo("personal");
         assertThat(filter.countryCode()).isEqualTo("PL");
         assertThat(filter.categories())
                 .containsExactly(PlaceCategory.RESTAURANT, PlaceCategory.LANDMARK);
@@ -44,8 +42,7 @@ class PlaceQueryFilterTest {
     @Test
     void treatsAnEmptySelectionAsNoFilter() {
         PlaceQueryFilter filter =
-                new PlaceQueryFilter(
-                        null, null, null, List.of(), null, List.of(), null, null, null);
+                new PlaceQueryFilter(null, null, null, List.of(), List.of(), null, null, null);
 
         assertThat(filter.categories()).isEmpty();
         assertThat(filter.lists()).isEmpty();
@@ -62,7 +59,6 @@ class PlaceQueryFilterTest {
                         null,
                         null,
                         Arrays.asList(PlaceCategory.SACRAL, null, PlaceCategory.SACRAL),
-                        null,
                         Arrays.asList(null, "Starred", "Starred"),
                         null,
                         null,

@@ -15,23 +15,17 @@ describe("atlas list palette", () => {
     expect(LIST_COLORS.length).toBeGreaterThanOrEqual(8);
   });
 
-  it("assigns a stable fallback color per account and list across reloads", () => {
-    const first = fallbackListColor("personal", "Starred");
-    expect(fallbackListColor("personal", "Starred")).toBe(first);
+  it("assigns a stable fallback color per list name across reloads", () => {
+    const first = fallbackListColor("Starred");
+    expect(fallbackListColor("Starred")).toBe(first);
     expect(LIST_COLORS).toContain(first);
-    expect(fallbackListColor("secondary", "Starred")).toBe(
-      fallbackListColor("secondary", "Starred"),
-    );
+    expect(fallbackListColor("Ulubione")).toBe(fallbackListColor("Ulubione"));
     expect(LIST_FALLBACK_COLOR).toBe(LIST_COLORS[0]);
   });
 
   it("prefers a stored preference color over the palette fallback", () => {
-    expect(resolveListColor("personal", "Starred", "#8c3b5a")).toBe("#8c3b5a");
-    expect(resolveListColor("personal", "Starred", null)).toBe(
-      fallbackListColor("personal", "Starred"),
-    );
-    expect(resolveListColor("personal", "Starred", undefined)).toBe(
-      fallbackListColor("personal", "Starred"),
-    );
+    expect(resolveListColor("Starred", "#8c3b5a")).toBe("#8c3b5a");
+    expect(resolveListColor("Starred", null)).toBe(fallbackListColor("Starred"));
+    expect(resolveListColor("Starred", undefined)).toBe(fallbackListColor("Starred"));
   });
 });

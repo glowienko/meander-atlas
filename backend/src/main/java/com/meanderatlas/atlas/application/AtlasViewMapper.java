@@ -1,12 +1,12 @@
 package com.meanderatlas.atlas.application;
 
-import com.meanderatlas.atlas.AccountListFacetView;
 import com.meanderatlas.atlas.AtlasPlaceFilterQuery;
 import com.meanderatlas.atlas.AtlasPlaceView;
 import com.meanderatlas.atlas.AtlasStatsView;
 import com.meanderatlas.atlas.CategoryStatView;
 import com.meanderatlas.atlas.CountryStatView;
 import com.meanderatlas.atlas.EarthLandCoverageView;
+import com.meanderatlas.atlas.ListFacetView;
 import com.meanderatlas.atlas.PlaceMembershipView;
 import com.meanderatlas.atlas.RegionFilterQuery;
 import com.meanderatlas.atlas.RegionScope;
@@ -37,7 +37,6 @@ final class AtlasViewMapper {
                 query.visitStatus(),
                 query.derivedRole(),
                 query.categories(),
-                query.account(),
                 query.lists(),
                 query.countryCode(),
                 query.admin1Id(),
@@ -46,7 +45,7 @@ final class AtlasViewMapper {
 
     static RegionSummaryFilter toRegionSummaryFilter(RegionFilterQuery query) {
         return new RegionSummaryFilter(
-                query.q(), query.derivedRole(), query.categories(), query.account(), query.lists());
+                query.q(), query.derivedRole(), query.categories(), query.lists());
     }
 
     static RegionLevel toRegionLevel(RegionScope scope) {
@@ -149,10 +148,9 @@ final class AtlasViewMapper {
                                         item.totalCount(),
                                         item.visitedCount()))
                         .toList(),
-                stats.accountLists().stream()
+                stats.lists().stream()
                         .map(item ->
-                                new AccountListFacetView(
-                                        item.accountLabel(),
+                                new ListFacetView(
                                         item.listName(),
                                         item.listKind(),
                                         item.placeCount(),
@@ -173,7 +171,6 @@ final class AtlasViewMapper {
 
     static PlaceMembershipView toMembershipView(StoredMembership membership) {
         return new PlaceMembershipView(
-                membership.accountLabel(),
                 membership.listName(),
                 membership.listKind(),
                 membership.note(),

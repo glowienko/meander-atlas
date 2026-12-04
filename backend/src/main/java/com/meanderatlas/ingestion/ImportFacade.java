@@ -34,8 +34,9 @@ public class ImportFacade {
         this.requeueRetryableEnrichments = requeueRetryableEnrichments;
     }
 
-    public LocalImportSummaryView importLocalDirectory(@Nullable String account, boolean force) {
-        return importLocalDirectory.execute(account, force);
+    public LocalImportSummaryView importLocalDirectory(
+            @Nullable String googleAccount, boolean force) {
+        return importLocalDirectory.execute(googleAccount, force);
     }
 
     public ImportStatusView status() {

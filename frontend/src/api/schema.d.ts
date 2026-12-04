@@ -329,12 +329,12 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         AccountImportSummaryView: {
-            accountLabel: string;
             contentSha256: string;
             /** Format: int32 */
             csvCidMatched: number;
             /** Format: int32 */
             discoveredFiles: number;
+            googleAccount: string;
             /** Format: int32 */
             importRecordsCreated: number;
             /** Format: int32 */
@@ -352,16 +352,6 @@ export interface components {
             timelineSkippedVisits: number;
             /** Format: int32 */
             timelineUnmatched: number;
-        };
-        AccountListFacetView: {
-            accountLabel: string;
-            colorHex?: string;
-            hidden: boolean;
-            /** @enum {string} */
-            listKind: "STARRED" | "FAVORITE" | "WANT_TO_GO" | "CUSTOM" | "REVIEW";
-            listName: string;
-            /** Format: int32 */
-            placeCount: number;
         };
         AtlasHealthView: {
             database: string;
@@ -411,10 +401,10 @@ export interface components {
             totalCount: number;
         };
         AtlasStatsView: {
-            accountLists: components["schemas"]["AccountListFacetView"][];
             categories: components["schemas"]["CategoryStatView"][];
             countries: components["schemas"]["CountryStatView"][];
             earthLandCoverage: components["schemas"]["EarthLandCoverageView"];
+            lists: components["schemas"]["ListFacetView"][];
             /** Format: int32 */
             needsTriagePlaces: number;
             topSubcategories: components["schemas"]["SubcategoryStatView"][];
@@ -443,7 +433,6 @@ export interface components {
             skipped: boolean;
         };
         BulkAssignListRequest: {
-            accountLabel?: string;
             /** @enum {string} */
             listKind?: "STARRED" | "FAVORITE" | "WANT_TO_GO" | "CUSTOM" | "REVIEW";
             /** @enum {string} */
@@ -453,7 +442,6 @@ export interface components {
             targetListName: string;
         };
         BulkAssignListResultView: {
-            accountLabel: string;
             /** Format: int32 */
             assignedCount: number;
             /** @enum {string} */
@@ -546,17 +534,24 @@ export interface components {
             /** Format: int32 */
             retryableFailureCount: number;
         };
+        ListFacetView: {
+            colorHex?: string;
+            hidden: boolean;
+            /** @enum {string} */
+            listKind: "STARRED" | "FAVORITE" | "WANT_TO_GO" | "CUSTOM" | "REVIEW";
+            listName: string;
+            /** Format: int32 */
+            placeCount: number;
+        };
         ListPreferenceRequest: {
-            accountLabel: string;
             colorHex?: string;
             hidden?: boolean;
             listName: string;
         };
         ListPreferenceView: {
-            accountLabel?: string;
             colorHex?: string;
-            hidden?: boolean;
-            listName?: string;
+            hidden: boolean;
+            listName: string;
         };
         LocalImportSummaryView: {
             accounts: components["schemas"]["AccountImportSummaryView"][];
@@ -601,7 +596,6 @@ export interface components {
             subcategory?: string;
         };
         PlaceListEntryRequest: {
-            accountLabel?: string;
             /** @enum {string} */
             listKind?: "STARRED" | "FAVORITE" | "WANT_TO_GO" | "CUSTOM" | "REVIEW";
             listName: string;
@@ -614,7 +608,6 @@ export interface components {
             placeId: string;
         };
         PlaceMembershipView: {
-            accountLabel: string;
             /** @enum {string} */
             listKind: "STARRED" | "FAVORITE" | "WANT_TO_GO" | "CUSTOM" | "REVIEW";
             listName: string;
@@ -844,7 +837,6 @@ export interface operations {
                 visitStatus?: "UNVISITED" | "VISITED" | "NEEDS_TRIAGE" | null;
                 derivedRole?: "PREFERRED_HOTEL" | "MUST_SEE" | "FAVORITE" | "BACKLOG" | null;
                 category?: ("RESTAURANT" | "CAFE_BAR" | "HOTEL" | "MUSEUM" | "LANDMARK" | "SACRAL" | "MOUNTAIN" | "WATER" | "NATURE_PARK" | "VIEWPOINT" | "GROCERIES" | "PHARMACY" | "RESTROOM" | "TRANSPORT" | "PARKING" | "SHOPPING" | "UNCATEGORIZED")[] | null;
-                account?: string | null;
                 list?: string[] | null;
                 countryCode?: string | null;
                 admin1Id?: string | null;
@@ -1030,7 +1022,6 @@ export interface operations {
                 q?: string | null;
                 derivedRole?: "PREFERRED_HOTEL" | "MUST_SEE" | "FAVORITE" | "BACKLOG" | null;
                 category?: ("RESTAURANT" | "CAFE_BAR" | "HOTEL" | "MUSEUM" | "LANDMARK" | "SACRAL" | "MOUNTAIN" | "WATER" | "NATURE_PARK" | "VIEWPOINT" | "GROCERIES" | "PHARMACY" | "RESTROOM" | "TRANSPORT" | "PARKING" | "SHOPPING" | "UNCATEGORIZED")[] | null;
-                account?: string | null;
                 list?: string[] | null;
             };
             header?: never;
@@ -1183,7 +1174,7 @@ export interface operations {
     importLocal: {
         parameters: {
             query?: {
-                account?: string | null;
+                googleAccount?: string | null;
                 force?: boolean;
             };
             header?: never;

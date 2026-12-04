@@ -7,6 +7,5 @@ import jakarta.validation.constraints.NotNull;
 public record BulkAssignListResultView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int assignedCount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int removedCount,
-        @NotNull String accountLabel,
         @NotNull String targetListName,
         @NotNull ListKind listKind) {}

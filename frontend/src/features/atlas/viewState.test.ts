@@ -51,14 +51,13 @@ describe("atlas view state", () => {
     expect(writeAtlasViewState(defaultAtlasViewState(), "?colorBy=category")).toBe("");
   });
 
-  it("clears every array filter and the account selection", () => {
+  it("clears every array filter", () => {
     const filtered = {
       ...defaultAtlasViewState(),
       q: "museum",
       visitStatus: "VISITED" as const,
       derivedRole: "MUST_SEE" as const,
       categories: ["MUSEUM" as const],
-      account: "personal",
       lists: ["Starred"],
     };
 
@@ -67,8 +66,15 @@ describe("atlas view state", () => {
 
     expect(cleared.categories).toEqual([]);
     expect(cleared.lists).toEqual([]);
-    expect(cleared.account).toBe("");
     expect(hasActiveFilters(cleared)).toBe(false);
     expect(writeAtlasViewState(cleared, "?category=MUSEUM&list=Starred")).toBe("");
+  });
+
+  it("drops a legacy account query param without reading it", () => {
+    const state = readAtlasViewState("?account=legacy&list=Starred");
+
+    expect(state.lists).toEqual(["Starred"]);
+    expect(defaultAtlasViewState()).not.toHaveProperty("account");
+    expect(writeAtlasViewState(state, "?account=legacy&list=Starred")).toBe("?list=Starred");
   });
 });

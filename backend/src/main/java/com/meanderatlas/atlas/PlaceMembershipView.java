@@ -6,7 +6,6 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 public record PlaceMembershipView(
-        @NotNull String accountLabel,
         @NotNull String listName,
         @NotNull ListKind listKind,
         @Nullable String note,

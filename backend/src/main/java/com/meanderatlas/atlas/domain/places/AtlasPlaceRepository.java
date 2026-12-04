@@ -76,7 +76,6 @@ public interface AtlasPlaceRepository {
     void upsertMembership(
             UserId userId,
             PlaceId placeId,
-            String accountLabel,
             String listName,
             ListKind listKind,
             @Nullable String note,
@@ -123,15 +122,10 @@ public interface AtlasPlaceRepository {
             UserId userId,
             List<PlaceId> placeIds,
             @Nullable String sourceListName,
-            String excludedAccountLabel,
             String excludedListName);
 
     void bulkUpsertMemberships(
-            UserId userId,
-            List<PlaceId> placeIds,
-            String accountLabel,
-            String listName,
-            ListKind listKind);
+            UserId userId, List<PlaceId> placeIds, String listName, ListKind listKind);
 
     void replaceNonReviewMemberships(
             UserId userId, PlaceId placeId, List<PlaceListMembershipTarget> targets);

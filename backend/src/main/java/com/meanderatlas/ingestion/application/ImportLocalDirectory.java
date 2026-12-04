@@ -8,9 +8,9 @@ import com.meanderatlas.ingestion.AccountImportSummaryView;
 import com.meanderatlas.ingestion.LocalImportSummaryView;
 import com.meanderatlas.ingestion.application.ImportedPlaceResolver.Resolution;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
-import com.meanderatlas.ingestion.domain.source.AccountImportSource;
 import com.meanderatlas.ingestion.domain.source.DiscoveredImportFile;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository;
+import com.meanderatlas.ingestion.domain.source.GoogleAccountImportSource;
 import com.meanderatlas.ingestion.domain.source.ImportRepository;
 import com.meanderatlas.ingestion.domain.source.NewImportRecord;
 import com.meanderatlas.ingestion.domain.source.NewResolutionJob;
@@ -85,9 +85,10 @@ public class ImportLocalDirectory {
         this.resolver = new ImportedPlaceResolver(atlasFacade);
     }
 
-    public LocalImportSummaryView execute(@Nullable String accountFilter, boolean force) {
+    public LocalImportSummaryView execute(@Nullable String googleAccountFilter, boolean force) {
         UserId userId = currentUserProvider.currentUserId();
-        List<AccountImportSource> accounts = importSourcePort.discoverAccounts(accountFilter);
+        List<GoogleAccountImportSource> accounts =
+                importSourcePort.discoverAccounts(googleAccountFilter);
         List<PreparedAccount> prepared =
                 accounts.stream().map(account -> prepareAccount(userId, account, force)).toList();
 
@@ -105,12 +106,12 @@ public class ImportLocalDirectory {
                         .map(item ->
                                 item.skipped()
                                         ? AccountImportSummaryView.skipped(
-                                                item.source().accountLabel(),
+                                                item.source().googleAccount(),
                                                 item.source().contentSha256(),
                                                 item.source().files().size())
                                         : Objects.requireNonNull(
                                                 importedByAccount.get(
-                                                        item.source().accountLabel())))
+                                                        item.source().googleAccount())))
                         .toList();
 
         LocalImportSummaryView summary = LocalImportSummaryView.fromAccounts(accountSummaries);
@@ -132,10 +133,10 @@ public class ImportLocalDirectory {
     }
 
     private PreparedAccount prepareAccount(
-            UserId userId, AccountImportSource account, boolean force) {
+            UserId userId, GoogleAccountImportSource account, boolean force) {
         if (!force
                 && importRepository.hasCompletedBatch(
-                        userId, account.accountLabel(), account.contentSha256())) {
+                        userId, account.googleAccount(), account.contentSha256())) {
             return new PreparedAccount(account, true, null);
         }
         return new PreparedAccount(account, false, parseAccountFiles(account.files()));
@@ -164,22 +165,25 @@ public class ImportLocalDirectory {
                 .map(this::runPass2TimelineAndFinalize)
                 .collect(
                         Collectors.toUnmodifiableMap(
-                                AccountImportSummaryView::accountLabel, Function.identity()));
+                                AccountImportSummaryView::googleAccount, Function.identity()));
     }
 
     private Pass1AccountState runPass1(UserId userId, PreparedAccount item) {
-        AccountImportSource account = item.source();
+        GoogleAccountImportSource account = item.source();
         ParsedAccountData parsed = Objects.requireNonNull(item.parsed());
         UUID batchId =
                 importRepository.startOrRestartBatch(
-                        userId, account.accountLabel(), account.contentSha256(), SOURCE_TYPE_LOCAL);
-        importRepository.insertRecords(batchId, userId, account.accountLabel(), parsed.records());
+                        userId,
+                        account.googleAccount(),
+                        account.contentSha256(),
+                        SOURCE_TYPE_LOCAL);
+        importRepository.insertRecords(batchId, userId, account.googleAccount(), parsed.records());
 
         List<UpsertedPlaceView> savedPlaceResults =
                 parsed.savedPlaces().stream()
                         .map(entry ->
                                 upsertTakeoutPlace(
-                                        savedDraft(account.accountLabel(), entry),
+                                        savedDraft(account.googleAccount(), entry),
                                         entry.place().coordinates(),
                                         entry.place().countryCode()))
                         .toList();
@@ -189,7 +193,7 @@ public class ImportLocalDirectory {
                         .filter(review -> review.coordinates() != null)
                         .map(review ->
                                 upsertTakeoutPlace(
-                                        reviewDraft(account.accountLabel(), review),
+                                        reviewDraft(account.googleAccount(), review),
                                         Objects.requireNonNull(review.coordinates()),
                                         review.countryCode()))
                         .toList();
@@ -210,7 +214,7 @@ public class ImportLocalDirectory {
     }
 
     private Pass2AccountState runPass2ReconcileLinks(UserId userId, Pass1AccountState state) {
-        String accountLabel = state.account().accountLabel();
+        String googleAccount = state.account().googleAccount();
         ParsedAccountData parsed = state.parsed();
 
         List<ReconciledRecord> coordlessReviewOutcomes =
@@ -219,7 +223,7 @@ public class ImportLocalDirectory {
                         .map(entry ->
                                 new ReconciledRecord(
                                         entry.recordId(),
-                                        resolver.resolve(reviewDraft(accountLabel, entry.review()))
+                                        resolver.resolve(reviewDraft(googleAccount, entry.review()))
                                                 .orElse(null)))
                         .toList();
         List<ReconciledRecord> csvOutcomes =
@@ -227,7 +231,7 @@ public class ImportLocalDirectory {
                         .map(entry ->
                                 new ReconciledRecord(
                                         entry.recordId(),
-                                        resolver.resolve(csvDraft(accountLabel, entry.row()))
+                                        resolver.resolve(csvDraft(googleAccount, entry.row()))
                                                 .orElse(null)))
                         .toList();
         List<ReconciledRecord> allOutcomes =
@@ -275,7 +279,7 @@ public class ImportLocalDirectory {
 
     private AccountImportSummaryView runPass2TimelineAndFinalize(Pass2AccountState state) {
         Pass1AccountState pass1 = state.pass1();
-        AccountImportSource account = pass1.account();
+        GoogleAccountImportSource account = pass1.account();
         ParsedAccountData parsed = pass1.parsed();
 
         List<ParsedTimelineVisit> autoReconciledVisits =
@@ -300,7 +304,7 @@ public class ImportLocalDirectory {
         importRepository.markBatchCompleted(pass1.batchId(), parsed.records().size());
 
         return new AccountImportSummaryView(
-                account.accountLabel(),
+                account.googleAccount(),
                 account.contentSha256(),
                 false,
                 account.files().size(),
@@ -330,10 +334,10 @@ public class ImportLocalDirectory {
                 draft.toUpsertCommand(coordinates, CoordSource.TAKEOUT, countryCode, null));
     }
 
-    private static ImportedPlaceDraft savedDraft(String accountLabel, SavedPlaceEntry entry) {
+    private static ImportedPlaceDraft savedDraft(String googleAccount, SavedPlaceEntry entry) {
         ParsedSavedPlace place = entry.place();
         return ImportedPlaceDraft.saved(
-                accountLabel,
+                googleAccount,
                 place.name(),
                 place.googleMapsUrl(),
                 ImportedPlaceDraft.cidBits(place.googleCid()),
@@ -344,9 +348,9 @@ public class ImportLocalDirectory {
                 place.savedAt());
     }
 
-    private static ImportedPlaceDraft csvDraft(String accountLabel, ParsedSavedCsvRow row) {
+    private static ImportedPlaceDraft csvDraft(String googleAccount, ParsedSavedCsvRow row) {
         return ImportedPlaceDraft.saved(
-                accountLabel,
+                googleAccount,
                 row.title(),
                 row.url(),
                 ImportedPlaceDraft.cidBits(row.googleCid()),
@@ -357,9 +361,9 @@ public class ImportLocalDirectory {
                 null);
     }
 
-    private static ImportedPlaceDraft reviewDraft(String accountLabel, ParsedReview review) {
+    private static ImportedPlaceDraft reviewDraft(String googleAccount, ParsedReview review) {
         return ImportedPlaceDraft.review(
-                accountLabel,
+                googleAccount,
                 review.name(),
                 review.reviewText(),
                 review.googleMapsUrl(),
@@ -494,10 +498,12 @@ public class ImportLocalDirectory {
     }
 
     private record PreparedAccount(
-            AccountImportSource source, boolean skipped, @Nullable ParsedAccountData parsed) {}
+            GoogleAccountImportSource source,
+            boolean skipped,
+            @Nullable ParsedAccountData parsed) {}
 
     private record Pass1AccountState(
-            AccountImportSource account,
+            GoogleAccountImportSource account,
             ParsedAccountData parsed,
             UUID batchId,
             int placesCreated,

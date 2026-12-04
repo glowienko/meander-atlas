@@ -5,8 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.Nullable;
 
-public record AccountListFacetView(
-        @NotNull String accountLabel,
+public record ListFacetView(
         @NotNull String listName,
         @NotNull ListKind listKind,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int placeCount,

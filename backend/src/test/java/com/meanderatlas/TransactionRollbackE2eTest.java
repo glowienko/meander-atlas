@@ -13,9 +13,9 @@ import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
 import com.meanderatlas.ingestion.application.ImportLocalDirectory;
 import com.meanderatlas.ingestion.application.RunEnrichmentBatch;
 import com.meanderatlas.ingestion.domain.TakeoutTestData;
-import com.meanderatlas.ingestion.domain.source.AccountImportSource;
 import com.meanderatlas.ingestion.domain.source.DiscoveredImportFile;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository;
+import com.meanderatlas.ingestion.domain.source.GoogleAccountImportSource;
 import com.meanderatlas.ingestion.domain.source.ImportFileKind;
 import com.meanderatlas.ingestion.domain.source.ImportRecordKind;
 import com.meanderatlas.ingestion.domain.source.ImportRepository;
@@ -191,7 +191,6 @@ class TransactionRollbackE2eTest {
                                             CategorySource.HEURISTIC,
                                             "PL",
                                             "Krakow",
-                                            "tx-account",
                                             "Starred",
                                             ListKind.STARRED,
                                             "Should roll back",
@@ -227,8 +226,8 @@ class TransactionRollbackE2eTest {
                         "Unresolved Spot,Needs lookup,https://www.google.com/maps/search/?api=1&query=50,19,,"),
                 StandardCharsets.UTF_8);
 
-        AccountImportSource account =
-                new AccountImportSource(
+        GoogleAccountImportSource account =
+                new GoogleAccountImportSource(
                         "tx-import",
                         "tx-import-sha",
                         List.of(
@@ -243,28 +242,28 @@ class TransactionRollbackE2eTest {
                 new ImportRepository() {
                     @Override
                     public boolean hasCompletedBatch(
-                            UserId userId, String accountLabel, String contentSha256) {
+                            UserId userId, String googleAccount, String contentSha256) {
                         return importRepository.hasCompletedBatch(
-                                userId, accountLabel, contentSha256);
+                                userId, googleAccount, contentSha256);
                     }
 
                     @Override
                     public UUID startOrRestartBatch(
                             UserId userId,
-                            String accountLabel,
+                            String googleAccount,
                             String contentSha256,
                             String sourceType) {
                         return importRepository.startOrRestartBatch(
-                                userId, accountLabel, contentSha256, sourceType);
+                                userId, googleAccount, contentSha256, sourceType);
                     }
 
                     @Override
                     public void insertRecords(
                             UUID batchId,
                             UserId userId,
-                            String accountLabel,
+                            String googleAccount,
                             List<NewImportRecord> records) {
-                        importRepository.insertRecords(batchId, userId, accountLabel, records);
+                        importRepository.insertRecords(batchId, userId, googleAccount, records);
                     }
 
                     @Override
@@ -317,15 +316,7 @@ class TransactionRollbackE2eTest {
                         "PL",
                         "Krakow");
         placeRepository.upsertMembership(
-                USER_ID,
-                placeId,
-                "tx-account",
-                "Starred",
-                ListKind.STARRED,
-                "Tx note",
-                null,
-                null,
-                visitedAt);
+                USER_ID, placeId, "Starred", ListKind.STARRED, "Tx note", null, null, visitedAt);
         placeRepository.upsertVisitStates(
                 List.of(
                         PlaceVisitState.unvisited(placeId, USER_ID)

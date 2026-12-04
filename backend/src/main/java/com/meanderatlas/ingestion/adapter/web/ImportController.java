@@ -28,9 +28,9 @@ class ImportController {
 
     @PostMapping(path = "/local", produces = MediaType.APPLICATION_JSON_VALUE)
     LocalImportSummaryView importLocal(
-            @RequestParam(required = false) @Nullable String account,
+            @RequestParam(required = false) @Nullable String googleAccount,
             @RequestParam(defaultValue = "false") boolean force) {
-        return importFacade.importLocalDirectory(account, force);
+        return importFacade.importLocalDirectory(googleAccount, force);
     }
 
     @GetMapping(path = "/status", produces = MediaType.APPLICATION_JSON_VALUE)

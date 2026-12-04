@@ -22,7 +22,6 @@ public record ImportedPlaceUpsertCommand(
         CategorySource categorySource,
         @Nullable String countryCode,
         @Nullable String cityName,
-        String accountLabel,
         String listName,
         ListKind listKind,
         @Nullable String note,
@@ -39,7 +38,6 @@ public record ImportedPlaceUpsertCommand(
         Objects.requireNonNull(coordSource, "coordSource must not be null");
         Objects.requireNonNull(category, "category must not be null");
         Objects.requireNonNull(categorySource, "categorySource must not be null");
-        Objects.requireNonNull(accountLabel, "accountLabel must not be null");
         Objects.requireNonNull(listName, "listName must not be null");
         Objects.requireNonNull(listKind, "listKind must not be null");
     }

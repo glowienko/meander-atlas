@@ -1,7 +1,7 @@
 import { Search, X } from "lucide-react";
 import type {
-  AccountListFacetView,
   CategoryStatView,
+  ListFacetView,
   ListPreferenceRequest,
   PlaceCategory,
 } from "../../api/client";
@@ -19,7 +19,7 @@ import {
 
 interface AtlasFilterBarProps {
   viewState: AtlasViewState;
-  accountLists: readonly AccountListFacetView[];
+  lists: readonly ListFacetView[];
   categoryStats: readonly CategoryStatView[];
   totalCount: number | undefined;
   isSavingPreferences: boolean;
@@ -77,7 +77,7 @@ function categoryOptions(categoryStats: readonly CategoryStatView[]): MultiSelec
 
 export function AtlasFilterBar({
   viewState,
-  accountLists,
+  lists,
   categoryStats,
   totalCount,
   isSavingPreferences,
@@ -137,9 +137,9 @@ export function AtlasFilterBar({
 
       <MultiSelectFilter
         testId="filter-list"
-        ariaLabel="Filter by account or list"
+        ariaLabel="Filter by list"
         emptyLabel="All lists"
-        options={listFilterOptions(accountLists)}
+        options={listFilterOptions(lists)}
         selected={viewState.lists}
         onChange={(values) => onChange({ ...viewState, lists: values })}
       />
@@ -150,7 +150,7 @@ export function AtlasFilterBar({
       />
 
       <ListPreferencesPanel
-        accountLists={accountLists}
+        lists={lists}
         isSaving={isSavingPreferences}
         onUpdate={onUpdatePreference}
       />

@@ -30,7 +30,7 @@
 - Earth land coverage reports `COUNTRY` and `ADMIN1` areas separately and never sums them; `AQ`/`ATA` are excluded from numerator and denominator; the 148.94M km² denominator is locked by the v0.1.6 Slice 3 brief.
 
 ### Atlas List Preference Invariants
-- `list_preferences` is keyed `(user_id, account_label, list_name)` and is presentation-only: `color_hex` and `hidden` are never applied to place, region, or dossier queries, and hidden lists stay readable so the preferences UI can restore them.
+- `list_preferences` is keyed `(user_id, list_name)` and is presentation-only: `color_hex` and `hidden` are never applied to place, region, or dossier queries, and hidden lists stay readable so the preferences UI can restore them.
 
 ### Layout & Dependency Rules
 - Add modules only in their scheduled phase (no premature empty placeholder facades); declare `@ApplicationModule(allowedDependencies = ...)` when created.

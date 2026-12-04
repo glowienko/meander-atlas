@@ -17,8 +17,8 @@ import com.meanderatlas.ingestion.LocalImportSummaryView;
 import com.meanderatlas.ingestion.OpenCatalogTestData;
 import com.meanderatlas.ingestion.domain.TakeoutTestData;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort;
-import com.meanderatlas.ingestion.domain.source.AccountImportSource;
 import com.meanderatlas.ingestion.domain.source.DiscoveredImportFile;
+import com.meanderatlas.ingestion.domain.source.GoogleAccountImportSource;
 import com.meanderatlas.ingestion.domain.source.ImportFileKind;
 import com.meanderatlas.ingestion.domain.source.ImportRepository;
 import com.meanderatlas.ingestion.domain.source.ImportStatusSummary;
@@ -113,9 +113,9 @@ class ImportLocalDirectoryTest {
                         "2026-08-10T09:00:00Z", "2026-08-10T10:00:00Z", 50.0540, 19.9354),
                 StandardCharsets.UTF_8);
 
-        List<AccountImportSource> sources =
+        List<GoogleAccountImportSource> sources =
                 List.of(
-                        new AccountImportSource(
+                        new GoogleAccountImportSource(
                                 "alpha",
                                 "sha-alpha",
                                 List.of(
@@ -127,7 +127,7 @@ class ImportLocalDirectoryTest {
                                                 "Reviews.json",
                                                 ImportFileKind.REVIEW_GEOJSON,
                                                 alphaReviews))),
-                        new AccountImportSource(
+                        new GoogleAccountImportSource(
                                 "beta",
                                 "sha-beta",
                                 List.of(
@@ -151,7 +151,7 @@ class ImportLocalDirectoryTest {
         assertThat(firstRun.accounts()).hasSize(2);
         AccountImportSummaryView alpha = firstRun.accounts().getFirst();
         AccountImportSummaryView beta = firstRun.accounts().get(1);
-        assertThat(alpha.accountLabel()).isEqualTo("alpha");
+        assertThat(alpha.googleAccount()).isEqualTo("alpha");
         assertThat(alpha.placesMerged()).isEqualTo(1);
         assertThat(alpha.csvCidMatched()).isEqualTo(1);
         assertThat(alpha.queuedResolutionJobs()).isEqualTo(1);
@@ -201,9 +201,9 @@ class ImportLocalDirectoryTest {
                                 0.30)),
                 StandardCharsets.UTF_8);
 
-        List<AccountImportSource> sources =
+        List<GoogleAccountImportSource> sources =
                 List.of(
-                        new AccountImportSource(
+                        new GoogleAccountImportSource(
                                 "personal",
                                 "sha-timeline-guard",
                                 List.of(
@@ -257,9 +257,9 @@ class ImportLocalDirectoryTest {
                                 + "https://www.google.com/maps/place/Wawel/data=!4m2!3m1!1s0x47165b120455da67:0x999002,,"),
                 StandardCharsets.UTF_8);
 
-        List<AccountImportSource> sources =
+        List<GoogleAccountImportSource> sources =
                 List.of(
-                        new AccountImportSource(
+                        new GoogleAccountImportSource(
                                 "personal",
                                 "sha-stage-a",
                                 List.of(
@@ -314,9 +314,9 @@ class ImportLocalDirectoryTest {
                         "Wawel Auto Enrich,Castle,"
                                 + "https://www.google.com/maps/place/Wawel/data=!4m2!3m1!1s0x47165b120455da67:0x999003,castle,"),
                 StandardCharsets.UTF_8);
-        List<AccountImportSource> sources =
+        List<GoogleAccountImportSource> sources =
                 List.of(
-                        new AccountImportSource(
+                        new GoogleAccountImportSource(
                                 "personal",
                                 "sha-auto",
                                 List.of(
@@ -351,7 +351,7 @@ class ImportLocalDirectoryTest {
 
     private static ImportLocalDirectory createUseCase(
             Path tempDir,
-            List<AccountImportSource> sources,
+            List<GoogleAccountImportSource> sources,
             FakeAtlasPlaceRepository placeRepo,
             FakeImportRepository importRepo,
             FakeEnrichmentJobRepository enrichmentJobRepo) {
@@ -361,7 +361,7 @@ class ImportLocalDirectoryTest {
 
     private static ImportLocalDirectory createUseCase(
             Path tempDir,
-            List<AccountImportSource> sources,
+            List<GoogleAccountImportSource> sources,
             FakeAtlasPlaceRepository placeRepo,
             FakeImportRepository importRepo,
             FakeEnrichmentJobRepository enrichmentJobRepo,
@@ -373,7 +373,7 @@ class ImportLocalDirectoryTest {
                         filter == null
                                 ? sources
                                 : sources.stream()
-                                        .filter(s -> s.accountLabel().equals(filter))
+                                        .filter(s -> s.googleAccount().equals(filter))
                                         .toList();
         RegionBoundaryRepository boundaryRepo = new NoOpRegionBoundaryRepository();
         AtlasStatsRepository statsRepo = new NoOpAtlasStatsRepository();
@@ -419,21 +419,22 @@ class ImportLocalDirectoryTest {
         private final List<NewResolutionJob> jobs = new ArrayList<>();
 
         @Override
-        public boolean hasCompletedBatch(UserId userId, String accountLabel, String contentSha256) {
-            return completedBatches.containsKey(accountLabel + ":" + contentSha256);
+        public boolean hasCompletedBatch(
+                UserId userId, String googleAccount, String contentSha256) {
+            return completedBatches.containsKey(googleAccount + ":" + contentSha256);
         }
 
         @Override
         public UUID startOrRestartBatch(
-                UserId userId, String accountLabel, String contentSha256, String sourceType) {
+                UserId userId, String googleAccount, String contentSha256, String sourceType) {
             UUID batchId = UUID.randomUUID();
-            completedBatches.put(accountLabel + ":" + contentSha256, batchId);
+            completedBatches.put(googleAccount + ":" + contentSha256, batchId);
             return batchId;
         }
 
         @Override
         public void insertRecords(
-                UUID batchId, UserId userId, String accountLabel, List<NewImportRecord> records) {}
+                UUID batchId, UserId userId, String googleAccount, List<NewImportRecord> records) {}
 
         @Override
         public void enqueueCoordinateLookups(UserId userId, List<NewResolutionJob> newJobs) {

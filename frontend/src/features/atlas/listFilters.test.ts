@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { AccountListFacetView } from "../../api/client";
+import type { ListFacetView } from "../../api/client";
 import { fallbackListColor } from "./atlasPalette";
 import { listFilterOptions, visibleListFacets } from "./listFilters";
 
-const FACETS: readonly AccountListFacetView[] = [
+const FACETS: readonly ListFacetView[] = [
   {
-    accountLabel: "personal",
     listName: "Starred",
     listKind: "STARRED",
     placeCount: 3,
@@ -13,25 +12,16 @@ const FACETS: readonly AccountListFacetView[] = [
     hidden: false,
   },
   {
-    accountLabel: "personal",
     listName: "Ulubione",
     listKind: "FAVORITE",
     placeCount: 2,
     hidden: false,
   },
   {
-    accountLabel: "personal",
     listName: "Secret Plans",
     listKind: "CUSTOM",
     placeCount: 1,
     hidden: true,
-  },
-  {
-    accountLabel: "secondary",
-    listName: "Starred",
-    listKind: "STARRED",
-    placeCount: 5,
-    hidden: false,
   },
 ];
 
@@ -45,15 +35,18 @@ describe("list filter options", () => {
     expect(FACETS.map((facet) => facet.listName)).toContain("Secret Plans");
   });
 
-  it("merges duplicate list names and keeps the largest count and stored color", () => {
-    const [starred] = listFilterOptions(FACETS);
-    expect(starred).toMatchObject({ value: "Starred", label: "Starred", count: 5 });
-    expect(starred?.color).toBe("#214C5A");
+  it("maps one option per list name without merging rows", () => {
+    const options = listFilterOptions(FACETS);
+
+    expect(options).toHaveLength(2);
+    expect(options.map((option) => option.label)).toEqual(["Starred", "Ulubione"]);
+    expect(options[0]).toMatchObject({ value: "Starred", count: 3 });
+    expect(options[1]).toMatchObject({ value: "Ulubione", count: 2 });
   });
 
-  it("uses the stored preference color and falls back deterministically", () => {
+  it("uses the stored preference color and falls back deterministically per list name", () => {
     const options = listFilterOptions(FACETS);
     expect(options[0]?.color).toBe("#214C5A");
-    expect(options[1]?.color).toBe(fallbackListColor("personal", "Ulubione"));
+    expect(options[1]?.color).toBe(fallbackListColor("Ulubione"));
   });
 });

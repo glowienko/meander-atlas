@@ -25,7 +25,7 @@ final class PendingJobMetadataExtractor {
         if (job.recordType() == ImportRecordKind.REVIEW_GEOJSON) {
             String url = firstNonBlank(job.rawUrl(), readText(payload, "googleMapsUrl"));
             return ImportedPlaceDraft.review(
-                    job.accountLabel(),
+                    job.googleAccount(),
                     firstNonBlank(job.rawTitle(), readText(payload, "name")),
                     readText(payload, "reviewText"),
                     url,
@@ -37,7 +37,7 @@ final class PendingJobMetadataExtractor {
                 Objects.requireNonNullElse(
                         readText(payload, "listName"), ImportedPlaceDraft.LIST_NAME_SAVED_DEFAULT);
         return ImportedPlaceDraft.saved(
-                job.accountLabel(),
+                job.googleAccount(),
                 firstNonBlank(job.rawTitle(), readText(payload, "title")),
                 url,
                 resolveCid(job.googleCid(), url),

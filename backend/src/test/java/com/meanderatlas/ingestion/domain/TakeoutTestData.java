@@ -1,22 +1,46 @@
 package com.meanderatlas.ingestion.domain;
 
+import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 public final class TakeoutTestData {
 
     private TakeoutTestData() {}
 
+    public record SavedPlaceFixture(
+            String name, double lng, double lat, long cid, @Nullable String countryCode) {}
+
     public static String savedPlaceGeoJson(
             String name, double lng, double lat, long cid, @Nullable String countryCode) {
+        return savedPlacesGeoJson(List.of(new SavedPlaceFixture(name, lng, lat, cid, countryCode)));
+    }
+
+    public static String savedPlacesGeoJson(List<SavedPlaceFixture> places) {
+        String features =
+                places.stream()
+                        .map(TakeoutTestData::savedPlaceFeature)
+                        .collect(Collectors.joining(",\n"));
+        return """
+        {
+          "type": "FeatureCollection",
+          "features": [
+        %s
+          ]
+        }
+        """
+                .formatted(features);
+    }
+
+    private static String savedPlaceFeature(SavedPlaceFixture place) {
         String countryLine =
-                countryCode == null ? "" : "\"country_code\": \"" + countryCode + "\", ";
+                place.countryCode() == null
+                        ? ""
+                        : "\"country_code\": \"" + place.countryCode() + "\", ";
         return String.format(
                 Locale.ROOT,
                 """
-                {
-                  "type": "FeatureCollection",
-                  "features": [
                     {
                       "type": "Feature",
                       "geometry": {"type": "Point", "coordinates": [%s, %s]},
@@ -26,14 +50,12 @@ public final class TakeoutTestData {
                         "location": {%s"name": "%s"}
                       }
                     }
-                  ]
-                }
                 """,
-                lng,
-                lat,
-                Long.toUnsignedString(cid),
+                place.lng(),
+                place.lat(),
+                Long.toUnsignedString(place.cid()),
                 countryLine,
-                name);
+                place.name());
     }
 
     public static String singleVisitTimelineJson(
