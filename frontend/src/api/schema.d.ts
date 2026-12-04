@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/atlas/lists/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updatePreference"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/atlas/places": {
         parameters: {
             query?: never;
@@ -339,6 +355,8 @@ export interface components {
         };
         AccountListFacetView: {
             accountLabel: string;
+            colorHex?: string;
+            hidden: boolean;
             /** @enum {string} */
             listKind: "STARRED" | "FAVORITE" | "WANT_TO_GO" | "CUSTOM" | "REVIEW";
             listName: string;
@@ -527,6 +545,18 @@ export interface components {
             pendingResolutionCount: number;
             /** Format: int32 */
             retryableFailureCount: number;
+        };
+        ListPreferenceRequest: {
+            accountLabel: string;
+            colorHex?: string;
+            hidden?: boolean;
+            listName: string;
+        };
+        ListPreferenceView: {
+            accountLabel?: string;
+            colorHex?: string;
+            hidden?: boolean;
+            listName?: string;
         };
         LocalImportSummaryView: {
             accounts: components["schemas"]["AccountImportSummaryView"][];
@@ -783,15 +813,39 @@ export interface operations {
             };
         };
     };
+    updatePreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListPreferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListPreferenceView"];
+                };
+            };
+        };
+    };
     places: {
         parameters: {
             query?: {
                 q?: string | null;
                 visitStatus?: "UNVISITED" | "VISITED" | "NEEDS_TRIAGE" | null;
                 derivedRole?: "PREFERRED_HOTEL" | "MUST_SEE" | "FAVORITE" | "BACKLOG" | null;
-                category?: "RESTAURANT" | "CAFE_BAR" | "HOTEL" | "MUSEUM" | "LANDMARK" | "SACRAL" | "MOUNTAIN" | "WATER" | "NATURE_PARK" | "VIEWPOINT" | "GROCERIES" | "PHARMACY" | "RESTROOM" | "TRANSPORT" | "PARKING" | "SHOPPING" | "UNCATEGORIZED" | null;
+                category?: ("RESTAURANT" | "CAFE_BAR" | "HOTEL" | "MUSEUM" | "LANDMARK" | "SACRAL" | "MOUNTAIN" | "WATER" | "NATURE_PARK" | "VIEWPOINT" | "GROCERIES" | "PHARMACY" | "RESTROOM" | "TRANSPORT" | "PARKING" | "SHOPPING" | "UNCATEGORIZED")[] | null;
                 account?: string | null;
-                list?: string | null;
+                list?: string[] | null;
                 countryCode?: string | null;
                 admin1Id?: string | null;
                 minLng?: number | null;
@@ -975,9 +1029,9 @@ export interface operations {
                 countryCode?: string | null;
                 q?: string | null;
                 derivedRole?: "PREFERRED_HOTEL" | "MUST_SEE" | "FAVORITE" | "BACKLOG" | null;
-                category?: "RESTAURANT" | "CAFE_BAR" | "HOTEL" | "MUSEUM" | "LANDMARK" | "SACRAL" | "MOUNTAIN" | "WATER" | "NATURE_PARK" | "VIEWPOINT" | "GROCERIES" | "PHARMACY" | "RESTROOM" | "TRANSPORT" | "PARKING" | "SHOPPING" | "UNCATEGORIZED" | null;
+                category?: ("RESTAURANT" | "CAFE_BAR" | "HOTEL" | "MUSEUM" | "LANDMARK" | "SACRAL" | "MOUNTAIN" | "WATER" | "NATURE_PARK" | "VIEWPOINT" | "GROCERIES" | "PHARMACY" | "RESTROOM" | "TRANSPORT" | "PARKING" | "SHOPPING" | "UNCATEGORIZED")[] | null;
                 account?: string | null;
-                list?: string | null;
+                list?: string[] | null;
             };
             header?: never;
             path?: never;

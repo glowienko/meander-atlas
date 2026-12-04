@@ -271,9 +271,9 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                 params,
                 filter.q(),
                 filter.derivedRole(),
-                filter.category(),
+                filter.categories(),
                 filter.account(),
-                filter.list());
+                filter.lists());
         appendPlaceSpecificPredicates(predicates, params, filter);
 
         String sql =

@@ -1,24 +1,27 @@
 package com.meanderatlas.atlas.domain.stats;
 
+import com.meanderatlas.atlas.domain.FilterValues;
 import com.meanderatlas.atlas.domain.RegionCodeNormalizer;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public record RegionSummaryFilter(
         @Nullable String q,
         @Nullable DerivedRole derivedRole,
-        @Nullable PlaceCategory category,
+        List<PlaceCategory> categories,
         @Nullable String account,
-        @Nullable String list) {
+        List<String> lists) {
 
     public RegionSummaryFilter {
         q = RegionCodeNormalizer.trimToNull(q);
         account = RegionCodeNormalizer.trimToNull(account);
-        list = RegionCodeNormalizer.trimToNull(list);
+        categories = FilterValues.normalizeCategories(categories);
+        lists = FilterValues.normalizeLists(lists);
     }
 
     public static RegionSummaryFilter empty() {
-        return new RegionSummaryFilter(null, null, null, null, null);
+        return new RegionSummaryFilter(null, null, List.of(), null, List.of());
     }
 }

@@ -43,6 +43,7 @@ public final class AtlasFacadeTestSupport {
                 new ReconcileTimelineVisit(placeRepo, userProvider),
                 new FindPlacesNeedingEnrichment(placeRepo, userProvider),
                 new FindPlaceEnrichmentTargets(placeRepo, userProvider),
-                new ApplyPlaceEnrichment(placeRepo, userProvider));
+                new ApplyPlaceEnrichment(placeRepo, userProvider),
+                new UpdateListPreference((userId, preference) -> {}, userProvider));
     }
 }

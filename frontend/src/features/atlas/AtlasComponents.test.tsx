@@ -177,8 +177,15 @@ describe("Living Atlas components", () => {
         listName: "Starred",
         listKind: "STARRED" as const,
         placeCount: 1,
+        hidden: false,
       },
-      { accountLabel: "personal", listName: "Food", listKind: "CUSTOM" as const, placeCount: 2 },
+      {
+        accountLabel: "personal",
+        listName: "Food",
+        listKind: "CUSTOM" as const,
+        placeCount: 2,
+        hidden: false,
+      },
     ];
     const { rerender } = render(
       <PlaceDetailCard
@@ -272,6 +279,7 @@ describe("Living Atlas components", () => {
         listName: "Want to go",
         listKind: "WANT_TO_GO" as const,
         placeCount: 2,
+        hidden: false,
       },
     ];
     render(
@@ -364,7 +372,13 @@ describe("Living Atlas components", () => {
         { subcategory: "peak", category: "MOUNTAIN", totalCount: 4, visitedCount: 2 },
       ],
       accountLists: [
-        { accountLabel: "personal", listName: "Starred", listKind: "STARRED", placeCount: 12 },
+        {
+          accountLabel: "personal",
+          listName: "Starred",
+          listKind: "STARRED",
+          placeCount: 12,
+          hidden: false,
+        },
       ],
     };
 
@@ -373,6 +387,7 @@ describe("Living Atlas components", () => {
         <AtlasFilterBar
           viewState={defaultAtlasViewState()}
           accountLists={stats.accountLists}
+          categoryStats={stats.categories}
           totalCount={12}
           onChange={onFilterChange}
           onClear={vi.fn()}
@@ -413,7 +428,7 @@ describe("Living Atlas components", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /Mountains & Peaks/i }));
-    expect(onFilterCategory).toHaveBeenCalledWith("MOUNTAIN");
+    expect(onFilterCategory).toHaveBeenCalledWith(["MOUNTAIN"]);
 
     fireEvent.click(screen.getByTestId("atlas-undo-button"));
     expect(onUndo).toHaveBeenCalledTimes(1);

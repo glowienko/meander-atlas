@@ -8,6 +8,7 @@ export type RegionSummaryView = components["schemas"]["RegionSummaryView"];
 export type RegionDossierView = components["schemas"]["RegionDossierView"];
 export type AtlasStatsView = components["schemas"]["AtlasStatsView"];
 export type AccountListFacetView = components["schemas"]["AccountListFacetView"];
+export type CategoryStatView = components["schemas"]["CategoryStatView"];
 export type PlaceVisitStateView = components["schemas"]["PlaceVisitStateView"];
 export type PlaceCategoryStateView = components["schemas"]["PlaceCategoryStateView"];
 export type PlaceNoteStateView = components["schemas"]["PlaceNoteStateView"];
@@ -34,9 +35,9 @@ export interface AtlasFilterParams {
   q?: string;
   visitStatus?: VisitStatus | "";
   derivedRole?: DerivedRole | "";
-  category?: PlaceCategory | "";
+  categories?: PlaceCategory[];
   account?: string;
-  list?: string;
+  lists?: string[];
   countryCode?: string;
 }
 
@@ -66,9 +67,9 @@ export async function fetchAtlasPlaces(filters: AtlasFilterParams): Promise<Atla
           q: nonEmpty(filters.q),
           visitStatus: nonEmptyEnum(filters.visitStatus),
           derivedRole: nonEmptyEnum(filters.derivedRole),
-          category: nonEmptyEnum(filters.category),
+          category: filters.categories,
           account: nonEmpty(filters.account),
-          list: nonEmpty(filters.list),
+          list: filters.lists,
           countryCode: nonEmpty(filters.countryCode),
         },
       },
@@ -90,9 +91,9 @@ export async function fetchRegionSummaries(
           countryCode: nonEmpty(countryCode),
           q: nonEmpty(filters.q),
           derivedRole: nonEmptyEnum(filters.derivedRole),
-          category: nonEmptyEnum(filters.category),
+          category: filters.categories,
           account: nonEmpty(filters.account),
-          list: nonEmpty(filters.list),
+          list: filters.lists,
         },
       },
     }),

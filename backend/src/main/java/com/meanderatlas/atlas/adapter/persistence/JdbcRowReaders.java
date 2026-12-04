@@ -42,4 +42,12 @@ final class JdbcRowReaders {
             ps.setArray(paramIndex, sqlArray);
         };
     }
+
+    static SqlTypeValue textArray(List<String> values) {
+        String[] items = values.toArray(String[]::new);
+        return (ps, paramIndex, sqlType, typeName) -> {
+            Array sqlArray = ps.getConnection().createArrayOf("text", items);
+            ps.setArray(paramIndex, sqlArray);
+        };
+    }
 }

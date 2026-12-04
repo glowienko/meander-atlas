@@ -30,7 +30,8 @@ class LivingAtlasSchemaE2eTest {
                     "place_memberships",
                     "import_batches",
                     "import_records",
-                    "resolution_jobs");
+                    "resolution_jobs",
+                    "list_preferences");
     private static final List<String> EXPECTED_INDEXES =
             List.of(
                     "idx_region_boundaries_geom",

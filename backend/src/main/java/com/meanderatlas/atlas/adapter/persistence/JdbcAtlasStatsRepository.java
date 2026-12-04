@@ -47,9 +47,9 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                 params,
                 filter.q(),
                 filter.derivedRole(),
-                filter.category(),
+                filter.categories(),
                 filter.account(),
-                filter.list());
+                filter.lists());
 
         RegionGrouping grouping =
                 switch (level) {
@@ -284,13 +284,20 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                             pm.account_label,
                             pm.list_name,
                             pm.list_kind,
-                            COUNT(*)::int AS place_count
+                            COUNT(*)::int AS place_count,
+                            lp.color_hex,
+                            COALESCE(lp.hidden, FALSE) AS hidden
                         FROM place_memberships pm
                         JOIN places p ON p.id = pm.place_id
+                        LEFT JOIN list_preferences lp
+                          ON lp.user_id = pm.user_id
+                         AND lp.account_label = pm.account_label
+                         AND lp.list_name = pm.list_name
                         WHERE pm.user_id = :userId
                           AND p.user_id = :userId
                           AND p.geom IS NOT NULL
-                        GROUP BY pm.account_label, pm.list_name, pm.list_kind
+                        GROUP BY
+                            pm.account_label, pm.list_name, pm.list_kind, lp.color_hex, lp.hidden
                         ORDER BY place_count DESC, pm.account_label ASC, pm.list_name ASC
                         """,
                         Map.of("userId", userId.value()),
@@ -300,7 +307,9 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                                         JdbcRowReaders.requiredString(rs, "list_name"),
                                         ListKind.valueOf(
                                                 JdbcRowReaders.requiredString(rs, "list_kind")),
-                                        rs.getInt("place_count")));
+                                        rs.getInt("place_count"),
+                                        rs.getString("color_hex"),
+                                        rs.getBoolean("hidden")));
 
         return new AtlasStats(
                 totals.totalMapped(),

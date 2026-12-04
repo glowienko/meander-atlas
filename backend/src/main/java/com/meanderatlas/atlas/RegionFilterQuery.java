@@ -2,11 +2,12 @@ package com.meanderatlas.atlas;
 
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public record RegionFilterQuery(
         @Nullable String q,
         @Nullable DerivedRole derivedRole,
-        @Nullable PlaceCategory category,
+        List<PlaceCategory> categories,
         @Nullable String account,
-        @Nullable String list) {}
+        List<String> lists) {}

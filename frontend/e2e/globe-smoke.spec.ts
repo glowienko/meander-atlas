@@ -288,9 +288,14 @@ test.describe
       await waitForMapReady(page);
 
       await page.getByTestId("clear-filters-button").click();
-      await page.getByTestId("filter-category").selectOption("GROCERIES");
+      const categoryFilter = page.getByTestId("filter-category");
+      await categoryFilter.click();
+      await expect(categoryFilter).toHaveAttribute("aria-expanded", "true");
+      await page.getByTestId("filter-category-option-GROCERIES").click();
       await expect(page).toHaveURL(/category=GROCERIES/);
       await expect(page.getByTestId("places-count-badge")).toContainText("1 pins");
+      await page.keyboard.press("Escape");
+      await expect(categoryFilter).toHaveAttribute("aria-expanded", "false");
 
       await page
         .getByTestId("region-dossier-drawer")
@@ -301,6 +306,21 @@ test.describe
 
       await page.getByTestId("place-category-select").selectOption("LANDMARK");
       await expect(page.getByTestId("atlas-undo-toast")).toContainText("Landmarks");
+
+      await categoryFilter.click();
+      await page.getByTestId("filter-category-option-LANDMARK").click();
+      await expect(categoryFilter).toHaveText("2 selected");
+      await expect(page).toHaveURL(/category=GROCERIES/);
+      await expect(page).toHaveURL(/category=LANDMARK/);
+
+      const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
+      fs.mkdirSync(proofDir, { recursive: true });
+      const sliceProofPath = path.join(proofDir, "v016-slice4-filters.png");
+      await page.screenshot({ path: sliceProofPath, fullPage: false });
+      expect(fs.statSync(sliceProofPath).size).toBeGreaterThan(5_000);
+
+      await page.getByTestId("filter-category-clear").click();
+      await expect(page).not.toHaveURL(/category=/);
 
       monitor.assertClean();
     });
@@ -422,11 +442,14 @@ test.describe
       await expect(page.getByTestId("atlas-undo-toast")).toContainText("E2E Roadtrip");
       await expect(bulkDialog).not.toBeVisible();
 
-      const listFilter = page.getByTestId("filter-account-list");
-      await expect(listFilter).toContainText("E2E Roadtrip", { timeout: 10_000 });
-      await listFilter.selectOption({ label: "E2E Roadtrip (1)" });
+      const listFilter = page.getByTestId("filter-list");
+      await listFilter.click();
+      const roadtripOption = page.getByTestId("filter-list-option-E2E Roadtrip");
+      await expect(roadtripOption).toContainText("1", { timeout: 10_000 });
+      await roadtripOption.click();
       await expect(page).toHaveURL(/list=E2E\+Roadtrip/);
       await expect(page.getByTestId("places-count-badge")).toContainText("1 pins");
+      await page.keyboard.press("Escape");
 
       await page.goto("/?region=PL&regionLevel=COUNTRY", { waitUntil: "domcontentloaded" });
       await waitForMapReady(page);
@@ -442,7 +465,8 @@ test.describe
 
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForMapReady(page);
-      await expect(page.getByTestId("filter-account-list")).toContainText("E2E Moved List", {
+      await page.getByTestId("filter-list").click();
+      await expect(page.getByTestId("filter-list-option-E2E Moved List")).toBeVisible({
         timeout: 10_000,
       });
 

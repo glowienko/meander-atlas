@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
-import type { AtlasStatsView } from "../../api/client";
+import type { AtlasStatsView, PlaceCategory } from "../../api/client";
 import { categoryLabel } from "./atlasLabels";
 import { CountryFlag } from "./CountryFlag";
 import { formatEarthLandPercent } from "./earthLandStats";
@@ -10,7 +10,7 @@ interface TravelStatsPanelProps {
   isLoading: boolean;
   isError: boolean;
   onClose: () => void;
-  onFilterCategory: (category: AtlasStatsView["categories"][number]["category"]) => void;
+  onFilterCategory: (categories: readonly PlaceCategory[]) => void;
   importSlot?: ReactNode;
 }
 
@@ -124,7 +124,7 @@ export function TravelStatsPanel({
                       <li key={cat.category}>
                         <button
                           type="button"
-                          onClick={() => onFilterCategory(cat.category)}
+                          onClick={() => onFilterCategory([cat.category])}
                           className="w-full cursor-pointer rounded-lg px-2 py-2 text-left transition-colors hover:bg-white/75"
                         >
                           <div className="flex items-center justify-between text-sm font-medium">
