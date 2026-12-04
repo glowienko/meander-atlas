@@ -575,16 +575,19 @@ function AtlasShell() {
         return base ? updater(base, result) : previous;
       });
 
+  const mapOverlays = (overrides: Partial<MapOverlays> = {}): MapOverlays => ({
+    statsOpen: viewState.statsOpen,
+    dossierOpen,
+    placeDetailOpen: selectedPlace !== null,
+    topPadding: headerOffset,
+    ...overrides,
+  });
+
   const focusPlace = (place: AtlasPlaceView) => {
     setFocusedCity(null);
     setPendingPlaceId(null);
     setSelection(place);
-    mapRef.current?.flyTo(place, {
-      statsOpen: viewState.statsOpen,
-      dossierOpen,
-      placeDetailOpen: true,
-      topPadding: headerOffset,
-    });
+    mapRef.current?.flyTo(place, mapOverlays({ placeDetailOpen: true }));
   };
 
   const closeRegion = () =>
@@ -597,12 +600,7 @@ function AtlasShell() {
     setFocusedCity(city);
     mapRef.current?.flyTo(
       { lng: city.lng, lat: city.lat },
-      {
-        statsOpen: viewState.statsOpen,
-        dossierOpen: false,
-        placeDetailOpen: false,
-        topPadding: headerOffset,
-      },
+      mapOverlays({ dossierOpen: false, placeDetailOpen: false }),
       targetZoom,
     );
   };
@@ -617,12 +615,7 @@ function AtlasShell() {
     }
     mapRef.current?.flyTo(
       { lng: result.lng, lat: result.lat },
-      {
-        statsOpen: viewState.statsOpen,
-        dossierOpen,
-        placeDetailOpen: true,
-        topPadding: headerOffset,
-      },
+      mapOverlays({ placeDetailOpen: true }),
       result.zoom,
     );
   };
@@ -630,12 +623,10 @@ function AtlasShell() {
   const fitRegion = (level: RegionLevel, code: string) => {
     queryClient.fetchQuery(regionDossierQuery(level, code)).then(
       ({ region }) =>
-        mapRef.current?.fitBounds(region, {
-          statsOpen: viewState.statsOpen,
-          dossierOpen: true,
-          placeDetailOpen: false,
-          topPadding: headerOffset,
-        }),
+        mapRef.current?.fitBounds(
+          region,
+          mapOverlays({ dossierOpen: true, placeDetailOpen: false }),
+        ),
       () => undefined,
     );
   };
@@ -679,13 +670,10 @@ function AtlasShell() {
     }
   };
 
-  const fitFilteredPlaces = () =>
-    fitPlacesOnMap(mapRef.current, places, {
-      statsOpen: viewState.statsOpen,
-      dossierOpen,
-      placeDetailOpen: selectedPlace !== null,
-      topPadding: headerOffset,
-    });
+  const fitFilteredPlaces = () => {
+    setFocusedCity(null);
+    fitPlacesOnMap(mapRef.current, places, mapOverlays());
+  };
 
   const clearFilters = () => setViewState((previous) => clearAtlasFilters(previous));
   const closeBulkDialog = () => setBulkDialog(null);
