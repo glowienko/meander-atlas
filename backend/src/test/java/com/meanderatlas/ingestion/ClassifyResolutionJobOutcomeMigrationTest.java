@@ -2,21 +2,18 @@ package com.meanderatlas.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.meanderatlas.SharedPostgisContainer;
+import com.meanderatlas.PostgisContainer;
 import java.sql.Types;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-@Tag("e2e")
-class ClassifyResolutionJobOutcomeMigrationTest {
+class ClassifyResolutionJobOutcomeMigrationTest implements PostgisContainer {
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
@@ -24,17 +21,17 @@ class ClassifyResolutionJobOutcomeMigrationTest {
 
     @BeforeAll
     static void backfillLegacySkipsThroughTheOutcomeMigration() {
-        DriverManagerDataSource dataSource =
-                SharedPostgisContainer.createIsolatedDatabase("classify_outcome");
+        String schema = "mig_classify_outcome";
+        DataSource dataSource = PostgisContainer.schemaDataSource(schema);
         jdbc = new NamedParameterJdbcTemplate(dataSource);
-        migrate(dataSource, "7");
+        PostgisContainer.migrateSchema(dataSource, schema, "7");
         insertSkippedJob("overpass: 429 Too Many Requests");
         insertSkippedJob("photon-global: provider returned 504");
         insertSkippedJob("photon-anchored: provider returned 408");
         insertSkippedJob("Overpass remark indicates error: runtime error: Query timed out");
         insertSkippedJob("No confident match in Overpass");
         insertSkippedJob("Placeholder title cannot be geocoded");
-        migrate(dataSource, "latest");
+        PostgisContainer.migrateSchema(dataSource, schema, "latest");
     }
 
     @Test
@@ -54,10 +51,6 @@ class ClassifyResolutionJobOutcomeMigrationTest {
                                 "TRANSPORT_FAILURE"),
                         Map.entry("No confident match in Overpass", "NO_MATCH"),
                         Map.entry("Placeholder title cannot be geocoded", "INVALID_INPUT"));
-    }
-
-    private static void migrate(DriverManagerDataSource dataSource, String target) {
-        Flyway.configure().dataSource(dataSource).target(target).load().migrate();
     }
 
     private static void insertSkippedJob(String lastError) {

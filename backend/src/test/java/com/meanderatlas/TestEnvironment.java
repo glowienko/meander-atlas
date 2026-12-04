@@ -7,7 +7,6 @@ import java.util.Properties;
 
 public final class TestEnvironment {
 
-    public static final String POSTGRES_COMPATIBLE_IMAGE = "postgres";
     public static final String LOCALHOST_URL_PREFIX = "http://localhost:";
     public static final String ATLAS_HEALTH_PATH = "/api/v1/atlas/health";
     public static final String API_DOCS_PATH = "/v3/api-docs";
