@@ -14,5 +14,4 @@ public record BulkAssignListRequest(
         @NotBlank @Size(max = 160) String targetListName,
         @Nullable ListKind listKind,
         @NotNull ListAssignMode mode,
-        @Nullable @Size(max = 160) String sourceListName,
-        @Nullable @Size(max = 120) String accountLabel) {}
+        @Nullable @Size(max = 160) String sourceListName) {}

@@ -22,24 +22,22 @@ class JdbcListPreferenceRepository implements ListPreferenceRepository {
         jdbcTemplate.update(
                 """
                 INSERT INTO list_preferences (
-                    user_id, account_label, list_name, color_hex, hidden, updated_at
+                    user_id, list_name, color_hex, hidden, updated_at
                 )
                 VALUES (
                     CAST(:userId AS uuid),
-                    :accountLabel,
                     :listName,
                     CAST(:colorHex AS TEXT),
                     :hidden,
                     now()
                 )
-                ON CONFLICT (user_id, account_label, list_name) DO UPDATE
+                ON CONFLICT (user_id, list_name) DO UPDATE
                 SET color_hex = EXCLUDED.color_hex,
                     hidden = EXCLUDED.hidden,
                     updated_at = now()
                 """,
                 new MapSqlParameterSource()
                         .addValue("userId", userId.value())
-                        .addValue("accountLabel", preference.accountLabel())
                         .addValue("listName", preference.listName())
                         .addValue("colorHex", preference.colorHex(), Types.VARCHAR)
                         .addValue("hidden", preference.hidden()));

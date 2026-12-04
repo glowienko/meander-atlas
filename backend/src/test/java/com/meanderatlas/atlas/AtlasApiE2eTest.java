@@ -172,10 +172,10 @@ class AtlasApiE2eTest {
         insertVisitState(wawelId, "VISITED", "TIMELINE", 2, wawelVisitAt, wawelVisitAt);
         insertVisitState(fushimiId, "NEEDS_TRIAGE", "TIMELINE", 0, null, triageAt);
 
-        insertMembership(wawelId, "personal", "Starred", "STARRED", "Golden landmark");
-        insertMembership(halaId, "personal", "Ulubione", "FAVORITE", "Great pierogi");
-        insertMembership(fushimiId, "secondary", "Want to go", "WANT_TO_GO", "Red torii");
-        insertMembership(hotelId, "personal", "Starred", "STARRED", "Basecamp stay");
+        insertMembership(wawelId, "Starred", "STARRED", "Golden landmark");
+        insertMembership(halaId, "Ulubione", "FAVORITE", "Great pierogi");
+        insertMembership(fushimiId, "Want to go", "WANT_TO_GO", "Red torii");
+        insertMembership(hotelId, "Starred", "STARRED", "Basecamp stay");
 
         return new SeededDataset(wawelId, halaId, fushimiId, hotelId, plAdmin1Id);
     }
@@ -194,15 +194,15 @@ class AtlasApiE2eTest {
                 .isEqualTo(
                         "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Kyoto.jpg/640px-Kyoto.jpg");
 
-        AtlasPlacesResponse filteredByNoteAndAccount =
+        AtlasPlacesResponse filteredByNoteAndList =
                 client.get()
                         .uri(
-                                "/api/v1/atlas/places?q=pierogi&account=personal&list=Ulubione"
+                                "/api/v1/atlas/places?q=pierogi&list=Ulubione"
                                         + "&visitStatus=UNVISITED&derivedRole=FAVORITE&category=RESTAURANT")
                         .retrieve()
                         .body(AtlasPlacesResponse.class);
-        assertThat(filteredByNoteAndAccount).isNotNull();
-        assertThat(filteredByNoteAndAccount.places())
+        assertThat(filteredByNoteAndList).isNotNull();
+        assertThat(filteredByNoteAndList.places())
                 .extracting(AtlasPlaceView::canonicalName)
                 .containsExactly("Hala Targowa");
 
@@ -282,7 +282,7 @@ class AtlasApiE2eTest {
 
         AtlasPlacesResponse twoLists =
                 client.get()
-                        .uri("/api/v1/atlas/places?account=personal&list=Starred&list=Ulubione")
+                        .uri("/api/v1/atlas/places?list=Starred&list=Ulubione")
                         .retrieve()
                         .body(AtlasPlacesResponse.class);
         assertThat(twoLists).isNotNull();
@@ -291,19 +291,19 @@ class AtlasApiE2eTest {
                 .containsExactlyInAnyOrder(
                         "Wawel Royal Castle", "Hala Targowa", "Kyoto Garden Hotel");
 
-        AtlasPlacesResponse twoListsAcrossAccounts =
+        AtlasPlacesResponse twoListsAcrossImportSources =
                 client.get()
                         .uri("/api/v1/atlas/places?list=Starred&list={wishlist}", "Want to go")
                         .retrieve()
                         .body(AtlasPlacesResponse.class);
-        assertThat(twoListsAcrossAccounts).isNotNull();
-        assertThat(twoListsAcrossAccounts.totalCount()).isEqualTo(3);
+        assertThat(twoListsAcrossImportSources).isNotNull();
+        assertThat(twoListsAcrossImportSources.totalCount()).isEqualTo(3);
 
         AtlasPlacesResponse categoriesAndListsTogether =
                 client.get()
                         .uri(
                                 "/api/v1/atlas/places?category=LANDMARK&category=HOTEL"
-                                        + "&list=Starred&list=Ulubione&account=personal")
+                                        + "&list=Starred&list=Ulubione")
                         .retrieve()
                         .body(AtlasPlacesResponse.class);
         assertThat(categoriesAndListsTogether).isNotNull();
@@ -342,9 +342,7 @@ class AtlasApiE2eTest {
 
         List<RegionSummaryView> listRegionCounts =
                 client.get()
-                        .uri(
-                                "/api/v1/atlas/regions?level=COUNTRY&account=personal"
-                                        + "&list=Starred&list=Ulubione")
+                        .uri("/api/v1/atlas/regions?level=COUNTRY" + "&list=Starred&list=Ulubione")
                         .retrieve()
                         .body(new ParameterizedTypeReference<>() {});
         assertThat(listRegionCounts).isNotNull().hasSize(2);
@@ -625,7 +623,7 @@ class AtlasApiE2eTest {
                 .isCloseTo(
                         stats.earthLandCoverage().admin1VisitedAreaKm2() / earthLandAreaKm2,
                         within(1e-12));
-        assertThat(stats.accountLists()).hasSize(3);
+        assertThat(stats.lists()).hasSize(3);
     }
 
     private void verifyAntimeridianBbox(RestClient client) {
@@ -828,11 +826,11 @@ class AtlasApiE2eTest {
         jdbc.update(
                 """
                 INSERT INTO place_memberships
-                    (id, place_id, user_id, account_label, list_name, list_kind, note)
+                    (id, place_id, user_id, list_name, list_kind, note)
                 VALUES
-                    (:m1, :placeA, :userId, 'personal', 'Want to go', 'WANT_TO_GO', 'Keep note'),
-                    (:m2, :placeA, :userId, 'personal', 'Reviews', 'REVIEW', 'My review'),
-                    (:m3, :placeB, :userId, 'personal', 'Want to go', 'WANT_TO_GO', NULL)
+                    (:m1, :placeA, :userId, 'Want to go', 'WANT_TO_GO', 'Keep note'),
+                    (:m2, :placeA, :userId, 'Reviews', 'REVIEW', 'My review'),
+                    (:m3, :placeB, :userId, 'Want to go', 'WANT_TO_GO', NULL)
                 """,
                 Map.of(
                         "m1",
@@ -857,7 +855,6 @@ class AtlasApiE2eTest {
                                         "Summer Krakow",
                                         ListKind.CUSTOM,
                                         ListAssignMode.MOVE,
-                                        null,
                                         null))
                         .retrieve()
                         .body(BulkAssignListResultView.class);
@@ -874,6 +871,33 @@ class AtlasApiE2eTest {
         assertThat(inCustomList).isNotNull();
         assertThat(inCustomList.places()).hasSize(2);
 
+        BulkAssignListResultView bulkRevised =
+                client.post()
+                        .uri("/api/v1/atlas/lists/bulk-assign")
+                        .body(
+                                new BulkAssignListRequest(
+                                        List.of(placeA, placeB),
+                                        "Summer Krakow",
+                                        ListKind.WANT_TO_GO,
+                                        ListAssignMode.ADD,
+                                        null))
+                        .retrieve()
+                        .body(BulkAssignListResultView.class);
+        assertThat(bulkRevised).isNotNull();
+        assertThat(bulkRevised.assignedCount()).isEqualTo(2);
+        assertThat(bulkRevised.listKind()).isEqualTo(ListKind.WANT_TO_GO);
+        assertThat(
+                        jdbc.queryForList(
+                                """
+                                SELECT DISTINCT list_kind
+                                FROM place_memberships
+                                WHERE user_id = :userId
+                                  AND list_name = 'Summer Krakow'
+                                """,
+                                Map.of("userId", USER_ID),
+                                String.class))
+                .containsExactly("WANT_TO_GO");
+
         PlaceListsStateView updatedSingle =
                 client.put()
                         .uri("/api/v1/atlas/places/{id}/lists", placeB)
@@ -881,9 +905,7 @@ class AtlasApiE2eTest {
                                 new UpdatePlaceListsRequest(
                                         List.of(
                                                 new PlaceListEntryRequest(
-                                                        "Starred Hotels",
-                                                        ListKind.STARRED,
-                                                        "personal"))))
+                                                        "Starred Hotels", ListKind.STARRED))))
                         .retrieve()
                         .body(PlaceListsStateView.class);
         assertThat(updatedSingle).isNotNull();
@@ -891,6 +913,22 @@ class AtlasApiE2eTest {
         assertThat(updatedSingle.memberships())
                 .extracting(PlaceMembershipView::listName)
                 .containsExactly("Starred Hotels");
+
+        PlaceListsStateView downgradedSingle =
+                client.put()
+                        .uri("/api/v1/atlas/places/{id}/lists", placeB)
+                        .body(
+                                new UpdatePlaceListsRequest(
+                                        List.of(
+                                                new PlaceListEntryRequest(
+                                                        "Starred Hotels", ListKind.CUSTOM))))
+                        .retrieve()
+                        .body(PlaceListsStateView.class);
+        assertThat(downgradedSingle).isNotNull();
+        assertThat(downgradedSingle.memberships())
+                .singleElement()
+                .satisfies(m -> assertThat(m.listKind()).isEqualTo(ListKind.CUSTOM));
+        assertThat(downgradedSingle.derivedRole()).isEqualTo(DerivedRole.BACKLOG);
 
         PlaceListsStateView clearedSingle =
                 client.put()
@@ -1014,20 +1052,18 @@ class AtlasApiE2eTest {
                         .addValue("lat", lat));
     }
 
-    private void insertMembership(
-            UUID placeId, String account, String listName, String listKind, String note) {
+    private void insertMembership(UUID placeId, String listName, String listKind, String note) {
         jdbc.update(
                 """
                 INSERT INTO place_memberships
-                    (id, place_id, user_id, account_label, list_name, list_kind, note)
+                    (id, place_id, user_id, list_name, list_kind, note)
                 VALUES
-                    (:id, :placeId, :userId, :account, :listName, :listKind, :note)
+                    (:id, :placeId, :userId, :listName, :listKind, :note)
                 """,
                 Map.of(
                         "id", UUID.randomUUID(),
                         "placeId", placeId,
                         "userId", USER_ID,
-                        "account", account,
                         "listName", listName,
                         "listKind", listKind,
                         "note", note));

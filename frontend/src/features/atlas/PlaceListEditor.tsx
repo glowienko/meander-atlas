@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useState } from "react";
-import type { AccountListFacetView, AtlasPlaceView, PlaceListEntryRequest } from "../../api/client";
+import type { AtlasPlaceView, ListFacetView, PlaceListEntryRequest } from "../../api/client";
 import {
   CREATE_NEW_LIST_SENTINEL,
   ListTargetSelect,
@@ -10,7 +10,7 @@ import {
 
 interface PlaceListEditorProps {
   place: AtlasPlaceView;
-  accountLists: readonly AccountListFacetView[];
+  lists: readonly ListFacetView[];
   isMutating: boolean;
   onUpdateLists: (place: AtlasPlaceView, lists: PlaceListEntryRequest[]) => void;
 }
@@ -19,17 +19,11 @@ function toEntry(membership: AtlasPlaceView["memberships"][number]): PlaceListEn
   return {
     listName: membership.listName,
     listKind: membership.listKind,
-    accountLabel: membership.accountLabel,
   };
 }
 
-export function PlaceListEditor({
-  place,
-  accountLists,
-  isMutating,
-  onUpdateLists,
-}: PlaceListEditorProps) {
-  const { editableLists, showAccountPrefix } = useEditableLists(accountLists);
+export function PlaceListEditor({ place, lists, isMutating, onUpdateLists }: PlaceListEditorProps) {
+  const { editableLists } = useEditableLists(lists);
   const [selectedOption, setSelectedOption] = useState(CREATE_NEW_LIST_SENTINEL);
   const [newListName, setNewListName] = useState("");
 
@@ -49,10 +43,8 @@ export function PlaceListEditor({
     }
   };
 
-  const handleRemove = (accountLabel: string, listName: string) => {
-    const remaining = currentEditable
-      .filter((m) => !(m.accountLabel === accountLabel && m.listName === listName))
-      .map(toEntry);
+  const handleRemove = (listName: string) => {
+    const remaining = currentEditable.filter((m) => m.listName !== listName).map(toEntry);
     onUpdateLists(place, remaining);
   };
 
@@ -61,15 +53,9 @@ export function PlaceListEditor({
       {place.memberships.length > 0 && (
         <ul className="divide-y divide-atlas-border">
           {place.memberships.map((m) => (
-            <li
-              key={`${m.accountLabel}:${m.listName}`}
-              className="flex items-start justify-between gap-2 py-1.5 text-sm"
-            >
+            <li key={m.listName} className="flex items-start justify-between gap-2 py-1.5 text-sm">
               <div className="min-w-0">
-                <div className="truncate font-medium">
-                  {showAccountPrefix ? `${m.accountLabel} · ` : ""}
-                  {m.listName}
-                </div>
+                <div className="truncate font-medium">{m.listName}</div>
                 {m.note && (
                   <div className="mt-0.5 text-[13px] italic text-atlas-muted">{m.note}</div>
                 )}
@@ -80,7 +66,7 @@ export function PlaceListEditor({
                   data-testid="remove-place-list-button"
                   aria-label={`Remove from ${m.listName}`}
                   disabled={isMutating}
-                  onClick={() => handleRemove(m.accountLabel, m.listName)}
+                  onClick={() => handleRemove(m.listName)}
                   className="atlas-icon-button h-6 w-6 shrink-0"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
@@ -95,7 +81,6 @@ export function PlaceListEditor({
         <div className="flex items-center gap-1.5">
           <ListTargetSelect
             editableLists={editableLists}
-            showAccountPrefix={showAccountPrefix}
             value={selectedOption}
             disabled={isMutating}
             testId="place-list-select"

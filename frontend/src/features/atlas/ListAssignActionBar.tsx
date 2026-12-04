@@ -1,15 +1,15 @@
 import { FolderPlus } from "lucide-react";
 import { useState } from "react";
 import type {
-  AccountListFacetView,
   BulkAssignListRequest,
   ListAssignMode,
+  ListFacetView,
   ListKind,
 } from "../../api/client";
 
 interface ListAssignActionBarProps {
   selectedPlaceIds: string[];
-  accountLists: readonly AccountListFacetView[];
+  lists: readonly ListFacetView[];
   defaultSourceList?: string;
   isSubmitting: boolean;
   onAssign: (request: BulkAssignListRequest) => void;
@@ -18,34 +18,30 @@ interface ListAssignActionBarProps {
 export const CREATE_NEW_LIST_SENTINEL = "__CREATE_NEW__";
 const FACET_SEPARATOR = "\u0000";
 
-function encodeListFacet(facet: AccountListFacetView): string {
-  return `${facet.accountLabel}${FACET_SEPARATOR}${facet.listName}${FACET_SEPARATOR}${facet.listKind}`;
+function encodeListFacet(facet: ListFacetView): string {
+  return `${facet.listName}${FACET_SEPARATOR}${facet.listKind}`;
 }
 
 export function resolveSelectedListTarget(
   selectedOption: string,
   newListName: string,
-): { listName: string; listKind: ListKind; accountLabel?: string } {
+): { listName: string; listKind: ListKind } {
   if (selectedOption === CREATE_NEW_LIST_SENTINEL) {
     return { listName: newListName.trim(), listKind: "CUSTOM" };
   }
-  const [accountLabel, listName = "", rawKind] = selectedOption.split(FACET_SEPARATOR);
+  const [listName = "", rawKind] = selectedOption.split(FACET_SEPARATOR);
   return {
     listName,
     listKind: (rawKind as ListKind | undefined) ?? "CUSTOM",
-    accountLabel,
   };
 }
 
-export function useEditableLists(accountLists: readonly AccountListFacetView[]) {
-  const editableLists = accountLists.filter((facet) => facet.listKind !== "REVIEW");
-  const showAccountPrefix = new Set(editableLists.map((facet) => facet.accountLabel)).size >= 2;
-  return { editableLists, showAccountPrefix };
+export function useEditableLists(lists: readonly ListFacetView[]) {
+  return { editableLists: lists.filter((facet) => facet.listKind !== "REVIEW") };
 }
 
 interface ListTargetSelectProps {
-  editableLists: readonly AccountListFacetView[];
-  showAccountPrefix: boolean;
+  editableLists: readonly ListFacetView[];
   showCounts?: boolean;
   value: string;
   disabled: boolean;
@@ -58,7 +54,6 @@ interface ListTargetSelectProps {
 
 export function ListTargetSelect({
   editableLists,
-  showAccountPrefix,
   showCounts = false,
   value,
   disabled,
@@ -79,8 +74,7 @@ export function ListTargetSelect({
     >
       <option value={CREATE_NEW_LIST_SENTINEL}>{createLabel}</option>
       {editableLists.map((facet) => (
-        <option key={`${facet.accountLabel}:${facet.listName}`} value={encodeListFacet(facet)}>
-          {showAccountPrefix ? `${facet.accountLabel} · ` : ""}
+        <option key={facet.listName} value={encodeListFacet(facet)}>
           {facet.listName}
           {showCounts ? ` (${facet.placeCount})` : ""}
         </option>
@@ -91,12 +85,12 @@ export function ListTargetSelect({
 
 export function ListAssignActionBar({
   selectedPlaceIds,
-  accountLists,
+  lists,
   defaultSourceList,
   isSubmitting,
   onAssign,
 }: ListAssignActionBarProps) {
-  const { editableLists, showAccountPrefix } = useEditableLists(accountLists);
+  const { editableLists } = useEditableLists(lists);
   const [selectedOption, setSelectedOption] = useState(CREATE_NEW_LIST_SENTINEL);
   const [newListName, setNewListName] = useState("");
   const [mode, setMode] = useState<ListAssignMode>("ADD");
@@ -118,7 +112,6 @@ export function ListAssignActionBar({
         mode === "MOVE" && defaultSourceList && defaultSourceList.length > 0
           ? defaultSourceList
           : undefined,
-      accountLabel: target.accountLabel,
     });
   };
 
@@ -155,7 +148,6 @@ export function ListAssignActionBar({
       <div className="flex flex-wrap items-center gap-2">
         <ListTargetSelect
           editableLists={editableLists}
-          showAccountPrefix={showAccountPrefix}
           showCounts={true}
           value={selectedOption}
           disabled={isSubmitting}

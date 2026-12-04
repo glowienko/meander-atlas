@@ -747,7 +747,7 @@ class EnrichmentE2eTest {
         jdbc.update(
                 """
                 INSERT INTO import_batches (
-                    id, user_id, account_label, content_sha256, source_type, status, record_count
+                    id, user_id, google_account, content_sha256, source_type, status, record_count
                 )
                 VALUES (:id, :userId, 'personal', :sha, 'LOCAL_DIRECTORY', 'COMPLETED', 2)
                 """,
@@ -761,7 +761,7 @@ class EnrichmentE2eTest {
         jdbc.update(
                 """
                 INSERT INTO import_records (
-                    id, batch_id, user_id, account_label, record_type, source_file,
+                    id, batch_id, user_id, google_account, record_type, source_file,
                     raw_title, raw_url, payload_json
                 )
                 VALUES (

@@ -33,14 +33,14 @@ class JdbcImportRepository implements ImportRepository {
     }
 
     @Override
-    public boolean hasCompletedBatch(UserId userId, String accountLabel, String contentSha256) {
+    public boolean hasCompletedBatch(UserId userId, String googleAccount, String contentSha256) {
         Boolean exists =
                 jdbcTemplate.queryForObject(
                         """
                         SELECT EXISTS(
                             SELECT 1 FROM import_batches
                             WHERE user_id = :userId
-                              AND account_label = :accountLabel
+                              AND google_account = :googleAccount
                               AND content_sha256 = :contentSha256
                               AND status = 'COMPLETED'
                         )
@@ -48,8 +48,8 @@ class JdbcImportRepository implements ImportRepository {
                         Map.of(
                                 "userId",
                                 userId.value(),
-                                "accountLabel",
-                                accountLabel,
+                                "googleAccount",
+                                googleAccount,
                                 "contentSha256",
                                 contentSha256),
                         Boolean.class);
@@ -58,24 +58,24 @@ class JdbcImportRepository implements ImportRepository {
 
     @Override
     public UUID startOrRestartBatch(
-            UserId userId, String accountLabel, String contentSha256, String sourceType) {
+            UserId userId, String googleAccount, String contentSha256, String sourceType) {
         UUID batchId =
                 Objects.requireNonNull(
                         jdbcTemplate.queryForObject(
                                 """
                                 INSERT INTO import_batches (
-                                    id, user_id, account_label, content_sha256, source_type, status, record_count
+                                    id, user_id, google_account, content_sha256, source_type, status, record_count
                                 )
                                 VALUES (
                                     CAST(:id AS uuid),
                                     CAST(:userId AS uuid),
-                                    :accountLabel,
+                                    :googleAccount,
                                     :contentSha256,
                                     :sourceType,
                                     'RUNNING',
                                     0
                                 )
-                                ON CONFLICT (user_id, account_label, content_sha256) DO UPDATE
+                                ON CONFLICT (user_id, google_account, content_sha256) DO UPDATE
                                 SET source_type = EXCLUDED.source_type,
                                     status = 'RUNNING',
                                     record_count = 0,
@@ -88,8 +88,8 @@ class JdbcImportRepository implements ImportRepository {
                                         UUID.randomUUID(),
                                         "userId",
                                         userId.value(),
-                                        "accountLabel",
-                                        accountLabel,
+                                        "googleAccount",
+                                        googleAccount,
                                         "contentSha256",
                                         contentSha256,
                                         "sourceType",
@@ -102,14 +102,14 @@ class JdbcImportRepository implements ImportRepository {
 
     @Override
     public void insertRecords(
-            UUID batchId, UserId userId, String accountLabel, List<NewImportRecord> records) {
+            UUID batchId, UserId userId, String googleAccount, List<NewImportRecord> records) {
         if (records.isEmpty()) {
             return;
         }
         IntStream.iterate(0, i -> i < records.size(), i -> i + BATCH_SIZE)
                 .mapToObj(start ->
                         records.subList(start, Math.min(start + BATCH_SIZE, records.size())))
-                .forEach(chunk -> insertRecordChunk(batchId, userId, accountLabel, chunk));
+                .forEach(chunk -> insertRecordChunk(batchId, userId, googleAccount, chunk));
     }
 
     @Override
@@ -178,7 +178,7 @@ class JdbcImportRepository implements ImportRepository {
                                AND status = 'SKIPPED') AS retryable_failure_count,
                             COUNT(*)::int AS completed_batches,
                             COALESCE(
-                                ARRAY_AGG(DISTINCT account_label ORDER BY account_label ASC),
+                                ARRAY_AGG(DISTINCT google_account ORDER BY google_account ASC),
                                 ARRAY[]::text[]
                             ) AS accounts,
                             MAX(completed_at) AS last_imported_at
@@ -215,7 +215,7 @@ class JdbcImportRepository implements ImportRepository {
     }
 
     private void insertRecordChunk(
-            UUID batchId, UserId userId, String accountLabel, List<NewImportRecord> chunk) {
+            UUID batchId, UserId userId, String googleAccount, List<NewImportRecord> chunk) {
         SqlParameterSource[] params =
                 chunk.stream()
                         .map(record -> {
@@ -224,7 +224,7 @@ class JdbcImportRepository implements ImportRepository {
                                     .addValue("id", record.id())
                                     .addValue("batchId", batchId)
                                     .addValue("userId", userId.value())
-                                    .addValue("accountLabel", accountLabel)
+                                    .addValue("googleAccount", googleAccount)
                                     .addValue("recordType", record.recordType().name())
                                     .addValue("sourceFile", record.sourceFile())
                                     .addValue("rawTitle", record.rawTitle(), Types.VARCHAR)
@@ -248,14 +248,14 @@ class JdbcImportRepository implements ImportRepository {
         jdbcTemplate.batchUpdate(
                 """
                 INSERT INTO import_records (
-                    id, batch_id, user_id, account_label, record_type, source_file,
+                    id, batch_id, user_id, google_account, record_type, source_file,
                     raw_title, raw_url, google_place_id, google_cid, geom, observed_at, payload_json
                 )
                 VALUES (
                     CAST(:id AS uuid),
                     CAST(:batchId AS uuid),
                     CAST(:userId AS uuid),
-                    :accountLabel,
+                    :googleAccount,
                     :recordType,
                     :sourceFile,
                     CAST(:rawTitle AS TEXT),

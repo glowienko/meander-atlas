@@ -1,4 +1,4 @@
-import type { AccountListFacetView } from "../../api/client";
+import type { ListFacetView } from "../../api/client";
 import { resolveListColor } from "./atlasPalette";
 
 interface ListFilterOption {
@@ -8,34 +8,17 @@ interface ListFilterOption {
   color: string;
 }
 
-export function visibleListFacets(
-  facets: readonly AccountListFacetView[],
-): readonly AccountListFacetView[] {
+export function visibleListFacets(facets: readonly ListFacetView[]): readonly ListFacetView[] {
   return facets.filter((facet) => !facet.hidden);
 }
 
-export function listFilterOptions(
-  facets: readonly AccountListFacetView[],
-): readonly ListFilterOption[] {
-  const uniqueByName = new Map<string, AccountListFacetView>();
-  for (const facet of visibleListFacets(facets)) {
-    const current = uniqueByName.get(facet.listName);
-    uniqueByName.set(
-      facet.listName,
-      current === undefined
-        ? facet
-        : {
-            ...(facet.placeCount > current.placeCount ? facet : current),
-            colorHex: current.colorHex ?? facet.colorHex,
-          },
-    );
-  }
-  return [...uniqueByName.values()]
+export function listFilterOptions(facets: readonly ListFacetView[]): readonly ListFilterOption[] {
+  return [...visibleListFacets(facets)]
     .sort((left, right) => left.listName.localeCompare(right.listName))
     .map((facet) => ({
       value: facet.listName,
       label: facet.listName,
       count: facet.placeCount,
-      color: resolveListColor(facet.accountLabel, facet.listName, facet.colorHex),
+      color: resolveListColor(facet.listName, facet.colorHex),
     }));
 }

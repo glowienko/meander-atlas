@@ -6,13 +6,13 @@ import java.util.UUID;
 
 public interface ImportRepository {
 
-    boolean hasCompletedBatch(UserId userId, String accountLabel, String contentSha256);
+    boolean hasCompletedBatch(UserId userId, String googleAccount, String contentSha256);
 
     UUID startOrRestartBatch(
-            UserId userId, String accountLabel, String contentSha256, String sourceType);
+            UserId userId, String googleAccount, String contentSha256, String sourceType);
 
     void insertRecords(
-            UUID batchId, UserId userId, String accountLabel, List<NewImportRecord> records);
+            UUID batchId, UserId userId, String googleAccount, List<NewImportRecord> records);
 
     void enqueueCoordinateLookups(UserId userId, List<NewResolutionJob> jobs);
 

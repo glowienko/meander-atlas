@@ -6,6 +6,7 @@ import com.meanderatlas.TestEnvironment;
 import com.meanderatlas.TestcontainersConfiguration;
 import com.meanderatlas.atlas.AtlasPlaceView;
 import com.meanderatlas.atlas.AtlasPlacesResponse;
+import com.meanderatlas.atlas.AtlasStatsView;
 import com.meanderatlas.atlas.BoundarySeedResultView;
 import com.meanderatlas.atlas.PlaceNoteStateView;
 import com.meanderatlas.atlas.PlaceVisitStateView;
@@ -15,10 +16,12 @@ import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
 import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
 import com.meanderatlas.ingestion.domain.FixtureArchiveSupport;
 import com.meanderatlas.ingestion.domain.TakeoutTestData;
+import com.meanderatlas.ingestion.domain.TakeoutTestData.SavedPlaceFixture;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.GeoPoint;
+import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.UserId;
 import com.meanderatlas.shared.VisitSource;
@@ -146,7 +149,7 @@ class LocalImportE2eTest {
         LocalImportSummaryView summary =
                 restClient()
                         .post()
-                        .uri("/api/v1/imports/local?account=triage")
+                        .uri("/api/v1/imports/local?googleAccount=triage")
                         .retrieve()
                         .body(LocalImportSummaryView.class);
 
@@ -180,7 +183,7 @@ class LocalImportE2eTest {
         RestClient client = restClient();
         LocalImportSummaryView emptySummary =
                 client.post()
-                        .uri("/api/v1/imports/local?account=nonexistent")
+                        .uri("/api/v1/imports/local?googleAccount=nonexistent")
                         .retrieve()
                         .body(LocalImportSummaryView.class);
         assertThat(emptySummary).isNotNull();
@@ -188,7 +191,7 @@ class LocalImportE2eTest {
 
         LocalImportSummaryView upgradeSummary =
                 client.post()
-                        .uri("/api/v1/imports/local?account=upgrade")
+                        .uri("/api/v1/imports/local?googleAccount=upgrade")
                         .retrieve()
                         .body(LocalImportSummaryView.class);
         assertThat(upgradeSummary).isNotNull();
@@ -308,7 +311,7 @@ class LocalImportE2eTest {
         RestClient client = restClient();
         LocalImportSummaryView s2Import =
                 client.post()
-                        .uri("/api/v1/imports/local?account=s2-first")
+                        .uri("/api/v1/imports/local?googleAccount=s2-first")
                         .retrieve()
                         .body(LocalImportSummaryView.class);
         assertThat(s2Import).isNotNull();
@@ -325,7 +328,7 @@ class LocalImportE2eTest {
                 StandardCharsets.UTF_8);
         LocalImportSummaryView exactMergeImport =
                 client.post()
-                        .uri("/api/v1/imports/local?account=exact-second")
+                        .uri("/api/v1/imports/local?googleAccount=exact-second")
                         .retrieve()
                         .body(LocalImportSummaryView.class);
         assertThat(exactMergeImport).isNotNull();
@@ -340,7 +343,7 @@ class LocalImportE2eTest {
         jdbc.update(
                 """
                 INSERT INTO import_batches
-                    (id, user_id, account_label, content_sha256, source_type, status, record_count)
+                    (id, user_id, google_account, content_sha256, source_type, status, record_count)
                 VALUES
                     (:id, :userId, 'legacy-batch', 'legacy-sha', 'LOCAL_DIRECTORY', 'COMPLETED', 4)
                 """,
@@ -437,6 +440,165 @@ class LocalImportE2eTest {
         assertThat(second.remainingLookupCount()).isEqualTo(1);
     }
 
+    @Test
+    void unifiesSameNamedListsAcrossGoogleAccountFoldersIntoSingleBuckets() throws IOException {
+        Path accountADir = tempRoot.resolve("imports/unify-account-a");
+        Path accountBDir = tempRoot.resolve("imports/unify-account-b");
+        Files.createDirectories(accountADir);
+        Files.createDirectories(accountBDir);
+
+        long sharedCid = 536871169L;
+        long alphaCid = 536871170L;
+        long betaCid = 536871171L;
+
+        Files.writeString(
+                accountADir.resolve("Saved Places.json"),
+                TakeoutTestData.savedPlacesGeoJson(
+                        List.of(
+                                new SavedPlaceFixture(
+                                        "Unified Shared Castle", 19.9354, 50.0540, sharedCid, "PL"),
+                                new SavedPlaceFixture(
+                                        "Unified Alpha Pierogi",
+                                        19.9400,
+                                        50.0600,
+                                        alphaCid,
+                                        "PL"))),
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                accountADir.resolve("Want to go.csv"),
+                TakeoutTestData.savedCsv(
+                        wantToGoRow("Unified Shared Castle", sharedCid),
+                        wantToGoRow("Unified Alpha Pierogi", alphaCid)),
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                accountBDir.resolve("Saved Places.json"),
+                TakeoutTestData.savedPlacesGeoJson(
+                        List.of(
+                                new SavedPlaceFixture(
+                                        "Unified Shared Castle", 19.9354, 50.0540, sharedCid, "PL"),
+                                new SavedPlaceFixture(
+                                        "Unified Beta Ramen", 19.9300, 50.0500, betaCid, "PL"))),
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                accountBDir.resolve("Want to go.csv"),
+                TakeoutTestData.savedCsv(
+                        wantToGoRow("Unified Shared Castle", sharedCid),
+                        wantToGoRow("Unified Beta Ramen", betaCid)),
+                StandardCharsets.UTF_8);
+
+        RestClient client = restClient();
+        LocalImportSummaryView summary =
+                client.post()
+                        .uri("/api/v1/imports/local")
+                        .retrieve()
+                        .body(LocalImportSummaryView.class);
+        assertThat(summary).isNotNull();
+        assertThat(summary.accounts())
+                .extracting(AccountImportSummaryView::googleAccount)
+                .containsExactly("unify-account-a", "unify-account-b");
+        assertThat(summary.totalPlacesCreated()).isEqualTo(3);
+        assertThat(summary.totalPlacesMerged()).isEqualTo(1);
+        assertThat(summary.totalCsvCidMatched()).isEqualTo(4);
+
+        assertThat(fetchAllPlaces(client)).hasSize(3);
+        assertSingleListFacet(client, "Want to go", ListKind.WANT_TO_GO, 3);
+
+        Integer duplicateMemberships =
+                jdbc.queryForObject(
+                        """
+                        SELECT COUNT(*)::int
+                        FROM (
+                            SELECT place_id, list_name
+                            FROM place_memberships
+                            WHERE user_id = :userId
+                            GROUP BY place_id, list_name
+                            HAVING COUNT(*) > 1
+                        ) duplicates
+                        """,
+                        Map.of("userId", USER_ID),
+                        Integer.class);
+        assertThat(duplicateMemberships).isZero();
+
+        Integer wantToGoMemberships =
+                jdbc.queryForObject(
+                        """
+                        SELECT COUNT(*)::int
+                        FROM place_memberships
+                        WHERE user_id = :userId
+                          AND list_name = 'Want to go'
+                        """,
+                        Map.of("userId", USER_ID),
+                        Integer.class);
+        assertThat(wantToGoMemberships).isEqualTo(3);
+
+        List<@Nullable String> batchAccounts =
+                jdbc.queryForList(
+                        """
+                        SELECT google_account
+                        FROM import_batches
+                        WHERE user_id = :userId
+                          AND status = 'COMPLETED'
+                        ORDER BY google_account ASC
+                        """,
+                        Map.of("userId", USER_ID),
+                        String.class);
+        assertThat(batchAccounts).containsExactly("unify-account-a", "unify-account-b");
+        List<@Nullable String> recordAccounts =
+                jdbc.queryForList(
+                        """
+                        SELECT DISTINCT google_account
+                        FROM import_records
+                        WHERE user_id = :userId
+                        ORDER BY google_account ASC
+                        """,
+                        Map.of("userId", USER_ID),
+                        String.class);
+        assertThat(recordAccounts).containsExactly("unify-account-a", "unify-account-b");
+
+        UUID sharedPlaceId = findPlaceByName(fetchAllPlaces(client), "Unified Shared Castle").id();
+        jdbc.update(
+                """
+                UPDATE place_memberships
+                SET list_kind = 'STARRED'
+                WHERE user_id = :userId
+                  AND place_id = :placeId
+                  AND list_name = 'Want to go'
+                """,
+                Map.of("userId", USER_ID, "placeId", sharedPlaceId));
+
+        LocalImportSummaryView forcedRun =
+                client.post()
+                        .uri("/api/v1/imports/local?force=true")
+                        .retrieve()
+                        .body(LocalImportSummaryView.class);
+        assertThat(forcedRun).isNotNull();
+        assertSingleListFacet(client, "Want to go", ListKind.STARRED, 3);
+    }
+
+    private static String wantToGoRow(String name, long cid) {
+        String slug = name.replace(' ', '+');
+        return name
+                + ",note,https://www.google.com/maps/place/"
+                + slug
+                + "/data=!4m2!3m1!1s0x1:0x"
+                + Long.toHexString(cid)
+                + ",tag,";
+    }
+
+    private static void assertSingleListFacet(
+            RestClient client, String listName, ListKind expectedKind, int expectedPlaces) {
+        AtlasStatsView stats =
+                client.get().uri("/api/v1/atlas/stats").retrieve().body(AtlasStatsView.class);
+        assertThat(stats).isNotNull();
+        assertThat(stats.lists())
+                .filteredOn(facet -> facet.listName().equals(listName))
+                .singleElement()
+                .satisfies(facet -> {
+                    assertThat(facet.listKind()).isEqualTo(expectedKind);
+                    assertThat(facet.placeCount()).isEqualTo(expectedPlaces);
+                });
+    }
+
     private UUID insertPendingCsvLookupJob(
             UUID batchId, String title, String url, @Nullable Long googleCid, String payloadJson) {
         UUID recordId = UUID.randomUUID();
@@ -444,7 +606,7 @@ class LocalImportE2eTest {
         jdbc.update(
                 """
                 INSERT INTO import_records (
-                    id, batch_id, user_id, account_label, record_type, source_file,
+                    id, batch_id, user_id, google_account, record_type, source_file,
                     raw_title, raw_url, google_cid, payload_json
                 )
                 VALUES (
@@ -502,7 +664,7 @@ class LocalImportE2eTest {
         assertThat(summary).isNotNull();
         assertThat(summary.accounts()).hasSize(1);
         AccountImportSummaryView personal = summary.accounts().getFirst();
-        assertThat(personal.accountLabel()).isEqualTo("personal");
+        assertThat(personal.googleAccount()).isEqualTo("personal");
         assertThat(personal.skipped()).isFalse();
         assertThat(personal.discoveredFiles()).isEqualTo(6);
         assertThat(personal.importRecordsCreated()).isEqualTo(42);

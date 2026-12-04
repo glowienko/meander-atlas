@@ -176,7 +176,6 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
     public void upsertMembership(
             UserId userId,
             PlaceId placeId,
-            String accountLabel,
             String listName,
             ListKind listKind,
             @Nullable String note,
@@ -185,11 +184,36 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
             @Nullable Instant savedAt) {
         List<StoredMembership> current =
                 memberships.computeIfAbsent(placeId, _ -> new ArrayList<>());
-        current.removeIf(
-                m -> m.accountLabel().equals(accountLabel) && m.listName().equals(listName));
+        ListKind existingKind =
+                current.stream()
+                        .filter(m -> m.listName().equals(listName))
+                        .map(StoredMembership::listKind)
+                        .findFirst()
+                        .orElse(listKind);
+        current.removeIf(m -> m.listName().equals(listName));
         current.add(
                 new StoredMembership(
-                        placeId, accountLabel, listName, listKind, note, tags, sourceUrl, savedAt));
+                        placeId,
+                        listName,
+                        strongestKind(existingKind, listKind),
+                        note,
+                        tags,
+                        sourceUrl,
+                        savedAt));
+    }
+
+    private static ListKind strongestKind(ListKind existing, ListKind incoming) {
+        return kindRank(incoming) > kindRank(existing) ? incoming : existing;
+    }
+
+    private static int kindRank(ListKind kind) {
+        return switch (kind) {
+            case STARRED -> 5;
+            case FAVORITE -> 4;
+            case WANT_TO_GO -> 3;
+            case CUSTOM -> 2;
+            case REVIEW -> 1;
+        };
     }
 
     @Override
@@ -425,7 +449,6 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
             UserId userId,
             List<PlaceId> placeIds,
             @Nullable String sourceListName,
-            String excludedAccountLabel,
             String excludedListName) {
         int removed = 0;
         for (PlaceId placeId : placeIds) {
@@ -434,8 +457,7 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
                 int before = list.size();
                 list.removeIf(m ->
                         m.listKind() != ListKind.REVIEW
-                                && !(m.accountLabel().equals(excludedAccountLabel)
-                                        && m.listName().equals(excludedListName))
+                                && !m.listName().equals(excludedListName)
                                 && (sourceListName == null || m.listName().equals(sourceListName)));
                 removed += before - list.size();
             }
@@ -445,14 +467,30 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
 
     @Override
     public void bulkUpsertMemberships(
-            UserId userId,
-            List<PlaceId> placeIds,
-            String accountLabel,
-            String listName,
-            ListKind listKind) {
-        placeIds.forEach(placeId ->
-                upsertMembership(
-                        userId, placeId, accountLabel, listName, listKind, null, null, null, null));
+            UserId userId, List<PlaceId> placeIds, String listName, ListKind listKind) {
+        placeIds.forEach(placeId -> forceMembershipKind(placeId, listName, listKind));
+    }
+
+    private void forceMembershipKind(PlaceId placeId, String listName, ListKind listKind) {
+        List<StoredMembership> current =
+                memberships.computeIfAbsent(placeId, _ -> new ArrayList<>());
+        StoredMembership existing =
+                current.stream()
+                        .filter(m -> m.listName().equals(listName))
+                        .findFirst()
+                        .orElse(null);
+        current.removeIf(m -> m.listName().equals(listName));
+        current.add(
+                existing == null
+                        ? new StoredMembership(placeId, listName, listKind, null, null, null, null)
+                        : new StoredMembership(
+                                existing.placeId(),
+                                existing.listName(),
+                                listKind,
+                                existing.note(),
+                                existing.tags(),
+                                existing.sourceUrl(),
+                                existing.savedAt()));
     }
 
     @Override
@@ -460,24 +498,12 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
             UserId userId, PlaceId placeId, List<PlaceListMembershipTarget> targets) {
         Set<String> keep =
                 targets.stream()
-                        .map(t -> t.accountLabel() + "\u0000" + t.listName())
+                        .map(PlaceListMembershipTarget::listName)
                         .collect(Collectors.toSet());
         List<StoredMembership> current =
                 memberships.computeIfAbsent(placeId, _ -> new ArrayList<>());
-        current.removeIf(m ->
-                m.listKind() != ListKind.REVIEW
-                        && !keep.contains(m.accountLabel() + "\u0000" + m.listName()));
-        targets.forEach(t ->
-                upsertMembership(
-                        userId,
-                        placeId,
-                        t.accountLabel(),
-                        t.listName(),
-                        t.listKind(),
-                        null,
-                        null,
-                        null,
-                        null));
+        current.removeIf(m -> m.listKind() != ListKind.REVIEW && !keep.contains(m.listName()));
+        targets.forEach(t -> forceMembershipKind(placeId, t.listName(), t.listKind()));
     }
 
     @Override

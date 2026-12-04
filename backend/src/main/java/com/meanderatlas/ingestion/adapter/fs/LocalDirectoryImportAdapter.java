@@ -1,8 +1,8 @@
 package com.meanderatlas.ingestion.adapter.fs;
 
 import com.meanderatlas.ingestion.domain.TextNormalizer;
-import com.meanderatlas.ingestion.domain.source.AccountImportSource;
 import com.meanderatlas.ingestion.domain.source.DiscoveredImportFile;
+import com.meanderatlas.ingestion.domain.source.GoogleAccountImportSource;
 import com.meanderatlas.ingestion.domain.source.ImportFileKind;
 import com.meanderatlas.ingestion.domain.source.TripImportSourcePort;
 import com.meanderatlas.ingestion.domain.takeout.TakeoutCsvParser;
@@ -42,11 +42,11 @@ class LocalDirectoryImportAdapter implements TripImportSourcePort {
     }
 
     @Override
-    public List<AccountImportSource> discoverAccounts(@Nullable String accountFilter) {
+    public List<GoogleAccountImportSource> discoverAccounts(@Nullable String googleAccountFilter) {
         if (!Files.isDirectory(importsDir)) {
             return List.of();
         }
-        String normalizedFilter = TextNormalizer.trimToNull(accountFilter);
+        String normalizedFilter = TextNormalizer.trimToNull(googleAccountFilter);
         try (Stream<Path> accountDirs = Files.list(importsDir)) {
             return accountDirs
                     .filter(Files::isDirectory)
@@ -63,8 +63,8 @@ class LocalDirectoryImportAdapter implements TripImportSourcePort {
         }
     }
 
-    private Optional<AccountImportSource> scanAccountDirectory(Path accountDir) {
-        String accountLabel = accountDir.getFileName().toString();
+    private Optional<GoogleAccountImportSource> scanAccountDirectory(Path accountDir) {
+        String googleAccount = accountDir.getFileName().toString();
         try (Stream<Path> walk = Files.walk(accountDir)) {
             List<DiscoveredImportFile> files =
                     walk.filter(Files::isRegularFile)
@@ -77,7 +77,7 @@ class LocalDirectoryImportAdapter implements TripImportSourcePort {
                 return Optional.empty();
             }
             String sha256 = computeSha256(files);
-            return Optional.of(new AccountImportSource(accountLabel, sha256, files));
+            return Optional.of(new GoogleAccountImportSource(googleAccount, sha256, files));
         } catch (IOException ex) {
             throw new UncheckedIOException("Failed to scan account directory: " + accountDir, ex);
         }

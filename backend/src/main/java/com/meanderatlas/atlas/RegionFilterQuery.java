@@ -9,5 +9,4 @@ public record RegionFilterQuery(
         @Nullable String q,
         @Nullable DerivedRole derivedRole,
         List<PlaceCategory> categories,
-        @Nullable String account,
         List<String> lists) {}

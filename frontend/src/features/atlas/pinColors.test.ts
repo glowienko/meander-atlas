@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AccountListFacetView, AtlasPlaceView } from "../../api/client";
+import type { AtlasPlaceView, ListFacetView } from "../../api/client";
 import {
   CATEGORY_COLORS,
   FAVORITE_RING,
@@ -8,7 +8,7 @@ import {
   PAPER,
   STATUS_COLORS,
 } from "./atlasPalette";
-import { listKey, orderedListMemberships, pinPaint, toListPreferences } from "./pinColors";
+import { orderedListMemberships, pinPaint, toListPreferences } from "./pinColors";
 
 const PLACE: AtlasPlaceView = {
   id: "11111111-1111-1111-1111-111111111111",
@@ -28,15 +28,14 @@ const PLACE: AtlasPlaceView = {
 };
 
 function facet(
-  accountLabel: string,
   listName: string,
-  listKind: AccountListFacetView["listKind"],
-  overrides: Partial<AccountListFacetView> = {},
-): AccountListFacetView {
-  return { accountLabel, listName, listKind, placeCount: 1, hidden: false, ...overrides };
+  listKind: ListFacetView["listKind"],
+  overrides: Partial<ListFacetView> = {},
+): ListFacetView {
+  return { listName, listKind, placeCount: 1, hidden: false, ...overrides };
 }
 
-function preferences(...facets: AccountListFacetView[]) {
+function preferences(...facets: ListFacetView[]) {
   return toListPreferences(facets);
 }
 
@@ -45,15 +44,15 @@ describe("list pin colors", () => {
     const place: AtlasPlaceView = {
       ...PLACE,
       memberships: [
-        { accountLabel: "personal", listName: "Alpha", listKind: "CUSTOM" },
-        { accountLabel: "personal", listName: "Zeta", listKind: "STARRED" },
-        { accountLabel: "personal", listName: "Beta", listKind: "WANT_TO_GO" },
+        { listName: "Alpha", listKind: "CUSTOM" },
+        { listName: "Zeta", listKind: "STARRED" },
+        { listName: "Beta", listKind: "WANT_TO_GO" },
       ],
     };
     const prefs = preferences(
-      facet("personal", "Alpha", "CUSTOM"),
-      facet("personal", "Beta", "WANT_TO_GO"),
-      facet("personal", "Zeta", "STARRED"),
+      facet("Alpha", "CUSTOM"),
+      facet("Beta", "WANT_TO_GO"),
+      facet("Zeta", "STARRED"),
     );
 
     expect(orderedListMemberships(place, prefs).map((item) => item.listName)).toEqual([
@@ -62,8 +61,8 @@ describe("list pin colors", () => {
       "Alpha",
     ]);
     const paint = pinPaint(place, "list", prefs);
-    expect(paint.fill).toBe(fallbackListColor("personal", "Zeta"));
-    expect(paint.ring).toBe(fallbackListColor("personal", "Beta"));
+    expect(paint.fill).toBe(fallbackListColor("Zeta"));
+    expect(paint.ring).toBe(fallbackListColor("Beta"));
     expect(paint.strokeWidth).toBe(2.5);
   });
 
@@ -71,14 +70,11 @@ describe("list pin colors", () => {
     const place: AtlasPlaceView = {
       ...PLACE,
       memberships: [
-        { accountLabel: "personal", listName: "Starred B", listKind: "STARRED" },
-        { accountLabel: "personal", listName: "Starred A", listKind: "STARRED" },
+        { listName: "Starred B", listKind: "STARRED" },
+        { listName: "Starred A", listKind: "STARRED" },
       ],
     };
-    const prefs = preferences(
-      facet("personal", "Starred A", "STARRED"),
-      facet("personal", "Starred B", "STARRED"),
-    );
+    const prefs = preferences(facet("Starred A", "STARRED"), facet("Starred B", "STARRED"));
 
     expect(orderedListMemberships(place, prefs)[0]?.listName).toBe("Starred A");
   });
@@ -88,26 +84,26 @@ describe("list pin colors", () => {
       ...PLACE,
       visitStatus: "VISITED",
       memberships: [
-        { accountLabel: "personal", listName: "Secret", listKind: "STARRED" },
-        { accountLabel: "personal", listName: "Open", listKind: "CUSTOM" },
+        { listName: "Secret", listKind: "STARRED" },
+        { listName: "Open", listKind: "CUSTOM" },
       ],
     };
     const prefs = preferences(
-      facet("personal", "Secret", "STARRED", { hidden: true, colorHex: "#214C5A" }),
-      facet("personal", "Open", "CUSTOM"),
+      facet("Secret", "STARRED", { hidden: true, colorHex: "#214C5A" }),
+      facet("Open", "CUSTOM"),
     );
 
     const paint = pinPaint(place, "list", prefs);
-    expect(paint.fill).toBe(fallbackListColor("personal", "Open"));
+    expect(paint.fill).toBe(fallbackListColor("Open"));
     expect(paint.ring).toBe(PAPER);
     expect(paint.strokeWidth).toBe(1.5);
 
     const hiddenOnlyPlace: AtlasPlaceView = {
       ...place,
-      memberships: [{ accountLabel: "personal", listName: "Secret", listKind: "STARRED" }],
+      memberships: [{ listName: "Secret", listKind: "STARRED" }],
     };
     const onlyHidden = preferences(
-      facet("personal", "Secret", "STARRED", { hidden: true, colorHex: "#214C5A" }),
+      facet("Secret", "STARRED", { hidden: true, colorHex: "#214C5A" }),
     );
     expect(pinPaint(hiddenOnlyPlace, "list", onlyHidden)).toEqual({
       fill: STATUS_COLORS.VISITED,
@@ -116,17 +112,33 @@ describe("list pin colors", () => {
     });
   });
 
+  it("dedupes memberships by list name only", () => {
+    const place: AtlasPlaceView = {
+      ...PLACE,
+      memberships: [
+        { listName: "Starred", listKind: "STARRED", note: "first" },
+        { listName: "Starred", listKind: "STARRED", note: "second" },
+        { listName: "Ulubione", listKind: "FAVORITE" },
+      ],
+    };
+    const prefs = preferences(facet("Starred", "STARRED"), facet("Ulubione", "FAVORITE"));
+
+    const ordered = orderedListMemberships(place, prefs);
+    expect(ordered.map((item) => item.listName)).toEqual(["Starred", "Ulubione"]);
+    expect(ordered).toHaveLength(2);
+  });
+
   it("uses preference colors for fill and secondary ring", () => {
     const place: AtlasPlaceView = {
       ...PLACE,
       memberships: [
-        { accountLabel: "personal", listName: "Starred", listKind: "STARRED" },
-        { accountLabel: "secondary", listName: "Ulubione", listKind: "FAVORITE" },
+        { listName: "Starred", listKind: "STARRED" },
+        { listName: "Ulubione", listKind: "FAVORITE" },
       ],
     };
     const prefs = preferences(
-      facet("personal", "Starred", "STARRED", { colorHex: "#214C5A" }),
-      facet("secondary", "Ulubione", "FAVORITE", { colorHex: "#8c3b5a" }),
+      facet("Starred", "STARRED", { colorHex: "#214C5A" }),
+      facet("Ulubione", "FAVORITE", { colorHex: "#8c3b5a" }),
     );
 
     expect(pinPaint(place, "list", prefs)).toEqual({
@@ -134,7 +146,7 @@ describe("list pin colors", () => {
       ring: "#8c3b5a",
       strokeWidth: 2.5,
     });
-    expect(prefs.get(listKey("personal", "Starred"))?.colorHex).toBe("#214C5A");
+    expect(prefs.get("Starred")?.colorHex).toBe("#214C5A");
   });
 
   it("keeps status and category modes on their existing role semantics", () => {

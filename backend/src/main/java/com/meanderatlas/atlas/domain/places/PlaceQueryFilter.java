@@ -14,7 +14,6 @@ public record PlaceQueryFilter(
         @Nullable VisitStatus visitStatus,
         @Nullable DerivedRole derivedRole,
         List<PlaceCategory> categories,
-        @Nullable String account,
         List<String> lists,
         @Nullable String countryCode,
         @Nullable UUID admin1Id,
@@ -22,7 +21,6 @@ public record PlaceQueryFilter(
 
     public PlaceQueryFilter {
         q = RegionCodeNormalizer.trimToNull(q);
-        account = RegionCodeNormalizer.trimToNull(account);
         categories = FilterValues.normalizeCategories(categories);
         lists = FilterValues.normalizeLists(lists);
         countryCode = RegionCodeNormalizer.normalizeCountryCode(countryCode);
@@ -30,11 +28,10 @@ public record PlaceQueryFilter(
 
     public static PlaceQueryFilter forCountry(String countryCode) {
         return new PlaceQueryFilter(
-                null, null, null, List.of(), null, List.of(), countryCode, null, null);
+                null, null, null, List.of(), List.of(), countryCode, null, null);
     }
 
     public static PlaceQueryFilter forAdmin1(UUID admin1Id) {
-        return new PlaceQueryFilter(
-                null, null, null, List.of(), null, List.of(), null, admin1Id, null);
+        return new PlaceQueryFilter(null, null, null, List.of(), List.of(), null, admin1Id, null);
     }
 }

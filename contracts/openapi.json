@@ -148,13 +148,6 @@
           }
         }, {
           "in" : "query",
-          "name" : "account",
-          "required" : false,
-          "schema" : {
-            "type" : [ "string", "null" ]
-          }
-        }, {
-          "in" : "query",
           "name" : "list",
           "required" : false,
           "schema" : {
@@ -477,13 +470,6 @@
           }
         }, {
           "in" : "query",
-          "name" : "account",
-          "required" : false,
-          "schema" : {
-            "type" : [ "string", "null" ]
-          }
-        }, {
-          "in" : "query",
           "name" : "list",
           "required" : false,
           "schema" : {
@@ -704,7 +690,7 @@
         "operationId" : "importLocal",
         "parameters" : [ {
           "in" : "query",
-          "name" : "account",
+          "name" : "googleAccount",
           "required" : false,
           "schema" : {
             "type" : [ "string", "null" ]
@@ -775,9 +761,6 @@
       "AccountImportSummaryView" : {
         "type" : "object",
         "properties" : {
-          "accountLabel" : {
-            "type" : "string"
-          },
           "contentSha256" : {
             "type" : "string"
           },
@@ -788,6 +771,9 @@
           "discoveredFiles" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "googleAccount" : {
+            "type" : "string"
           },
           "importRecordsCreated" : {
             "type" : "integer",
@@ -825,33 +811,7 @@
             "format" : "int32"
           }
         },
-        "required" : [ "accountLabel", "contentSha256", "csvCidMatched", "discoveredFiles", "importRecordsCreated", "placesCreated", "placesMerged", "queuedResolutionJobs", "skipped", "timelineMarkedTriage", "timelineMatchedVisited", "timelineSkippedVisits", "timelineUnmatched" ]
-      },
-      "AccountListFacetView" : {
-        "type" : "object",
-        "properties" : {
-          "accountLabel" : {
-            "type" : "string"
-          },
-          "colorHex" : {
-            "type" : "string"
-          },
-          "hidden" : {
-            "type" : "boolean"
-          },
-          "listKind" : {
-            "type" : "string",
-            "enum" : [ "STARRED", "FAVORITE", "WANT_TO_GO", "CUSTOM", "REVIEW" ]
-          },
-          "listName" : {
-            "type" : "string"
-          },
-          "placeCount" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        },
-        "required" : [ "accountLabel", "hidden", "listKind", "listName", "placeCount" ]
+        "required" : [ "contentSha256", "csvCidMatched", "discoveredFiles", "googleAccount", "importRecordsCreated", "placesCreated", "placesMerged", "queuedResolutionJobs", "skipped", "timelineMarkedTriage", "timelineMatchedVisited", "timelineSkippedVisits", "timelineUnmatched" ]
       },
       "AtlasHealthView" : {
         "type" : "object",
@@ -975,12 +935,6 @@
       "AtlasStatsView" : {
         "type" : "object",
         "properties" : {
-          "accountLists" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/AccountListFacetView"
-            }
-          },
           "categories" : {
             "type" : "array",
             "items" : {
@@ -995,6 +949,12 @@
           },
           "earthLandCoverage" : {
             "$ref" : "#/components/schemas/EarthLandCoverageView"
+          },
+          "lists" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ListFacetView"
+            }
           },
           "needsTriagePlaces" : {
             "type" : "integer",
@@ -1035,7 +995,7 @@
             "format" : "int32"
           }
         },
-        "required" : [ "accountLists", "categories", "countries", "earthLandCoverage", "needsTriagePlaces", "topSubcategories", "totalMappedPlaces", "totalSavedAdmin1Regions", "totalSavedCountries", "unvisitedPlaces", "visitedAdmin1Regions", "visitedCountries", "visitedPlaces" ]
+        "required" : [ "categories", "countries", "earthLandCoverage", "lists", "needsTriagePlaces", "topSubcategories", "totalMappedPlaces", "totalSavedAdmin1Regions", "totalSavedCountries", "unvisitedPlaces", "visitedAdmin1Regions", "visitedCountries", "visitedPlaces" ]
       },
       "BoundarySeedResultView" : {
         "type" : "object",
@@ -1061,11 +1021,6 @@
       "BulkAssignListRequest" : {
         "type" : "object",
         "properties" : {
-          "accountLabel" : {
-            "type" : "string",
-            "maxLength" : 120,
-            "minLength" : 0
-          },
           "listKind" : {
             "type" : "string",
             "enum" : [ "STARRED", "FAVORITE", "WANT_TO_GO", "CUSTOM", "REVIEW" ]
@@ -1099,9 +1054,6 @@
       "BulkAssignListResultView" : {
         "type" : "object",
         "properties" : {
-          "accountLabel" : {
-            "type" : "string"
-          },
           "assignedCount" : {
             "type" : "integer",
             "format" : "int32"
@@ -1118,7 +1070,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "accountLabel", "assignedCount", "listKind", "removedCount", "targetListName" ]
+        "required" : [ "assignedCount", "listKind", "removedCount", "targetListName" ]
       },
       "BulkVisitStatusRequest" : {
         "type" : "object",
@@ -1324,14 +1276,32 @@
         },
         "required" : [ "accounts", "approximatePlaceCount", "completedBatches", "enrichedPlaceCount", "enrichmentRunning", "failedOrUnresolvableCount", "pendingCoordinateLookupCount", "pendingEnrichmentCount", "pendingResolutionCount", "retryableFailureCount" ]
       },
+      "ListFacetView" : {
+        "type" : "object",
+        "properties" : {
+          "colorHex" : {
+            "type" : "string"
+          },
+          "hidden" : {
+            "type" : "boolean"
+          },
+          "listKind" : {
+            "type" : "string",
+            "enum" : [ "STARRED", "FAVORITE", "WANT_TO_GO", "CUSTOM", "REVIEW" ]
+          },
+          "listName" : {
+            "type" : "string"
+          },
+          "placeCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "hidden", "listKind", "listName", "placeCount" ]
+      },
       "ListPreferenceRequest" : {
         "type" : "object",
         "properties" : {
-          "accountLabel" : {
-            "type" : "string",
-            "maxLength" : 120,
-            "minLength" : 0
-          },
           "colorHex" : {
             "type" : "string",
             "pattern" : "^#[0-9A-Fa-f]{6}$"
@@ -1345,14 +1315,11 @@
             "minLength" : 0
           }
         },
-        "required" : [ "accountLabel", "listName" ]
+        "required" : [ "listName" ]
       },
       "ListPreferenceView" : {
         "type" : "object",
         "properties" : {
-          "accountLabel" : {
-            "type" : "string"
-          },
           "colorHex" : {
             "type" : "string"
           },
@@ -1362,7 +1329,8 @@
           "listName" : {
             "type" : "string"
           }
-        }
+        },
+        "required" : [ "hidden", "listName" ]
       },
       "LocalImportSummaryView" : {
         "type" : "object",
@@ -1462,11 +1430,6 @@
       "PlaceListEntryRequest" : {
         "type" : "object",
         "properties" : {
-          "accountLabel" : {
-            "type" : "string",
-            "maxLength" : 120,
-            "minLength" : 0
-          },
           "listKind" : {
             "type" : "string",
             "enum" : [ "STARRED", "FAVORITE", "WANT_TO_GO", "CUSTOM", "REVIEW" ]
@@ -1502,9 +1465,6 @@
       "PlaceMembershipView" : {
         "type" : "object",
         "properties" : {
-          "accountLabel" : {
-            "type" : "string"
-          },
           "listKind" : {
             "type" : "string",
             "enum" : [ "STARRED", "FAVORITE", "WANT_TO_GO", "CUSTOM", "REVIEW" ]
@@ -1526,7 +1486,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "accountLabel", "listKind", "listName" ]
+        "required" : [ "listKind", "listName" ]
       },
       "PlaceNoteStateView" : {
         "type" : "object",

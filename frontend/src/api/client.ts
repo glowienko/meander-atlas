@@ -7,7 +7,7 @@ export type AtlasPlacesResponse = components["schemas"]["AtlasPlacesResponse"];
 export type RegionSummaryView = components["schemas"]["RegionSummaryView"];
 export type RegionDossierView = components["schemas"]["RegionDossierView"];
 export type AtlasStatsView = components["schemas"]["AtlasStatsView"];
-export type AccountListFacetView = components["schemas"]["AccountListFacetView"];
+export type ListFacetView = components["schemas"]["ListFacetView"];
 export type CategoryStatView = components["schemas"]["CategoryStatView"];
 export type ListPreferenceRequest = components["schemas"]["ListPreferenceRequest"];
 export type ListPreferenceView = components["schemas"]["ListPreferenceView"];
@@ -19,7 +19,7 @@ export type PlaceListEntryRequest = components["schemas"]["PlaceListEntryRequest
 export type BulkAssignListRequest = components["schemas"]["BulkAssignListRequest"];
 export type BulkAssignListResultView = components["schemas"]["BulkAssignListResultView"];
 export type ListAssignMode = BulkAssignListRequest["mode"];
-export type ListKind = AccountListFacetView["listKind"];
+export type ListKind = ListFacetView["listKind"];
 export type BulkVisitStatusResultView = components["schemas"]["BulkVisitStatusResultView"];
 export type RestoreVisitStatesResultView = components["schemas"]["RestoreVisitStatesResultView"];
 export type VisitStateSnapshotView = components["schemas"]["VisitStateSnapshotView"];
@@ -38,7 +38,6 @@ export interface AtlasFilterParams {
   visitStatus?: VisitStatus | "";
   derivedRole?: DerivedRole | "";
   categories?: PlaceCategory[];
-  account?: string;
   lists?: string[];
   countryCode?: string;
 }
@@ -70,7 +69,6 @@ export async function fetchAtlasPlaces(filters: AtlasFilterParams): Promise<Atla
           visitStatus: nonEmptyEnum(filters.visitStatus),
           derivedRole: nonEmptyEnum(filters.derivedRole),
           category: filters.categories,
-          account: nonEmpty(filters.account),
           list: filters.lists,
           countryCode: nonEmpty(filters.countryCode),
         },
@@ -94,7 +92,6 @@ export async function fetchRegionSummaries(
           q: nonEmpty(filters.q),
           derivedRole: nonEmptyEnum(filters.derivedRole),
           category: filters.categories,
-          account: nonEmpty(filters.account),
           list: filters.lists,
         },
       },
@@ -198,7 +195,6 @@ export async function postBulkAssignList(
   return {
     assignedCount: sum(results.map((result) => result.assignedCount)),
     removedCount: sum(results.map((result) => result.removedCount)),
-    accountLabel: first?.accountLabel ?? request.accountLabel ?? "personal",
     targetListName: first?.targetListName ?? request.targetListName,
     listKind: first?.listKind ?? request.listKind ?? "CUSTOM",
   };

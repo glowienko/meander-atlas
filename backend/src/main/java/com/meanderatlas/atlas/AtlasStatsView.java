@@ -17,4 +17,4 @@ public record AtlasStatsView(
         @NotNull EarthLandCoverageView earthLandCoverage,
         @NotNull List<CategoryStatView> categories,
         @NotNull List<SubcategoryStatView> topSubcategories,
-        @NotNull List<AccountListFacetView> accountLists) {}
+        @NotNull List<ListFacetView> lists) {}

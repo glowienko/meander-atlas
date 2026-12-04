@@ -48,7 +48,6 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                 filter.q(),
                 filter.derivedRole(),
                 filter.categories(),
-                filter.account(),
                 filter.lists());
 
         RegionGrouping grouping =
@@ -277,13 +276,12 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                                         rs.getInt("total_count"),
                                         rs.getInt("visited_count")));
 
-        List<AtlasStats.AccountListCount> accountLists =
+        List<AtlasStats.ListCount> lists =
                 jdbcTemplate.query(
                         """
                         SELECT
-                            pm.account_label,
                             pm.list_name,
-                            pm.list_kind,
+                            (ARRAY_AGG(pm.list_kind ORDER BY %s DESC))[1] AS list_kind,
                             COUNT(*)::int AS place_count,
                             lp.color_hex,
                             COALESCE(lp.hidden, FALSE) AS hidden
@@ -291,19 +289,17 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                         JOIN places p ON p.id = pm.place_id
                         LEFT JOIN list_preferences lp
                           ON lp.user_id = pm.user_id
-                         AND lp.account_label = pm.account_label
                          AND lp.list_name = pm.list_name
                         WHERE pm.user_id = :userId
                           AND p.user_id = :userId
                           AND p.geom IS NOT NULL
-                        GROUP BY
-                            pm.account_label, pm.list_name, pm.list_kind, lp.color_hex, lp.hidden
-                        ORDER BY place_count DESC, pm.account_label ASC, pm.list_name ASC
-                        """,
+                        GROUP BY pm.list_name, lp.color_hex, lp.hidden
+                        ORDER BY place_count DESC, pm.list_name ASC
+                        """
+                                .formatted(ListKindRankSql.rankOf("pm.list_kind")),
                         Map.of("userId", userId.value()),
                         (rs, _) ->
-                                new AtlasStats.AccountListCount(
-                                        JdbcRowReaders.requiredString(rs, "account_label"),
+                                new AtlasStats.ListCount(
                                         JdbcRowReaders.requiredString(rs, "list_name"),
                                         ListKind.valueOf(
                                                 JdbcRowReaders.requiredString(rs, "list_kind")),
@@ -324,7 +320,7 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                 fetchEarthLandCoverage(userId),
                 categories,
                 topSubcategories,
-                accountLists);
+                lists);
     }
 
     private List<AtlasStats.CountryCount> fetchCountryCounts(UserId userId) {

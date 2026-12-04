@@ -43,10 +43,7 @@ public class UpdatePlaceLists {
                         .map(UpdatePlaceLists::toTarget)
                         .collect(
                                 Collectors.toUnmodifiableMap(
-                                        target ->
-                                                target.accountLabel()
-                                                        + "\u0000"
-                                                        + target.listName(),
+                                        PlaceListMembershipTarget::listName,
                                         Function.identity(),
                                         (first, _) -> first))
                         .values()
@@ -65,7 +62,6 @@ public class UpdatePlaceLists {
 
     private static PlaceListMembershipTarget toTarget(PlaceListEntryRequest entry) {
         return new PlaceListMembershipTarget(
-                BulkAssignPlacesToList.resolveAccountLabel(entry.accountLabel()),
                 BulkAssignPlacesToList.requireNonBlank(entry.listName(), "listName"),
                 BulkAssignPlacesToList.resolveEditableListKind(entry.listKind()));
     }

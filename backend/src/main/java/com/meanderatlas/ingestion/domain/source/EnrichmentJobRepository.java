@@ -40,7 +40,7 @@ public interface EnrichmentJobRepository {
     record PendingCoordinateJob(
             UUID jobId,
             UUID importRecordId,
-            String accountLabel,
+            String googleAccount,
             ImportRecordKind recordType,
             @Nullable String rawTitle,
             @Nullable String rawUrl,

@@ -12,7 +12,6 @@ public record AtlasPlaceFilterQuery(
         @Nullable VisitStatus visitStatus,
         @Nullable DerivedRole derivedRole,
         List<PlaceCategory> categories,
-        @Nullable String account,
         List<String> lists,
         @Nullable String countryCode,
         @Nullable UUID admin1Id,

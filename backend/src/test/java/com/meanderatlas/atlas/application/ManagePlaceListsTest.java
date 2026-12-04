@@ -33,35 +33,11 @@ class ManagePlaceListsTest {
         PlaceId castleId = insertPlace(repo, "Wawel Castle", PlaceCategory.LANDMARK);
         PlaceId hotelId = insertPlace(repo, "Boutique Hotel", PlaceCategory.HOTEL);
         repo.upsertMembership(
-                USER_ID,
-                castleId,
-                "personal",
-                "Want to go",
-                ListKind.WANT_TO_GO,
-                null,
-                null,
-                null,
-                null);
+                USER_ID, castleId, "Want to go", ListKind.WANT_TO_GO, null, null, null, null);
         repo.upsertMembership(
-                USER_ID,
-                castleId,
-                "personal",
-                "Reviews",
-                ListKind.REVIEW,
-                "Great!",
-                null,
-                null,
-                null);
+                USER_ID, castleId, "Reviews", ListKind.REVIEW, "Great!", null, null, null);
         repo.upsertMembership(
-                USER_ID,
-                hotelId,
-                "personal",
-                "Want to go",
-                ListKind.WANT_TO_GO,
-                null,
-                null,
-                null,
-                null);
+                USER_ID, hotelId, "Want to go", ListKind.WANT_TO_GO, null, null, null, null);
 
         BulkAssignPlacesToList useCase = new BulkAssignPlacesToList(repo, () -> USER_ID);
 
@@ -72,16 +48,28 @@ class ManagePlaceListsTest {
                                 "  Krakow Weekend  ",
                                 ListKind.CUSTOM,
                                 ListAssignMode.ADD,
-                                null,
                                 null));
         assertThat(added.assignedCount()).isEqualTo(2);
         assertThat(added.removedCount()).isZero();
-        assertThat(added.accountLabel()).isEqualTo("personal");
         assertThat(added.targetListName()).isEqualTo("Krakow Weekend");
         assertThat(added.listKind()).isEqualTo(ListKind.CUSTOM);
         assertThat(repo.membershipsOf(castleId))
                 .extracting("listName")
                 .containsExactlyInAnyOrder("Want to go", "Reviews", "Krakow Weekend");
+
+        BulkAssignListResultView downgraded =
+                useCase.execute(
+                        new BulkAssignListRequest(
+                                List.of(hotelId.value()),
+                                "Want to go",
+                                ListKind.CUSTOM,
+                                ListAssignMode.ADD,
+                                null));
+        assertThat(downgraded.listKind()).isEqualTo(ListKind.CUSTOM);
+        assertThat(repo.membershipsOf(hotelId))
+                .filteredOn(m -> m.listName().equals("Want to go"))
+                .singleElement()
+                .satisfies(m -> assertThat(m.listKind()).isEqualTo(ListKind.CUSTOM));
 
         BulkAssignListResultView moved =
                 useCase.execute(
@@ -90,8 +78,7 @@ class ManagePlaceListsTest {
                                 "Starred Stays",
                                 ListKind.STARRED,
                                 ListAssignMode.MOVE,
-                                null,
-                                "personal"));
+                                null));
         assertThat(moved.assignedCount()).isEqualTo(2);
         assertThat(moved.removedCount()).isEqualTo(4);
         assertThat(repo.membershipsOf(castleId))
@@ -106,17 +93,9 @@ class ManagePlaceListsTest {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
         PlaceId placeId = insertPlace(repo, "Cafe Camelot", PlaceCategory.CAFE_BAR);
         repo.upsertMembership(
-                USER_ID,
-                placeId,
-                "personal",
-                "Want to go",
-                ListKind.WANT_TO_GO,
-                null,
-                null,
-                null,
-                null);
+                USER_ID, placeId, "Want to go", ListKind.WANT_TO_GO, null, null, null, null);
         repo.upsertMembership(
-                USER_ID, placeId, "personal", "Reviews", ListKind.REVIEW, "Nice", null, null, null);
+                USER_ID, placeId, "Reviews", ListKind.REVIEW, "Nice", null, null, null);
 
         UpdatePlaceLists useCase = new UpdatePlaceLists(repo, () -> USER_ID);
         PlaceListsStateView updated =
@@ -124,18 +103,27 @@ class ManagePlaceListsTest {
                         placeId.value(),
                         new UpdatePlaceListsRequest(
                                 List.of(
+                                        new PlaceListEntryRequest("Favorites", ListKind.FAVORITE),
+                                        new PlaceListEntryRequest("Favorites", ListKind.FAVORITE),
                                         new PlaceListEntryRequest(
-                                                "Favorites", ListKind.FAVORITE, null),
-                                        new PlaceListEntryRequest(
-                                                "Favorites", ListKind.FAVORITE, "personal"),
-                                        new PlaceListEntryRequest(
-                                                "Poland Cafes", ListKind.CUSTOM, "personal"))));
+                                                "Poland Cafes", ListKind.CUSTOM))));
 
         assertThat(updated.placeId()).isEqualTo(placeId.value());
         assertThat(updated.derivedRole()).isEqualTo(DerivedRole.FAVORITE);
         assertThat(updated.memberships())
                 .extracting("listName")
                 .containsExactlyInAnyOrder("Reviews", "Favorites", "Poland Cafes");
+
+        PlaceListsStateView downgraded =
+                useCase.execute(
+                        placeId.value(),
+                        new UpdatePlaceListsRequest(
+                                List.of(new PlaceListEntryRequest("Favorites", ListKind.CUSTOM))));
+        assertThat(downgraded.memberships())
+                .filteredOn(m -> m.listName().equals("Favorites"))
+                .singleElement()
+                .satisfies(m -> assertThat(m.listKind()).isEqualTo(ListKind.CUSTOM));
+        assertThat(downgraded.derivedRole()).isEqualTo(DerivedRole.BACKLOG);
 
         assertThatThrownBy(() ->
                         useCase.execute(UUID.randomUUID(), new UpdatePlaceListsRequest(List.of())))
@@ -146,7 +134,7 @@ class ManagePlaceListsTest {
                                 new UpdatePlaceListsRequest(
                                         List.of(
                                                 new PlaceListEntryRequest(
-                                                        "   ", ListKind.CUSTOM, null)))))
+                                                        "   ", ListKind.CUSTOM)))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

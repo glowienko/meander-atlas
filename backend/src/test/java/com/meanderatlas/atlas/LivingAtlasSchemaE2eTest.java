@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +45,8 @@ class LivingAtlasSchemaE2eTest {
                     "uq_places_user_google_cid",
                     "idx_resolution_jobs_pending_queue",
                     "idx_resolution_jobs_type_status_next_run",
-                    "uq_resolution_jobs_active_enrichment");
+                    "uq_resolution_jobs_active_enrichment",
+                    "idx_place_memberships_user_list");
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final double KRAKOW_LNG = 19.935412;
@@ -55,6 +57,16 @@ class LivingAtlasSchemaE2eTest {
             "MULTIPOLYGON(((19.0 49.5, 21.0 49.5, 21.0 50.5, 19.0 50.5, 19.0 49.5)))";
 
     @Autowired private NamedParameterJdbcTemplate jdbc;
+
+    @AfterEach
+    void cleanupTestRows() {
+        jdbc.update("DELETE FROM places WHERE user_id = :userId", Map.of("userId", USER_ID));
+        jdbc.update(
+                "DELETE FROM import_batches WHERE user_id = :userId", Map.of("userId", USER_ID));
+        jdbc.update(
+                "DELETE FROM region_boundaries WHERE code IN (:codes)",
+                Map.of("codes", List.of("PL-12", "PL-KRK")));
+    }
 
     @Test
     void migratesAllLivingAtlasTablesIndexesAndPgTrgm() {
@@ -89,6 +101,161 @@ class LivingAtlasSchemaE2eTest {
         assertThat(actualTables).containsExactlyInAnyOrderElementsOf(EXPECTED_TABLES);
         assertThat(actualIndexes).containsExactlyInAnyOrderElementsOf(EXPECTED_INDEXES);
         assertThat(trigramScore).isNotNull().isGreaterThanOrEqualTo(MIN_SIMILARITY);
+    }
+
+    @Test
+    void unifiesListsPerUserAndKeepsProvenanceOnlyOnImports() {
+        assertThat(columnsOf("place_memberships"))
+                .containsExactlyInAnyOrder(
+                        "id",
+                        "place_id",
+                        "user_id",
+                        "list_name",
+                        "list_kind",
+                        "note",
+                        "tags",
+                        "source_url",
+                        "saved_at");
+        assertThat(columnsOf("list_preferences"))
+                .containsExactlyInAnyOrder(
+                        "user_id", "list_name", "color_hex", "hidden", "updated_at");
+        assertThat(columnsOf("import_batches")).contains("google_account");
+        assertThat(columnsOf("import_records")).contains("google_account");
+        assertThat(columnsOf("place_memberships"))
+                .doesNotContain("account", "account_label", "google_account");
+        assertThat(columnsOf("list_preferences"))
+                .doesNotContain("account", "account_label", "google_account");
+        assertThat(columnsOf("import_batches")).doesNotContain("account_label");
+        assertThat(columnsOf("import_records")).doesNotContain("account_label");
+
+        assertThat(
+                        uniqueKeyColumns(
+                                "place_memberships", "place_memberships_place_id_list_name_key"))
+                .containsExactly("place_id", "list_name");
+        assertThat(
+                        uniqueKeyColumns(
+                                "import_batches",
+                                "import_batches_user_id_google_account_content_sha256_key"))
+                .containsExactly("user_id", "google_account", "content_sha256");
+        assertThat(indexExists("idx_place_memberships_user_account")).isFalse();
+        assertThat(constraintExists("place_memberships_place_id_account_label_list_name_key"))
+                .isFalse();
+        assertThat(indexExists("idx_place_memberships_user_list")).isTrue();
+
+        UUID placeId = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO places
+                    (id, user_id, canonical_name, geom, coord_source,
+                     category, category_source, derived_role)
+                VALUES
+                    (:id, :userId, 'Unified List Place',
+                     ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), 'TAKEOUT',
+                     'LANDMARK', 'HEURISTIC', 'MUST_SEE')
+                """,
+                Map.of("id", placeId, "userId", USER_ID, "lng", KRAKOW_LNG, "lat", KRAKOW_LAT));
+        jdbc.update(
+                """
+                INSERT INTO place_memberships
+                    (id, place_id, user_id, list_name, list_kind)
+                VALUES
+                    (:id, :placeId, :userId, 'Want to go', 'WANT_TO_GO')
+                """,
+                Map.of("id", UUID.randomUUID(), "placeId", placeId, "userId", USER_ID));
+
+        assertThatThrownBy(() ->
+                        jdbc.update(
+                                """
+                                INSERT INTO place_memberships
+                                    (id, place_id, user_id, list_name, list_kind)
+                                VALUES
+                                    (:id, :placeId, :userId, 'Want to go', 'STARRED')
+                                """,
+                                Map.of(
+                                        "id", UUID.randomUUID(),
+                                        "placeId", placeId,
+                                        "userId", USER_ID)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        UUID batchId = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO import_batches
+                    (id, user_id, google_account, content_sha256, source_type, status, record_count)
+                VALUES
+                    (:id, :userId, 'schema-import-a', 'sha256-unified', 'LOCAL_DIRECTORY', 'COMPLETED', 1)
+                """,
+                Map.of("id", batchId, "userId", USER_ID));
+
+        assertThatThrownBy(() ->
+                        jdbc.update(
+                                """
+                                INSERT INTO import_batches
+                                    (id, user_id, google_account, content_sha256, source_type, status, record_count)
+                                VALUES
+                                    (:id, :userId, 'schema-import-a', 'sha256-unified', 'LOCAL_DIRECTORY', 'COMPLETED', 1)
+                                """,
+                                Map.of("id", UUID.randomUUID(), "userId", USER_ID)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private boolean indexExists(String indexName) {
+        Integer count =
+                jdbc.queryForObject(
+                        """
+                        SELECT COUNT(*)::int
+                        FROM pg_indexes
+                        WHERE schemaname = 'public'
+                          AND indexname = :indexName
+                        """,
+                        Map.of("indexName", indexName),
+                        Integer.class);
+        return count != null && count > 0;
+    }
+
+    private boolean constraintExists(String constraintName) {
+        Integer count =
+                jdbc.queryForObject(
+                        """
+                        SELECT COUNT(*)::int
+                        FROM information_schema.table_constraints
+                        WHERE constraint_schema = 'public'
+                          AND constraint_name = :constraintName
+                        """,
+                        Map.of("constraintName", constraintName),
+                        Integer.class);
+        return count != null && count > 0;
+    }
+
+    private List<@Nullable String> columnsOf(String tableName) {
+        return jdbc.queryForList(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = :tableName
+                ORDER BY ordinal_position
+                """,
+                Map.of("tableName", tableName),
+                String.class);
+    }
+
+    private List<@Nullable String> uniqueKeyColumns(String tableName, String constraintName) {
+        return jdbc.queryForList(
+                """
+                SELECT kcu.column_name
+                FROM information_schema.table_constraints tc
+                JOIN information_schema.key_column_usage kcu
+                  ON kcu.constraint_name = tc.constraint_name
+                 AND kcu.table_schema = tc.table_schema
+                WHERE tc.constraint_type = 'UNIQUE'
+                  AND tc.table_schema = 'public'
+                  AND tc.table_name = :tableName
+                  AND tc.constraint_name = :constraintName
+                ORDER BY kcu.ordinal_position
+                """,
+                Map.of("tableName", tableName, "constraintName", constraintName),
+                String.class);
     }
 
     @Test
@@ -161,16 +328,16 @@ class LivingAtlasSchemaE2eTest {
         jdbc.update(
                 """
                 INSERT INTO place_memberships
-                    (id, place_id, user_id, account_label, list_name, list_kind)
+                    (id, place_id, user_id, list_name, list_kind)
                 VALUES
-                    (:id, :placeId, :userId, 'account-1', 'Starred', 'STARRED')
+                    (:id, :placeId, :userId, 'Starred', 'STARRED')
                 """,
                 Map.of("id", UUID.randomUUID(), "placeId", placeId, "userId", USER_ID));
 
         jdbc.update(
                 """
                 INSERT INTO import_batches
-                    (id, user_id, account_label, content_sha256, source_type, status, record_count)
+                    (id, user_id, google_account, content_sha256, source_type, status, record_count)
                 VALUES
                     (:id, :userId, 'account-1', 'sha256-schema-test', 'LOCAL_DIRECTORY', 'COMPLETED', 1)
                 """,
@@ -179,7 +346,7 @@ class LivingAtlasSchemaE2eTest {
         jdbc.update(
                 """
                 INSERT INTO import_records
-                    (id, batch_id, user_id, account_label, record_type, source_file, payload_json)
+                    (id, batch_id, user_id, google_account, record_type, source_file, payload_json)
                 VALUES
                     (:id, :batchId, :userId, 'account-1', 'SAVED_CSV', 'Want to go.csv', '{}'::jsonb)
                 """,

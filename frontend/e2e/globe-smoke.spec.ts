@@ -473,6 +473,20 @@ test.describe
       await expect(page.getByTestId("places-count-badge")).toHaveText(`${polishCount} pins`);
       await page.keyboard.press("Escape");
 
+      await page.goto(
+        "/?region=PL&regionLevel=COUNTRY&list=Chc%C4%99+odwiedzi%C4%87&account=legacy",
+        { waitUntil: "domcontentloaded" },
+      );
+      await waitForMapReady(page);
+      await expect(page).not.toHaveURL(/account=/);
+      const legacyAccountCount = await page.getByTestId("places-count-badge").textContent();
+      await page.goto("/?region=PL&regionLevel=COUNTRY&list=Chc%C4%99+odwiedzi%C4%87", {
+        waitUntil: "domcontentloaded",
+      });
+      await waitForMapReady(page);
+      await expect(page.getByTestId("places-count-badge")).toHaveText(legacyAccountCount ?? "");
+      await expect(page.getByTestId("places-count-badge")).not.toHaveText("0 pins");
+
       await page.goto("/?region=PL&regionLevel=COUNTRY", { waitUntil: "domcontentloaded" });
       await waitForMapReady(page);
       await page

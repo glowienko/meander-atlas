@@ -17,7 +17,6 @@ public record AttachCsvMembershipCommand(
         PlaceCategory category,
         @Nullable String subcategory,
         CategorySource categorySource,
-        String accountLabel,
         String listName,
         ListKind listKind,
         @Nullable String note,
@@ -32,7 +31,6 @@ public record AttachCsvMembershipCommand(
         Objects.requireNonNull(canonicalName, "canonicalName must not be null");
         Objects.requireNonNull(category, "category must not be null");
         Objects.requireNonNull(categorySource, "categorySource must not be null");
-        Objects.requireNonNull(accountLabel, "accountLabel must not be null");
         Objects.requireNonNull(listName, "listName must not be null");
         Objects.requireNonNull(listKind, "listKind must not be null");
     }

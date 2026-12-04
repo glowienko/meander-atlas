@@ -7,7 +7,6 @@ import org.jspecify.annotations.Nullable;
 
 public record StoredMembership(
         PlaceId placeId,
-        String accountLabel,
         String listName,
         ListKind listKind,
         @Nullable String note,
