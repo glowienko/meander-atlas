@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,6 +57,16 @@ class LivingAtlasSchemaE2eTest {
             "MULTIPOLYGON(((19.0 49.5, 21.0 49.5, 21.0 50.5, 19.0 50.5, 19.0 49.5)))";
 
     @Autowired private NamedParameterJdbcTemplate jdbc;
+
+    @AfterEach
+    void cleanupTestRows() {
+        jdbc.update("DELETE FROM places WHERE user_id = :userId", Map.of("userId", USER_ID));
+        jdbc.update(
+                "DELETE FROM import_batches WHERE user_id = :userId", Map.of("userId", USER_ID));
+        jdbc.update(
+                "DELETE FROM region_boundaries WHERE code IN (:codes)",
+                Map.of("codes", List.of("PL-12", "PL-KRK")));
+    }
 
     @Test
     void migratesAllLivingAtlasTablesIndexesAndPgTrgm() {

@@ -183,7 +183,7 @@ public class ImportLocalDirectory {
                 parsed.savedPlaces().stream()
                         .map(entry ->
                                 upsertTakeoutPlace(
-                                        savedDraft(account.googleAccount(), entry),
+                                        savedDraft(entry),
                                         entry.place().coordinates(),
                                         entry.place().countryCode()))
                         .toList();
@@ -193,7 +193,7 @@ public class ImportLocalDirectory {
                         .filter(review -> review.coordinates() != null)
                         .map(review ->
                                 upsertTakeoutPlace(
-                                        reviewDraft(account.googleAccount(), review),
+                                        reviewDraft(review),
                                         Objects.requireNonNull(review.coordinates()),
                                         review.countryCode()))
                         .toList();
@@ -214,7 +214,6 @@ public class ImportLocalDirectory {
     }
 
     private Pass2AccountState runPass2ReconcileLinks(UserId userId, Pass1AccountState state) {
-        String googleAccount = state.account().googleAccount();
         ParsedAccountData parsed = state.parsed();
 
         List<ReconciledRecord> coordlessReviewOutcomes =
@@ -223,16 +222,14 @@ public class ImportLocalDirectory {
                         .map(entry ->
                                 new ReconciledRecord(
                                         entry.recordId(),
-                                        resolver.resolve(reviewDraft(googleAccount, entry.review()))
-                                                .orElse(null)))
+                                        resolver.resolve(reviewDraft(entry.review())).orElse(null)))
                         .toList();
         List<ReconciledRecord> csvOutcomes =
                 parsed.csvRows().stream()
                         .map(entry ->
                                 new ReconciledRecord(
                                         entry.recordId(),
-                                        resolver.resolve(csvDraft(googleAccount, entry.row()))
-                                                .orElse(null)))
+                                        resolver.resolve(csvDraft(entry.row())).orElse(null)))
                         .toList();
         List<ReconciledRecord> allOutcomes =
                 Stream.concat(coordlessReviewOutcomes.stream(), csvOutcomes.stream()).toList();
@@ -334,10 +331,9 @@ public class ImportLocalDirectory {
                 draft.toUpsertCommand(coordinates, CoordSource.TAKEOUT, countryCode, null));
     }
 
-    private static ImportedPlaceDraft savedDraft(String googleAccount, SavedPlaceEntry entry) {
+    private static ImportedPlaceDraft savedDraft(SavedPlaceEntry entry) {
         ParsedSavedPlace place = entry.place();
         return ImportedPlaceDraft.saved(
-                googleAccount,
                 place.name(),
                 place.googleMapsUrl(),
                 ImportedPlaceDraft.cidBits(place.googleCid()),
@@ -348,9 +344,8 @@ public class ImportLocalDirectory {
                 place.savedAt());
     }
 
-    private static ImportedPlaceDraft csvDraft(String googleAccount, ParsedSavedCsvRow row) {
+    private static ImportedPlaceDraft csvDraft(ParsedSavedCsvRow row) {
         return ImportedPlaceDraft.saved(
-                googleAccount,
                 row.title(),
                 row.url(),
                 ImportedPlaceDraft.cidBits(row.googleCid()),
@@ -361,9 +356,8 @@ public class ImportLocalDirectory {
                 null);
     }
 
-    private static ImportedPlaceDraft reviewDraft(String googleAccount, ParsedReview review) {
+    private static ImportedPlaceDraft reviewDraft(ParsedReview review) {
         return ImportedPlaceDraft.review(
-                googleAccount,
                 review.name(),
                 review.reviewText(),
                 review.googleMapsUrl(),

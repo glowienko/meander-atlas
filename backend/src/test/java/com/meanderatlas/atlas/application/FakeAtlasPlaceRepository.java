@@ -468,8 +468,29 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
     @Override
     public void bulkUpsertMemberships(
             UserId userId, List<PlaceId> placeIds, String listName, ListKind listKind) {
-        placeIds.forEach(placeId ->
-                upsertMembership(userId, placeId, listName, listKind, null, null, null, null));
+        placeIds.forEach(placeId -> forceMembershipKind(placeId, listName, listKind));
+    }
+
+    private void forceMembershipKind(PlaceId placeId, String listName, ListKind listKind) {
+        List<StoredMembership> current =
+                memberships.computeIfAbsent(placeId, _ -> new ArrayList<>());
+        StoredMembership existing =
+                current.stream()
+                        .filter(m -> m.listName().equals(listName))
+                        .findFirst()
+                        .orElse(null);
+        current.removeIf(m -> m.listName().equals(listName));
+        current.add(
+                existing == null
+                        ? new StoredMembership(placeId, listName, listKind, null, null, null, null)
+                        : new StoredMembership(
+                                existing.placeId(),
+                                existing.listName(),
+                                listKind,
+                                existing.note(),
+                                existing.tags(),
+                                existing.sourceUrl(),
+                                existing.savedAt()));
     }
 
     @Override
@@ -482,9 +503,7 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
         List<StoredMembership> current =
                 memberships.computeIfAbsent(placeId, _ -> new ArrayList<>());
         current.removeIf(m -> m.listKind() != ListKind.REVIEW && !keep.contains(m.listName()));
-        targets.forEach(t ->
-                upsertMembership(
-                        userId, placeId, t.listName(), t.listKind(), null, null, null, null));
+        targets.forEach(t -> forceMembershipKind(placeId, t.listName(), t.listKind()));
     }
 
     @Override

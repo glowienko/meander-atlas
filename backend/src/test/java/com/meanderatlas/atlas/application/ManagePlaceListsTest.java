@@ -57,6 +57,20 @@ class ManagePlaceListsTest {
                 .extracting("listName")
                 .containsExactlyInAnyOrder("Want to go", "Reviews", "Krakow Weekend");
 
+        BulkAssignListResultView downgraded =
+                useCase.execute(
+                        new BulkAssignListRequest(
+                                List.of(hotelId.value()),
+                                "Want to go",
+                                ListKind.CUSTOM,
+                                ListAssignMode.ADD,
+                                null));
+        assertThat(downgraded.listKind()).isEqualTo(ListKind.CUSTOM);
+        assertThat(repo.membershipsOf(hotelId))
+                .filteredOn(m -> m.listName().equals("Want to go"))
+                .singleElement()
+                .satisfies(m -> assertThat(m.listKind()).isEqualTo(ListKind.CUSTOM));
+
         BulkAssignListResultView moved =
                 useCase.execute(
                         new BulkAssignListRequest(
@@ -99,6 +113,17 @@ class ManagePlaceListsTest {
         assertThat(updated.memberships())
                 .extracting("listName")
                 .containsExactlyInAnyOrder("Reviews", "Favorites", "Poland Cafes");
+
+        PlaceListsStateView downgraded =
+                useCase.execute(
+                        placeId.value(),
+                        new UpdatePlaceListsRequest(
+                                List.of(new PlaceListEntryRequest("Favorites", ListKind.CUSTOM))));
+        assertThat(downgraded.memberships())
+                .filteredOn(m -> m.listName().equals("Favorites"))
+                .singleElement()
+                .satisfies(m -> assertThat(m.listKind()).isEqualTo(ListKind.CUSTOM));
+        assertThat(downgraded.derivedRole()).isEqualTo(DerivedRole.BACKLOG);
 
         assertThatThrownBy(() ->
                         useCase.execute(UUID.randomUUID(), new UpdatePlaceListsRequest(List.of())))

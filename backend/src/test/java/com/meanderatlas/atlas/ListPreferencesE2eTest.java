@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,11 @@ class ListPreferencesE2eTest {
     @LocalServerPort private int port;
 
     @Autowired private NamedParameterJdbcTemplate jdbc;
+
+    @BeforeEach
+    void resetTestRows() {
+        cleanupTestRows();
+    }
 
     @AfterEach
     void cleanupTestRows() {

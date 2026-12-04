@@ -799,10 +799,9 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                     :listKind
                 )
                 ON CONFLICT (place_id, list_name) DO UPDATE
-                SET list_kind = %s
+                SET list_kind = EXCLUDED.list_kind
                 WHERE place_memberships.user_id = EXCLUDED.user_id
-                """
-                        .formatted(KEEP_STRONGEST_LIST_KIND_SQL),
+                """,
                 batch);
     }
 
@@ -848,6 +847,24 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                         null,
                         null,
                         null));
+        String[] keepKinds =
+                targets.stream().map(target -> target.listKind().name()).toArray(String[]::new);
+        jdbcTemplate.update(
+                """
+                UPDATE place_memberships pm
+                SET list_kind = keep.list_kind
+                FROM unnest(CAST(:keepLists AS text[]), CAST(:keepKinds AS text[]))
+                     AS keep(list_name, list_kind)
+                WHERE pm.user_id = :userId
+                  AND pm.place_id = :placeId
+                  AND pm.list_name = keep.list_name
+                  AND pm.list_kind <> keep.list_kind
+                """,
+                new MapSqlParameterSource()
+                        .addValue("userId", userId.value())
+                        .addValue("placeId", placeId.value())
+                        .addValue("keepLists", keepLists)
+                        .addValue("keepKinds", keepKinds));
     }
 
     @Override

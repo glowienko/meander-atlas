@@ -29,6 +29,10 @@ class UnifyListsPerUserMigrationTest {
     private static final UUID PLACE_ID = UUID.fromString("4d0f8c22-91b8-4a1e-9ff5-6f53e5b3a111");
     private static final UUID TIE_HIGH_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final UUID TIE_LOW_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID NULL_SAVED_ID =
+            UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID TIMESTAMPED_ID =
+            UUID.fromString("99999999-9999-9999-9999-999999999999");
 
     @Container
     private static final PostgreSQLContainer POSTGRES =
@@ -50,6 +54,7 @@ class UnifyListsPerUserMigrationTest {
         assertThat(listKinds(jdbc))
                 .containsExactlyInAnyOrder(
                         Map.entry("Tie Break", "CUSTOM"),
+                        Map.entry("Nulls Last", "CUSTOM"),
                         Map.entry("Want to go", "STARRED"),
                         Map.entry("Starred", "FAVORITE"));
         assertThat(
@@ -74,6 +79,17 @@ class UnifyListsPerUserMigrationTest {
                                 Map.of("placeId", PLACE_ID),
                                 String.class))
                 .isEqualTo("lowest id");
+        assertThat(
+                        jdbc.queryForObject(
+                                """
+                                SELECT note
+                                FROM place_memberships
+                                WHERE place_id = :placeId
+                                  AND list_name = 'Nulls Last'
+                                """,
+                                Map.of("placeId", PLACE_ID),
+                                String.class))
+                .isEqualTo("timestamped saved");
         assertThat(preferenceColor(jdbc)).isEqualTo("#333333");
         assertThat(importAccount(jdbc)).isEqualTo("legacy-account");
 
@@ -137,7 +153,11 @@ class UnifyListsPerUserMigrationTest {
                     (:highTieId, :placeId, :userId, 'a', 'Tie Break', 'CUSTOM', 'highest id',
                      '2026-01-01T00:00:00Z'),
                     (:lowTieId, :placeId, :userId, 'b', 'Tie Break', 'CUSTOM', 'lowest id',
-                     '2026-01-01T00:00:00Z')
+                     '2026-01-01T00:00:00Z'),
+                    (:nullSavedId, :placeId, :userId, 'a', 'Nulls Last', 'CUSTOM', 'null saved',
+                     NULL),
+                    (:timestampedId, :placeId, :userId, 'b', 'Nulls Last', 'CUSTOM',
+                     'timestamped saved', '2026-01-01T00:00:00Z')
                 """,
                 new MapSqlParameterSource()
                         .addValue("customId", UUID.randomUUID())
@@ -147,6 +167,8 @@ class UnifyListsPerUserMigrationTest {
                         .addValue("newerSavedId", UUID.randomUUID())
                         .addValue("highTieId", TIE_HIGH_ID)
                         .addValue("lowTieId", TIE_LOW_ID)
+                        .addValue("nullSavedId", NULL_SAVED_ID)
+                        .addValue("timestampedId", TIMESTAMPED_ID)
                         .addValue("placeId", PLACE_ID)
                         .addValue("userId", USER_ID));
 
