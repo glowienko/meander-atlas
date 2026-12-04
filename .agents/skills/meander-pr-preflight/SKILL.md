@@ -7,7 +7,7 @@ description: >-
 
 # MeanderAtlas PR Preflight
 
-Run the deterministic preflight script before pushing or opening/updating any PR:
+Run the deterministic preflight script **once** as the single full gate before pushing or opening/updating any PR (never run `./scripts/verify.sh` and `preflight.sh` back-to-back, since `preflight.sh` already executes `./scripts/verify.sh`; use `./scripts/verify.sh --fast` during edits and `./scripts/verify.sh --backend-only` for backend-only review fix rounds):
 
 ```bash
 .agents/skills/meander-pr-preflight/scripts/preflight.sh [base-ref]
@@ -23,6 +23,7 @@ Run the deterministic preflight script before pushing or opening/updating any PR
 
 ## Stacked PR & Push Rules
 
+- Check parent PR state (`gh pr list`) before assuming a stacked base; if parent PRs are already `MERGED`, target `master` directly.
 - Never force-push an open PR branch after review begins; add incremental fix commits and merge updated parent branches down the stack cleanly.
 - Never self-merge PRs or commit directly to `master`.
 - Never ship unverified container configs: `docker compose config` alone is insufficient—always run `./scripts/verify-docker.sh`.

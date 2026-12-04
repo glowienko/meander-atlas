@@ -10,8 +10,9 @@
 - **Containers & Security:** Temurin 25 (`jdk-noble` → `jre-alpine`), Node 26 (`bookworm-slim` + `npm install -g pnpm`, no Corepack) → `caddy:2-alpine`, `gitleaks`, `scripts/check-privacy.sh`
 
 ## Commands
-- Fast loop (privacy + doc budget + guardrails + unit + compile + NullAway + Checkstyle + FE Biome/ESLint react-hooks/knip/jscpd/AST/typecheck/unit): `./scripts/verify.sh --fast`
-- Full gate (+ gitleaks + Spotless + PostGIS Testcontainers + JaCoCo 90% coverage gate + OpenAPI/doc drift + FE build + Playwright visual proof): `./scripts/verify.sh`
+- Fast loop (privacy + doc budget + guardrails + parallel backend unit/Checkstyle/NullAway + parallel FE Biome/ESLint/knip/jscpd/AST/typecheck/unit): `./scripts/verify.sh --fast`
+- Backend-only full gate (for Java-only review fix rounds; + gitleaks + Spotless + PostGIS Testcontainers + JaCoCo 90% + OpenAPI/doc drift, skips FE/Playwright): `./scripts/verify.sh --backend-only`
+- Single final pre-PR gate (`preflight.sh` already runs full `./scripts/verify.sh` + bash syntax + auto Docker smoke + visual proof — never run `verify.sh` and `preflight.sh` back-to-back, or run concurrent Gradle/`verify.sh` builds): `.agents/skills/meander-pr-preflight/scripts/preflight.sh`
 - Full + containerized stack smoke (`compose --profile app` build, healthchecks, Caddy proxy): `./scripts/verify.sh --docker` (or `./scripts/verify-docker.sh`)
 - Format backend / frontend: `./backend/gradlew -p backend spotlessApply` / `pnpm --dir frontend run format`
 - Local PostGIS / hooks: `docker compose up -d` / `./scripts/install-hooks.sh`

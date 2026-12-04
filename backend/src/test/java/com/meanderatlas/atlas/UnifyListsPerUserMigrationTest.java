@@ -3,27 +3,19 @@ package com.meanderatlas.atlas;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.meanderatlas.TestEnvironment;
+import com.meanderatlas.PostgisContainer;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
-@Tag("e2e")
-@Testcontainers
-class UnifyListsPerUserMigrationTest {
+class UnifyListsPerUserMigrationTest implements PostgisContainer {
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID PLACE_ID = UUID.fromString("4d0f8c22-91b8-4a1e-9ff5-6f53e5b3a111");
@@ -34,22 +26,15 @@ class UnifyListsPerUserMigrationTest {
     private static final UUID TIMESTAMPED_ID =
             UUID.fromString("99999999-9999-9999-9999-999999999999");
 
-    @Container
-    private static final PostgreSQLContainer POSTGRES =
-            new PostgreSQLContainer(
-                    DockerImageName.parse(TestEnvironment.POSTGIS_IMAGE)
-                            .asCompatibleSubstituteFor(TestEnvironment.POSTGRES_COMPATIBLE_IMAGE));
-
     @Test
     void dedupesLegacyMembershipsAndPreferencesOntoUserLevelKeys() {
-        DriverManagerDataSource dataSource =
-                new DriverManagerDataSource(
-                        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        String schema = "mig_unify_lists";
+        DataSource dataSource = PostgisContainer.schemaDataSource(schema);
         NamedParameterJdbcTemplate jdbc = new NamedParameterJdbcTemplate(dataSource);
-        migrate(dataSource, "11");
+        PostgisContainer.migrateSchema(dataSource, schema, "11");
         seedLegacyRows(jdbc);
 
-        migrate(dataSource, "latest");
+        PostgisContainer.migrateSchema(dataSource, schema, "latest");
 
         assertThat(listKinds(jdbc))
                 .containsExactlyInAnyOrder(
@@ -98,7 +83,7 @@ class UnifyListsPerUserMigrationTest {
                         """
                         SELECT column_name
                         FROM information_schema.columns
-                        WHERE table_schema = 'public'
+                        WHERE table_schema = current_schema()
                           AND table_name = 'place_memberships'
                         """,
                         Map.of(),
@@ -232,9 +217,5 @@ class UnifyListsPerUserMigrationTest {
                         """,
                         Map.of("userId", USER_ID),
                         String.class));
-    }
-
-    private static void migrate(DriverManagerDataSource dataSource, String target) {
-        Flyway.configure().dataSource(dataSource).target(target).load().migrate();
     }
 }
