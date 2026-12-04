@@ -18,6 +18,11 @@ export type PlaceListsStateView = components["schemas"]["PlaceListsStateView"];
 export type PlaceListEntryRequest = components["schemas"]["PlaceListEntryRequest"];
 export type BulkAssignListRequest = components["schemas"]["BulkAssignListRequest"];
 export type BulkAssignListResultView = components["schemas"]["BulkAssignListResultView"];
+export type MergeListRequest = components["schemas"]["MergeListRequest"];
+export type MergeListResultView = components["schemas"]["MergeListResultView"];
+export type DeleteListMode = components["schemas"]["DeleteListRequest"]["mode"];
+export type DeleteListRequest = components["schemas"]["DeleteListRequest"];
+export type DeleteListResultView = components["schemas"]["DeleteListResultView"];
 export type ListAssignMode = BulkAssignListRequest["mode"];
 export type ListKind = ListFacetView["listKind"];
 export type BulkVisitStatusResultView = components["schemas"]["BulkVisitStatusResultView"];
@@ -189,6 +194,29 @@ export async function putPlaceLists(
       body: { lists: [...lists] },
     }),
     "Update place lists",
+  );
+}
+
+export async function deletePlace(placeId: string): Promise<void> {
+  const result = await apiClient.DELETE("/api/v1/atlas/places/{id}", {
+    params: { path: { id: placeId } },
+  });
+  if (result.error || !result.response.ok) {
+    throw new Error(`Delete place failed with status ${result.response.status}`);
+  }
+}
+
+export async function postMergeList(request: MergeListRequest): Promise<MergeListResultView> {
+  return unwrapResponse(
+    await apiClient.POST("/api/v1/atlas/lists/merge", { body: request }),
+    "Merge list",
+  );
+}
+
+export async function postDeleteList(request: DeleteListRequest): Promise<DeleteListResultView> {
+  return unwrapResponse(
+    await apiClient.POST("/api/v1/atlas/lists/delete", { body: request }),
+    "Delete list",
   );
 }
 

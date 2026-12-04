@@ -5,6 +5,10 @@ export type IconPlaceCategory = Exclude<PlaceCategory, "UNCATEGORIZED">;
 
 type GlyphDrawer = (ctx: CanvasRenderingContext2D) => void;
 
+const AIRPORT_PIN_ICON_ID = "pin-icon-airport";
+
+const AIRPORT_SUBCATEGORIES = new Set(["airport", "aerodrome", "terminal"]);
+
 export const PIN_ICON_IDS: Readonly<Record<IconPlaceCategory, string>> = {
   RESTAURANT: "pin-icon-restaurant",
   CAFE_BAR: "pin-icon-cafe-bar",
@@ -29,9 +33,27 @@ export const PIN_ICON_CATEGORY_LIST = Object.keys(PIN_ICON_IDS) as readonly Icon
 const ICON_CANVAS_SIZE = 24;
 const ICON_PIXEL_RATIO = 2;
 
-const CATEGORY_BY_ICON_ID = new Map<string, IconPlaceCategory>(
-  PIN_ICON_CATEGORY_LIST.map((category) => [PIN_ICON_IDS[category], category]),
+const CATEGORY_BY_ICON_ID = new Map<string, GlyphDrawer>(
+  PIN_ICON_CATEGORY_LIST.map((category) => [
+    PIN_ICON_IDS[category],
+    (ctx) => GLYPH_DRAWERS[category](ctx),
+  ]),
 );
+
+function drawAirportGlyph(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(12, 4.5);
+  ctx.lineTo(12, 19.5);
+  ctx.moveTo(4.5, 13);
+  ctx.lineTo(12, 9.5);
+  ctx.lineTo(19.5, 13);
+  ctx.moveTo(9, 18.5);
+  ctx.lineTo(12, 16.5);
+  ctx.lineTo(15, 18.5);
+  ctx.stroke();
+}
+
+CATEGORY_BY_ICON_ID.set(AIRPORT_PIN_ICON_ID, drawAirportGlyph);
 
 const GLYPH_DRAWERS: Readonly<Record<IconPlaceCategory, GlyphDrawer>> = {
   RESTAURANT(ctx) {
@@ -241,20 +263,30 @@ const GLYPH_DRAWERS: Readonly<Record<IconPlaceCategory, GlyphDrawer>> = {
   },
 };
 
-export function pinIconId(category: PlaceCategory): string {
-  return category === "UNCATEGORIZED" ? "" : PIN_ICON_IDS[category];
+export function pinIconId(category: PlaceCategory, subcategory?: string | null): string {
+  if (category === "UNCATEGORIZED") {
+    return "";
+  }
+  if (
+    category === "TRANSPORT" &&
+    subcategory &&
+    AIRPORT_SUBCATEGORIES.has(subcategory.toLowerCase())
+  ) {
+    return AIRPORT_PIN_ICON_ID;
+  }
+  return PIN_ICON_IDS[category];
 }
 
-function drawCategoryGlyph(ctx: CanvasRenderingContext2D, category: IconPlaceCategory): void {
+function drawGlyph(ctx: CanvasRenderingContext2D, draw: GlyphDrawer): void {
   ctx.strokeStyle = "#ffffff";
   ctx.fillStyle = "#ffffff";
   ctx.lineWidth = 2;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  GLYPH_DRAWERS[category](ctx);
+  draw(ctx);
 }
 
-function createCategoryIconImageData(category: IconPlaceCategory): ImageData | null {
+function createIconImageData(draw: GlyphDrawer): ImageData | null {
   if (typeof document === "undefined") {
     return null;
   }
@@ -265,16 +297,16 @@ function createCategoryIconImageData(category: IconPlaceCategory): ImageData | n
   if (!ctx) {
     return null;
   }
-  drawCategoryGlyph(ctx, category);
+  drawGlyph(ctx, draw);
   return ctx.getImageData(0, 0, ICON_CANVAS_SIZE, ICON_CANVAS_SIZE);
 }
 
 export function registerCategoryPinIcon(map: MapLibreMap, id: string): void {
-  const category = CATEGORY_BY_ICON_ID.get(id);
-  if (!category || map.hasImage(id)) {
+  const draw = CATEGORY_BY_ICON_ID.get(id);
+  if (!draw || map.hasImage(id)) {
     return;
   }
-  const imageData = createCategoryIconImageData(category);
+  const imageData = createIconImageData(draw);
   if (!imageData) {
     return;
   }
@@ -290,7 +322,7 @@ export function registerCategoryPinIcon(map: MapLibreMap, id: string): void {
 }
 
 export function registerCategoryPinIcons(map: MapLibreMap): void {
-  for (const category of PIN_ICON_CATEGORY_LIST) {
-    registerCategoryPinIcon(map, PIN_ICON_IDS[category]);
+  for (const id of CATEGORY_BY_ICON_ID.keys()) {
+    registerCategoryPinIcon(map, id);
   }
 }

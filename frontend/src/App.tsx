@@ -12,7 +12,9 @@ import {
 import type {
   AtlasPlaceView,
   CategoryStatView,
+  DeleteListRequest,
   ListFacetView,
+  MergeListRequest,
   RegionDossierView,
   RegionLevel,
   RegionSummaryView,
@@ -200,8 +202,11 @@ interface AtlasHeaderChromeProps {
   onUpdatePreference: (
     request: Parameters<ReturnType<typeof useUpdateListPreference>["mutate"]>[0],
   ) => void;
+  onMergeList: (request: MergeListRequest) => void;
+  onDeleteList: (request: DeleteListRequest) => void;
   onClearFilters: () => void;
   onFitFiltered: () => void;
+  onBulkEditFiltered: () => void;
 }
 
 function AtlasHeaderChrome({
@@ -221,8 +226,11 @@ function AtlasHeaderChrome({
   onSyncImports,
   onSelectOmniboxResult,
   onUpdatePreference,
+  onMergeList,
+  onDeleteList,
   onClearFilters,
   onFitFiltered,
+  onBulkEditFiltered,
 }: AtlasHeaderChromeProps) {
   return (
     <header
@@ -274,8 +282,11 @@ function AtlasHeaderChrome({
         isSavingPreferences={isSavingPreferences}
         onChange={onViewStateChange}
         onUpdatePreference={onUpdatePreference}
+        onMergeList={onMergeList}
+        onDeleteList={onDeleteList}
         onClear={onClearFilters}
         onFitFiltered={onFitFiltered}
+        onBulkEditFiltered={onBulkEditFiltered}
       />
     </header>
   );
@@ -331,6 +342,7 @@ function FocusDetailOverlay({
         onUpdateLists={(place, nextLists) =>
           listActions.updatePlaceLists(place, nextLists, onUpdatePlace(withListsState))
         }
+        onDeletePlace={(place) => visits.deletePlace(place, onClosePlace)}
       />
     );
   }
@@ -466,6 +478,7 @@ function SidePanelsOverlay({
           isError={statsQuery.isError}
           onClose={onCloseStats}
           onFilterCategory={onFilterCategory}
+          onSelectCountry={(countryCode) => onSelectRegion("COUNTRY", countryCode)}
           importSlot={
             <ImportStatusBadge
               mappedCount={statsQuery.data?.totalMappedPlaces ?? 0}
@@ -495,21 +508,28 @@ function SidePanelsOverlay({
   );
 }
 
-function AtlasShell() {
-  const queryClient = useQueryClient();
-  const mapRef = useRef<AtlasMapHandle>(null);
-  const headerRef = useRef<HTMLElement | null>(null);
-  const headerOffset = useMeasuredHeaderOffset(headerRef);
-  const [viewState, setViewState, offlineBasemap] = useAtlasViewState();
-  const [selection, setSelection] = useState<AtlasPlaceView | null>(null);
-  const [pendingPlaceId, setPendingPlaceId] = useState<string | null>(null);
-  const [focusedCity, setFocusedCity] = useState<FocusedCity | null>(null);
-  const [viewport, setViewport] = useState<MapViewport | null>(null);
-  const [areaSelectMode, setAreaSelectMode] = useState(false);
-  const [bulkDialog, setBulkDialog] = useState<BulkDialogState | null>(null);
-  const [toast, setToast] = useState<ToastState | null>(null);
+function replaceListFilter(
+  state: ReturnType<typeof useAtlasViewState>[0],
+  source: string,
+  target: string,
+) {
+  if (!state.lists.includes(source)) {
+    return state;
+  }
+  return {
+    ...state,
+    lists: [...new Set(state.lists.map((name) => (name === source ? target : name)))],
+  };
+}
 
-  const notify = (message: string, snapshots = NO_SNAPSHOTS) => setToast({ message, snapshots });
+function removeListFilter(state: ReturnType<typeof useAtlasViewState>[0], listName: string) {
+  if (!state.lists.includes(listName)) {
+    return state;
+  }
+  return { ...state, lists: state.lists.filter((name) => name !== listName) };
+}
+
+function useAtlasQueriesBundle(viewState: ReturnType<typeof useAtlasViewState>[0]) {
   const filterParams = useMemo(() => toFilterParams(viewState), [viewState]);
   const healthQuery = useAtlasHealth();
   const placesQuery = useAtlasPlaces(filterParams);
@@ -528,6 +548,43 @@ function AtlasShell() {
     selectedCountryCode.length > 0,
   );
   const importStatusQuery = useImportStatus();
+  return {
+    healthQuery,
+    placesQuery,
+    statsQuery,
+    countrySummariesQuery,
+    dossierQuery,
+    selectedCountryCode,
+    admin1SummariesQuery,
+    importStatusQuery,
+  };
+}
+
+function AtlasShell() {
+  const queryClient = useQueryClient();
+  const mapRef = useRef<AtlasMapHandle>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const headerOffset = useMeasuredHeaderOffset(headerRef);
+  const [viewState, setViewState, offlineBasemap] = useAtlasViewState();
+  const [selection, setSelection] = useState<AtlasPlaceView | null>(null);
+  const [pendingPlaceId, setPendingPlaceId] = useState<string | null>(null);
+  const [focusedCity, setFocusedCity] = useState<FocusedCity | null>(null);
+  const [viewport, setViewport] = useState<MapViewport | null>(null);
+  const [areaSelectMode, setAreaSelectMode] = useState(false);
+  const [bulkDialog, setBulkDialog] = useState<BulkDialogState | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  const notify = (message: string, snapshots = NO_SNAPSHOTS) => setToast({ message, snapshots });
+  const {
+    healthQuery,
+    placesQuery,
+    statsQuery,
+    countrySummariesQuery,
+    dossierQuery,
+    selectedCountryCode,
+    admin1SummariesQuery,
+    importStatusQuery,
+  } = useAtlasQueriesBundle(viewState);
   const imports = useImportActions(notify);
   const visits = useVisitActions(notify);
   const listActions = useListActions(notify);
@@ -721,15 +778,38 @@ function AtlasShell() {
         listFacets={listFacets}
         categoryStats={statsQuery.data?.categories ?? NO_CATEGORY_STATS}
         totalCount={placesQuery.data?.totalCount}
-        isSavingPreferences={preferences.isPending}
+        isSavingPreferences={preferences.isPending || listActions.isManagingLists}
         onViewStateChange={setViewState}
         onResetView={resetView}
         onToggleAreaSelect={() => setAreaSelectMode((previous) => !previous)}
         onSyncImports={() => imports.localImport.mutate()}
         onSelectOmniboxResult={selectOmniboxResult}
         onUpdatePreference={(request) => preferences.mutate(request)}
+        onMergeList={(request) =>
+          listActions.mergeList(request, () =>
+            setViewState((previous) =>
+              replaceListFilter(previous, request.sourceListName, request.targetListName),
+            ),
+          )
+        }
+        onDeleteList={(request) =>
+          listActions.deleteList(request, () => {
+            if (request.mode === "DELETE_PLACES") {
+              setSelection(null);
+              setPendingPlaceId(null);
+            }
+            setViewState((previous) => removeListFilter(previous, request.listName));
+          })
+        }
         onClearFilters={clearFilters}
         onFitFiltered={fitFilteredPlaces}
+        onBulkEditFiltered={() =>
+          openBulkDialog({
+            title: `Filtered places (${places.length})`,
+            subtitle: "Update visit status or move matching places to a list.",
+            places: [...places],
+          })
+        }
       />
 
       <SidePanelsOverlay

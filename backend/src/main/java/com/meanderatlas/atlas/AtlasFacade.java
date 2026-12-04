@@ -1,9 +1,12 @@
 package com.meanderatlas.atlas;
 
+import com.meanderatlas.atlas.application.ApplyHeuristicCategories;
 import com.meanderatlas.atlas.application.ApplyPlaceEnrichment;
 import com.meanderatlas.atlas.application.AttachCsvMembershipByCid;
 import com.meanderatlas.atlas.application.BulkAssignPlacesToList;
 import com.meanderatlas.atlas.application.BulkUpdatePlaceVisitStatus;
+import com.meanderatlas.atlas.application.DeleteList;
+import com.meanderatlas.atlas.application.DeletePlace;
 import com.meanderatlas.atlas.application.FindPlaceEnrichmentTargets;
 import com.meanderatlas.atlas.application.FindPlacesNeedingEnrichment;
 import com.meanderatlas.atlas.application.GetAtlasHealth;
@@ -11,6 +14,7 @@ import com.meanderatlas.atlas.application.GetAtlasStats;
 import com.meanderatlas.atlas.application.GetRegionDossier;
 import com.meanderatlas.atlas.application.GetRegionMvtTile;
 import com.meanderatlas.atlas.application.GetRegionSummaries;
+import com.meanderatlas.atlas.application.MergeList;
 import com.meanderatlas.atlas.application.QueryAtlasPlaces;
 import com.meanderatlas.atlas.application.ReconcileTimelineVisit;
 import com.meanderatlas.atlas.application.RestorePlaceVisitStates;
@@ -55,7 +59,11 @@ public class AtlasFacade {
     private final FindPlacesNeedingEnrichment findPlacesNeedingEnrichment;
     private final FindPlaceEnrichmentTargets findPlaceEnrichmentTargets;
     private final ApplyPlaceEnrichment applyPlaceEnrichment;
+    private final ApplyHeuristicCategories applyHeuristicCategories;
     private final UpdateListPreference updateListPreference;
+    private final DeletePlace deletePlace;
+    private final MergeList mergeList;
+    private final DeleteList deleteList;
 
     public AtlasFacade(
             GetAtlasHealth getAtlasHealth,
@@ -80,7 +88,11 @@ public class AtlasFacade {
             FindPlacesNeedingEnrichment findPlacesNeedingEnrichment,
             FindPlaceEnrichmentTargets findPlaceEnrichmentTargets,
             ApplyPlaceEnrichment applyPlaceEnrichment,
-            UpdateListPreference updateListPreference) {
+            ApplyHeuristicCategories applyHeuristicCategories,
+            UpdateListPreference updateListPreference,
+            DeletePlace deletePlace,
+            MergeList mergeList,
+            DeleteList deleteList) {
         this.getAtlasHealth = getAtlasHealth;
         this.seedRegionBoundaries = seedRegionBoundaries;
         this.seedCities = seedCities;
@@ -103,7 +115,11 @@ public class AtlasFacade {
         this.findPlacesNeedingEnrichment = findPlacesNeedingEnrichment;
         this.findPlaceEnrichmentTargets = findPlaceEnrichmentTargets;
         this.applyPlaceEnrichment = applyPlaceEnrichment;
+        this.applyHeuristicCategories = applyHeuristicCategories;
         this.updateListPreference = updateListPreference;
+        this.deletePlace = deletePlace;
+        this.mergeList = mergeList;
+        this.deleteList = deleteList;
     }
 
     public AtlasHealthView health() {
@@ -202,7 +218,23 @@ public class AtlasFacade {
         return applyPlaceEnrichment.execute(command);
     }
 
+    public int applyHeuristicCategories(List<HeuristicCategoryCommand> commands) {
+        return applyHeuristicCategories.execute(commands);
+    }
+
     public ListPreferenceView updateListPreference(ListPreferenceRequest request) {
         return updateListPreference.execute(request);
+    }
+
+    public void deletePlace(UUID placeId) {
+        deletePlace.execute(placeId);
+    }
+
+    public MergeListResultView mergeList(MergeListRequest request) {
+        return mergeList.execute(request);
+    }
+
+    public DeleteListResultView deleteList(DeleteListRequest request) {
+        return deleteList.execute(request);
     }
 }
