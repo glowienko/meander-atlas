@@ -1,6 +1,13 @@
 import { Search, X } from "lucide-react";
-import type { AccountListFacetView, CategoryStatView, PlaceCategory } from "../../api/client";
+import type {
+  AccountListFacetView,
+  CategoryStatView,
+  ListPreferenceRequest,
+  PlaceCategory,
+} from "../../api/client";
 import { CATEGORY_OPTIONS, DERIVED_ROLE_OPTIONS, VISIT_STATUS_OPTIONS } from "./atlasLabels";
+import { ColorByToggle } from "./ColorByToggle";
+import { ListPreferencesPanel } from "./ListPreferencesPanel";
 import { listFilterOptions } from "./listFilters";
 import { MultiSelectFilter, type MultiSelectOption } from "./MultiSelectFilter";
 import {
@@ -15,7 +22,9 @@ interface AtlasFilterBarProps {
   accountLists: readonly AccountListFacetView[];
   categoryStats: readonly CategoryStatView[];
   totalCount: number | undefined;
+  isSavingPreferences: boolean;
   onChange: (next: AtlasViewState) => void;
+  onUpdatePreference: (request: ListPreferenceRequest) => void;
   onClear: () => void;
 }
 
@@ -71,7 +80,9 @@ export function AtlasFilterBar({
   accountLists,
   categoryStats,
   totalCount,
+  isSavingPreferences,
   onChange,
+  onUpdatePreference,
   onClear,
 }: AtlasFilterBarProps) {
   const filtersActive = hasActiveFilters(viewState);
@@ -131,6 +142,17 @@ export function AtlasFilterBar({
         options={listFilterOptions(accountLists)}
         selected={viewState.lists}
         onChange={(values) => onChange({ ...viewState, lists: values })}
+      />
+
+      <ColorByToggle
+        value={viewState.colorBy}
+        onChange={(colorBy) => onChange({ ...viewState, colorBy })}
+      />
+
+      <ListPreferencesPanel
+        accountLists={accountLists}
+        isSaving={isSavingPreferences}
+        onUpdate={onUpdatePreference}
       />
 
       {typeof totalCount === "number" && (

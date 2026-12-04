@@ -1,6 +1,12 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { describe, expect, it, vi } from "vitest";
-import { showAdmin1Country } from "./mapLayers";
+import {
+  CATEGORY_ICON_MIN_ZOOM,
+  CLUSTER_COLOR,
+  setCategoryIconVisibility,
+  shouldShowCategoryIcons,
+  showAdmin1Country,
+} from "./mapLayers";
 
 function fakeMap() {
   const setFilter = vi.fn();
@@ -16,7 +22,7 @@ function fakeMap() {
 }
 
 describe("showAdmin1Country", () => {
-  it("hides the selected country fill while Admin-1 provinces are visible", () => {
+  it("hides the selected country fill while region polygons are visible", () => {
     const { map, setFilter, setTiles, setLayoutProperty } = fakeMap();
 
     showAdmin1Country(map, "TR", true);
@@ -29,7 +35,7 @@ describe("showAdmin1Country", () => {
     expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-outline", "visibility", "visible");
   });
 
-  it("keeps the country fill when the selected country has no Admin-1 regions", () => {
+  it("keeps the country fill when the selected country has no child regions", () => {
     const { map, setFilter, setTiles, setLayoutProperty } = fakeMap();
 
     showAdmin1Country(map, "CYN", false);
@@ -39,7 +45,7 @@ describe("showAdmin1Country", () => {
     expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-fill", "visibility", "none");
   });
 
-  it("restores country fill and hides Admin-1 layers on reset", () => {
+  it("restores country fill and hides region layers on reset", () => {
     const { map, setFilter, setLayoutProperty } = fakeMap();
 
     showAdmin1Country(map, "", false);
@@ -47,5 +53,39 @@ describe("showAdmin1Country", () => {
     expect(setFilter).toHaveBeenCalledWith("atlas-countries-fill", null);
     expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-fill", "visibility", "none");
     expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-outline", "visibility", "none");
+  });
+});
+
+describe("category icon visibility rule", () => {
+  it("keeps clean pins at world zoom and shows icons from region zoom", () => {
+    expect(shouldShowCategoryIcons(2, "")).toBe(false);
+    expect(shouldShowCategoryIcons(CATEGORY_ICON_MIN_ZOOM - 0.01, "")).toBe(false);
+    expect(shouldShowCategoryIcons(CATEGORY_ICON_MIN_ZOOM, "")).toBe(true);
+    expect(shouldShowCategoryIcons(14, "")).toBe(true);
+  });
+
+  it("shows icons whenever a region is selected even at country zoom", () => {
+    expect(shouldShowCategoryIcons(4, "ADMIN1")).toBe(true);
+    expect(shouldShowCategoryIcons(4, "COUNTRY")).toBe(false);
+  });
+
+  it("toggles the icon layer visibility", () => {
+    const { map, setLayoutProperty } = fakeMap();
+
+    setCategoryIconVisibility(map, false);
+    expect(setLayoutProperty).toHaveBeenCalledWith("atlas-places-icons", "visibility", "none");
+
+    setCategoryIconVisibility(map, true);
+    expect(setLayoutProperty).toHaveBeenLastCalledWith(
+      "atlas-places-icons",
+      "visibility",
+      "visible",
+    );
+  });
+});
+
+describe("cluster styling", () => {
+  it("uses one consistent brand slate-teal cluster color", () => {
+    expect(CLUSTER_COLOR).toBe("#214C5A");
   });
 });

@@ -389,7 +389,9 @@ describe("Living Atlas components", () => {
           accountLists={stats.accountLists}
           categoryStats={stats.categories}
           totalCount={12}
+          isSavingPreferences={false}
           onChange={onFilterChange}
+          onUpdatePreference={vi.fn()}
           onClear={vi.fn()}
         />
         <TravelStatsPanel
@@ -413,7 +415,7 @@ describe("Living Atlas components", () => {
     expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("Earth's land visited");
     expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("0.82%");
     expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("148.94M km²");
-    expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("0.21% by Admin-1 region");
+    expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("0.21% by region");
     expect(
       within(screen.getByTestId("country-flag-row")).getByTestId("country-flag-PL"),
     ).toBeVisible();
@@ -421,7 +423,7 @@ describe("Living Atlas components", () => {
       within(screen.getByTestId("country-flag-row")).getByTestId("country-flag-JP"),
     ).toBeVisible();
     expect(screen.getByText("Regions visited")).toBeInTheDocument();
-    expect(screen.queryByText("Admin-1 regions visited")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Admin-1/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByTestId("filter-status"), { target: { value: "VISITED" } });
     expect(onFilterChange).toHaveBeenCalledWith(
       expect.objectContaining({ visitStatus: "VISITED" }),
@@ -520,7 +522,9 @@ describe("Living Atlas components", () => {
   });
 
   it("toggles MapLegend popover and shifts left when dossierOpen is true", () => {
-    const { container, rerender } = render(<MapLegend dossierOpen={false} />);
+    const { container, rerender } = render(
+      <MapLegend dossierOpen={false} colorBy="status" accountLists={[]} />,
+    );
 
     expect(screen.queryByTestId("map-legend-popover")).not.toBeInTheDocument();
     const toggle = screen.getByTestId("map-legend-toggle");
@@ -534,7 +538,7 @@ describe("Living Atlas components", () => {
     expect(popover).toHaveTextContent("Visited (darker = higher %)");
     expect(popover).toHaveTextContent("Must-See / Preferred Hotel");
 
-    rerender(<MapLegend dossierOpen={true} />);
+    rerender(<MapLegend dossierOpen={true} colorBy="status" accountLists={[]} />);
     expect(container.firstElementChild).toHaveClass("md:right-(--atlas-dossier-offset)");
 
     fireEvent.click(screen.getByRole("button", { name: "Close map legend" }));

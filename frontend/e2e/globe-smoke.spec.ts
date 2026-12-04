@@ -294,6 +294,24 @@ test.describe
       await page.getByTestId("filter-category-option-GROCERIES").click();
       await expect(page).toHaveURL(/category=GROCERIES/);
       await expect(page.getByTestId("places-count-badge")).toContainText("1 pins");
+
+      const categoryCount = async (value: string) => {
+        const count = page
+          .getByTestId(`filter-category-option-${value}`)
+          .locator("span.tabular-nums");
+        return (await count.count()) === 0 ? 0 : Number(await count.textContent());
+      };
+      const groceriesPins = await categoryCount("GROCERIES");
+      const landmarkPins = await categoryCount("LANDMARK");
+      expect(groceriesPins).toBeGreaterThan(0);
+      expect(landmarkPins).toBeGreaterThan(0);
+      await page.getByTestId("filter-category-option-LANDMARK").click();
+      await expect(categoryFilter).toHaveText("2 selected");
+      await expect(page).toHaveURL(/category=GROCERIES/);
+      await expect(page).toHaveURL(/category=LANDMARK/);
+      await expect(page.getByTestId("places-count-badge")).toHaveText(
+        `${groceriesPins + landmarkPins} pins`,
+      );
       await page.keyboard.press("Escape");
       await expect(categoryFilter).toHaveAttribute("aria-expanded", "false");
 
@@ -308,11 +326,6 @@ test.describe
       await expect(page.getByTestId("atlas-undo-toast")).toContainText("Landmarks");
 
       await categoryFilter.click();
-      await page.getByTestId("filter-category-option-LANDMARK").click();
-      await expect(categoryFilter).toHaveText("2 selected");
-      await expect(page).toHaveURL(/category=GROCERIES/);
-      await expect(page).toHaveURL(/category=LANDMARK/);
-
       const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
       fs.mkdirSync(proofDir, { recursive: true });
       const sliceProofPath = path.join(proofDir, "v016-slice4-filters.png");
@@ -449,6 +462,15 @@ test.describe
       await roadtripOption.click();
       await expect(page).toHaveURL(/list=E2E\+Roadtrip/);
       await expect(page.getByTestId("places-count-badge")).toContainText("1 pins");
+
+      const polishList = page.getByTestId("filter-list-option-Chcę odwiedzić");
+      const polishCount = Number(await polishList.locator("span.tabular-nums").textContent());
+      await polishList.click();
+      await expect(page.getByTestId("filter-list")).toHaveText("2 selected");
+      await expect
+        .poll(async () => new URL(page.url()).searchParams.getAll("list").sort())
+        .toEqual(["Chcę odwiedzić", "E2E Roadtrip"]);
+      await expect(page.getByTestId("places-count-badge")).toHaveText(`${polishCount} pins`);
       await page.keyboard.press("Escape");
 
       await page.goto("/?region=PL&regionLevel=COUNTRY", { waitUntil: "domcontentloaded" });
@@ -494,7 +516,7 @@ test.describe
       const earthMetric = statsPanel.getByTestId("earth-land-visited");
       await expect(earthMetric).toContainText("Earth's land visited");
       await expect(earthMetric).toContainText(/\d+\.\d{2}%/);
-      await expect(earthMetric).toContainText("by Admin-1 region");
+      await expect(earthMetric).toContainText("by region");
 
       const flagRow = statsPanel.getByTestId("country-flag-row");
       await expect(flagRow).toBeVisible();
@@ -503,6 +525,76 @@ test.describe
       const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
       fs.mkdirSync(proofDir, { recursive: true });
       const proofPath = path.join(proofDir, "v016-slice3-stats.png");
+      await page.screenshot({ path: proofPath, fullPage: false });
+      expect(fs.statSync(proofPath).size).toBeGreaterThan(5_000);
+
+      monitor.assertClean();
+    });
+
+    test("colors pins by list color, gates category icons on zoom and region selection, and persists list preferences", async ({
+      page,
+    }) => {
+      const monitor = attachErrorMonitor(page);
+
+      await page.goto("/?region=PL&regionLevel=COUNTRY", { waitUntil: "domcontentloaded" });
+      const mapContainer = await waitForMapReady(page);
+      const dossier = page.getByTestId("region-dossier-drawer");
+      await expect(dossier).toContainText("Poland", { timeout: 15_000 });
+      await expect(mapContainer).toHaveAttribute("data-color-by", "status");
+      await expect(mapContainer).toHaveAttribute("data-icon-visibility", "hidden");
+      await expect(page.getByTestId("bulk-viewport-button")).toHaveCount(0);
+
+      await dossier.getByRole("button", { name: /Małopolskie/ }).click();
+      await expect(page).toHaveURL(/region=PL-12/);
+      await expect(mapContainer).toHaveAttribute("data-icon-visibility", "visible");
+
+      await page.getByTestId("color-by-list").click();
+      await expect(page).toHaveURL(/colorBy=list/);
+      await expect(mapContainer).toHaveAttribute("data-color-by", "list");
+
+      await page.getByTestId("list-preferences-button").click();
+      const preferences = page.getByTestId("list-preferences-panel");
+      await expect(preferences).toBeVisible();
+      await page.getByLabel("Set E2E Moved List to #214C5A").click();
+      await expect(page.getByLabel("Set E2E Moved List to #214C5A")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+
+      await page.keyboard.press("Escape");
+      await expect(preferences).not.toBeVisible();
+
+      await page.getByTestId("filter-list").click();
+      const listOption = page.getByTestId("filter-list-option-E2E Moved List");
+      await expect(listOption.locator("span[aria-hidden='true']")).toHaveCSS(
+        "background-color",
+        "rgb(33, 76, 90)",
+      );
+      await page.keyboard.press("Escape");
+
+      await page.getByTestId("map-legend-toggle").click();
+      const legend = page.getByTestId("map-legend-popover");
+      await expect(legend).toContainText("Lists");
+      await expect(legend).toContainText("E2E Moved List");
+
+      await page.getByTestId("list-preferences-button").click();
+      await page.getByLabel("Hide E2E Moved List").click();
+      await expect(page.getByLabel("Hide E2E Moved List")).toBeChecked();
+      await expect(legend).not.toContainText("E2E Moved List");
+
+      await page.getByTestId("filter-list").click();
+      await expect(page.getByTestId("filter-list-option-E2E Moved List")).toHaveCount(0);
+
+      await page.getByTestId("list-preferences-button").click();
+      await page.getByLabel("Hide E2E Moved List").click();
+      await expect(page.getByLabel("Hide E2E Moved List")).not.toBeChecked();
+      await page.keyboard.press("Escape");
+      await page.getByTestId("filter-list").click();
+      await expect(page.getByTestId("filter-list-option-E2E Moved List")).toBeVisible();
+
+      const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
+      fs.mkdirSync(proofDir, { recursive: true });
+      const proofPath = path.join(proofDir, "v016-slice4b-map-colors.png");
       await page.screenshot({ path: proofPath, fullPage: false });
       expect(fs.statSync(proofPath).size).toBeGreaterThan(5_000);
 

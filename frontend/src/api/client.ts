@@ -9,6 +9,8 @@ export type RegionDossierView = components["schemas"]["RegionDossierView"];
 export type AtlasStatsView = components["schemas"]["AtlasStatsView"];
 export type AccountListFacetView = components["schemas"]["AccountListFacetView"];
 export type CategoryStatView = components["schemas"]["CategoryStatView"];
+export type ListPreferenceRequest = components["schemas"]["ListPreferenceRequest"];
+export type ListPreferenceView = components["schemas"]["ListPreferenceView"];
 export type PlaceVisitStateView = components["schemas"]["PlaceVisitStateView"];
 export type PlaceCategoryStateView = components["schemas"]["PlaceCategoryStateView"];
 export type PlaceNoteStateView = components["schemas"]["PlaceNoteStateView"];
@@ -112,6 +114,15 @@ export async function fetchRegionDossier(
       },
     }),
     "Region dossier request",
+  );
+}
+
+export async function putListPreference(
+  request: ListPreferenceRequest,
+): Promise<ListPreferenceView> {
+  return unwrapResponse(
+    await apiClient.PUT("/api/v1/atlas/lists/preferences", { body: request }),
+    "Update list preference",
   );
 }
 

@@ -30,6 +30,7 @@ const ACCOUNT_LISTS: readonly AccountListFacetView[] = [
 
 function renderFilterBar(overrides: Partial<AtlasViewState> = {}) {
   const onChange = vi.fn();
+  const onUpdatePreference = vi.fn();
   const viewState: AtlasViewState = { ...defaultAtlasViewState(), ...overrides };
   const view = render(
     <AtlasFilterBar
@@ -37,11 +38,13 @@ function renderFilterBar(overrides: Partial<AtlasViewState> = {}) {
       accountLists={ACCOUNT_LISTS}
       categoryStats={CATEGORY_STATS}
       totalCount={5}
+      isSavingPreferences={false}
       onChange={onChange}
+      onUpdatePreference={onUpdatePreference}
       onClear={vi.fn()}
     />,
   );
-  return { onChange, view };
+  return { onChange, onUpdatePreference, view };
 }
 
 function openPopover(testId: string) {
@@ -71,11 +74,56 @@ describe("AtlasFilterBar multi-select popovers", () => {
         accountLists={ACCOUNT_LISTS}
         categoryStats={CATEGORY_STATS}
         totalCount={5}
+        isSavingPreferences={false}
         onChange={onChange}
+        onUpdatePreference={vi.fn()}
         onClear={vi.fn()}
       />,
     );
     expect(screen.getByTestId("filter-category")).toHaveTextContent("2 selected");
+  });
+
+  it("toggles the color-by mode", () => {
+    const { onChange } = renderFilterBar();
+
+    fireEvent.click(screen.getByTestId("color-by-list"));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ colorBy: "list" }));
+    expect(screen.getByTestId("color-by-status")).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByTestId("color-by-category"));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ colorBy: "category" }));
+  });
+
+  it("edits list colors and visibility, including hidden lists", () => {
+    const { onUpdatePreference } = renderFilterBar();
+
+    fireEvent.click(screen.getByTestId("list-preferences-button"));
+    const panel = screen.getByTestId("list-preferences-panel");
+    expect(within(panel).getByTestId("preference-row-personal-Secret Plans")).toBeVisible();
+
+    fireEvent.click(within(panel).getByTestId("preference-color-personal-Starred-8c3b5a"));
+    expect(onUpdatePreference).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountLabel: "personal",
+        listName: "Starred",
+        colorHex: "#8c3b5a",
+        hidden: false,
+      }),
+    );
+
+    fireEvent.click(within(panel).getByTestId("preference-hidden-personal-Secret Plans"));
+    expect(onUpdatePreference).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        accountLabel: "personal",
+        listName: "Secret Plans",
+        hidden: false,
+      }),
+    );
+
+    fireEvent.click(within(panel).getByTestId("preference-reset-personal-Starred"));
+    expect(onUpdatePreference).toHaveBeenLastCalledWith(
+      expect.objectContaining({ listName: "Starred", colorHex: "" }),
+    );
   });
 
   it("deselects, clears, and closes on Escape or outside pointer", () => {

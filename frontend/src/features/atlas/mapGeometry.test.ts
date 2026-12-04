@@ -6,6 +6,7 @@ import {
   filterPlacesInScreenRect,
   isSameGlobePoint,
   normalizeLngNear,
+  visibleUnvisitedPlaces,
 } from "./mapGeometry";
 
 const BASE_PLACE: AtlasPlaceView = {
@@ -182,5 +183,29 @@ describe("mapGeometry", () => {
         y: 300,
       })),
     ).toEqual([]);
+  });
+});
+
+const KRAKOW_BOUNDS = { minLng: 19.5, minLat: 49.8, maxLng: 20.5, maxLat: 50.3 };
+
+describe("visibleUnvisitedPlaces", () => {
+  it("returns nothing below street zoom or without a viewport", () => {
+    expect(visibleUnvisitedPlaces([BASE_PLACE], null)).toEqual([]);
+    expect(visibleUnvisitedPlaces([BASE_PLACE], { ...KRAKOW_BOUNDS, zoom: 8 })).toEqual([]);
+    expect(visibleUnvisitedPlaces([BASE_PLACE], { ...KRAKOW_BOUNDS, zoom: 9.01 })).toEqual([
+      BASE_PLACE,
+    ]);
+  });
+
+  it("keeps only unvisited places inside the viewport", () => {
+    const visited: AtlasPlaceView = {
+      ...makePlace("visited", "Visited", 50.05, 19.94),
+      visitStatus: "VISITED",
+    };
+    const outside = makePlace("outside", "Outside", 48.0, 10.0);
+
+    expect(
+      visibleUnvisitedPlaces([BASE_PLACE, visited, outside], { ...KRAKOW_BOUNDS, zoom: 10 }),
+    ).toEqual([BASE_PLACE]);
   });
 });

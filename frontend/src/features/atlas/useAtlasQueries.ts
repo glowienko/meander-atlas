@@ -7,6 +7,7 @@ import {
   fetchAtlasStats,
   fetchRegionDossier,
   fetchRegionSummaries,
+  type ListPreferenceRequest,
   type PlaceCategory,
   type PlaceCategoryStateView,
   type PlaceListEntryRequest,
@@ -19,6 +20,7 @@ import {
   patchPlaceVisitStatus,
   postBulkAssignList,
   postRestoreVisitStates,
+  putListPreference,
   putPlaceLists,
   type RegionLevel,
   type VisitStateSnapshotView,
@@ -72,6 +74,16 @@ export function useRegionDossier(level: RegionLevel | "", code: string) {
   return useQuery({
     ...regionDossierQuery(level === "" ? "COUNTRY" : level, code),
     enabled: level !== "" && code.trim().length > 0,
+  });
+}
+
+export function useUpdateListPreference() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ListPreferenceRequest) => putListPreference(request),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
+    },
   });
 }
 
