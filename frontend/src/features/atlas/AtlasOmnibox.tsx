@@ -6,7 +6,8 @@ import { usePopoverDismiss } from "./usePopoverDismiss";
 
 const OMNIBOX_DEBOUNCE_MS = 200;
 const OMNIBOX_RESULTS_ID = "omnibox-results";
-const MULTI_GROUP_VISIBLE_LIMIT = 4;
+const TWO_GROUP_VISIBLE_LIMIT = 4;
+const MANY_GROUP_VISIBLE_LIMIT = 3;
 const NO_RESULTS: readonly SearchResultView[] = Object.freeze([]);
 
 const KIND_HEADINGS: Readonly<Record<SearchKind, string>> = {
@@ -51,15 +52,15 @@ function buildDisplayGroups(
   expandedKinds: ReadonlySet<SearchKind>,
 ): DisplayGroup[] {
   const groups = omniboxResultGroups(results);
-  const shouldCap = groups.length > 1;
+  const limit =
+    groups.length > 2
+      ? MANY_GROUP_VISIBLE_LIMIT
+      : groups.length === 2
+        ? TWO_GROUP_VISIBLE_LIMIT
+        : Number.POSITIVE_INFINITY;
   return groups.map((group) => {
-    const capped =
-      shouldCap &&
-      !expandedKinds.has(group.kind) &&
-      group.entries.length > MULTI_GROUP_VISIBLE_LIMIT;
-    const visibleEntries = capped
-      ? group.entries.slice(0, MULTI_GROUP_VISIBLE_LIMIT)
-      : group.entries;
+    const capped = !expandedKinds.has(group.kind) && group.entries.length > limit;
+    const visibleEntries = capped ? group.entries.slice(0, limit) : group.entries;
     return {
       kind: group.kind,
       visibleEntries,
@@ -97,7 +98,7 @@ function OmniboxListbox({
       role="listbox"
       data-testid="omnibox-results"
       aria-label="Search results"
-      className="absolute top-11 left-0 z-50 max-h-96 w-full overflow-y-auto rounded-2xl border border-atlas-border bg-[rgba(250,249,246,0.97)] p-2 text-left text-[13px] shadow-xl backdrop-blur-md"
+      className="absolute top-11 left-0 z-50 max-h-[30rem] w-full overflow-y-auto rounded-2xl border border-atlas-border bg-[rgba(250,249,246,0.97)] p-2 text-left text-[13px] shadow-xl backdrop-blur-md"
     >
       {isLoading ? (
         <p className="flex items-center gap-2 px-2 py-2 text-atlas-muted" role="status">

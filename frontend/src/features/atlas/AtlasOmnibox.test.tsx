@@ -248,7 +248,7 @@ describe("AtlasOmnibox", () => {
     });
   });
 
-  it("caps groups at four entries when multiple groups exist and expands on demand", async () => {
+  it("caps groups when multiple groups exist and expands on demand", async () => {
     const manyPlaces = Array.from({ length: 6 }, (_, index) => ({
       ...PLACE_RESULT,
       id: `00000000-0000-0000-0000-00000000000${index}`,
@@ -265,10 +265,10 @@ describe("AtlasOmnibox", () => {
     });
     expect(screen.getByText("Kraków")).toBeInTheDocument();
     expect(screen.getByText("Poland")).toBeInTheDocument();
-    expect(screen.queryByText("Paris Spot 4")).not.toBeInTheDocument();
+    expect(screen.queryByText("Paris Spot 3")).not.toBeInTheDocument();
 
     await fireEvent.click(screen.getByTestId("omnibox-expand-PLACE"));
-    expect(screen.getByText("Paris Spot 4")).toBeInTheDocument();
+    expect(screen.getByText("Paris Spot 3")).toBeInTheDocument();
     expect(screen.getByText("Paris Spot 5")).toBeInTheDocument();
   });
 });
