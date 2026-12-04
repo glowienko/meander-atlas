@@ -308,10 +308,18 @@ test.describe
       await expect(page.getByTestId("atlas-undo-toast")).toContainText("Landmarks");
 
       await categoryFilter.click();
+      const categoryCount = async (value: string) => {
+        const count = page
+          .getByTestId(`filter-category-option-${value}`)
+          .locator("span.tabular-nums");
+        return (await count.count()) === 0 ? 0 : Number(await count.textContent());
+      };
+      const expectedPins = (await categoryCount("GROCERIES")) + (await categoryCount("LANDMARK"));
       await page.getByTestId("filter-category-option-LANDMARK").click();
       await expect(categoryFilter).toHaveText("2 selected");
       await expect(page).toHaveURL(/category=GROCERIES/);
       await expect(page).toHaveURL(/category=LANDMARK/);
+      await expect(page.getByTestId("places-count-badge")).toHaveText(`${expectedPins} pins`);
 
       const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
       fs.mkdirSync(proofDir, { recursive: true });
@@ -449,6 +457,15 @@ test.describe
       await roadtripOption.click();
       await expect(page).toHaveURL(/list=E2E\+Roadtrip/);
       await expect(page.getByTestId("places-count-badge")).toContainText("1 pins");
+
+      const polishList = page.getByTestId("filter-list-option-Chcę odwiedzić");
+      const polishCount = Number(await polishList.locator("span.tabular-nums").textContent());
+      await polishList.click();
+      await expect(page.getByTestId("filter-list")).toHaveText("2 selected");
+      await expect
+        .poll(async () => new URL(page.url()).searchParams.getAll("list").sort())
+        .toEqual(["Chcę odwiedzić", "E2E Roadtrip"]);
+      await expect(page.getByTestId("places-count-badge")).toHaveText(`${polishCount} pins`);
       await page.keyboard.press("Escape");
 
       await page.goto("/?region=PL&regionLevel=COUNTRY", { waitUntil: "domcontentloaded" });
@@ -520,6 +537,7 @@ test.describe
       await expect(dossier).toContainText("Poland", { timeout: 15_000 });
       await expect(mapContainer).toHaveAttribute("data-color-by", "status");
       await expect(mapContainer).toHaveAttribute("data-icon-visibility", "hidden");
+      await expect(page.getByTestId("bulk-viewport-button")).toHaveCount(0);
 
       await dossier.getByRole("button", { name: /Małopolskie/ }).click();
       await expect(page).toHaveURL(/region=PL-12/);

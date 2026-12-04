@@ -16,8 +16,7 @@ import { type AtlasMapHandle, AtlasMapView, type MapViewport } from "./features/
 import { BrandMarkButton } from "./features/atlas/BrandMarkButton";
 import { ListAssignActionBar } from "./features/atlas/ListAssignActionBar";
 import { MapLegend } from "./features/atlas/MapLegend";
-import { OVERLAY_OFFSET_STYLE } from "./features/atlas/mapGeometry";
-import { STREET_ZOOM } from "./features/atlas/mapLayers";
+import { OVERLAY_OFFSET_STYLE, visibleUnvisitedPlaces } from "./features/atlas/mapGeometry";
 import { PlaceDetailCard } from "./features/atlas/PlaceDetailCard";
 import { PlaceSelectionDialog } from "./features/atlas/PlaceSelectionDialog";
 import { RegionDossierDrawer } from "./features/atlas/RegionDossierDrawer";
@@ -39,12 +38,7 @@ import {
   withNoteState,
   withVisitState,
 } from "./features/atlas/useAtlasQueries";
-import {
-  clearAtlasFilters,
-  hasActiveFilters,
-  isPlaceInViewport,
-  useAtlasViewState,
-} from "./features/atlas/viewState";
+import { clearAtlasFilters, hasActiveFilters, useAtlasViewState } from "./features/atlas/viewState";
 import { ImportStatusBadge } from "./features/ingestion/ImportStatusBadge";
 import { SyncImportsButton } from "./features/ingestion/SyncImportsButton";
 import { useImportActions, useImportStatus } from "./features/ingestion/useLocalImport";
@@ -77,18 +71,6 @@ function withSelectedPlace(
     return places;
   }
   return [...places, selectedPlace];
-}
-
-function visibleUnvisitedPlaces(
-  places: readonly AtlasPlaceView[],
-  viewport: MapViewport | null,
-): AtlasPlaceView[] {
-  if (!viewport || viewport.zoom < STREET_ZOOM) {
-    return [];
-  }
-  return places.filter(
-    (place) => place.visitStatus !== "VISITED" && isPlaceInViewport(place, viewport),
-  );
 }
 
 function resolveSelectedCountryCode(
@@ -356,26 +338,25 @@ function AtlasShell() {
         accountLists={accountLists}
       />
 
-      {visibleUnvisitedPlaces.length > 0 &&
-        visibleUnvisitedPlaces.length <= VIEWPORT_BULK_MAX_PLACES && (
-          <div className="pointer-events-none fixed inset-x-0 bottom-5 z-10 flex justify-center px-4">
-            <button
-              type="button"
-              data-testid="bulk-viewport-button"
-              disabled={visits.isMutating}
-              onClick={() =>
-                openBulkDialog({
-                  title: "Mark visible places as visited",
-                  places: unvisitedPlaces,
-                })
-              }
-              className="atlas-pill-solid pointer-events-auto border border-white/25 px-4 py-2 font-semibold shadow-lg"
-            >
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              Mark {unvisitedPlaces.length} visible as visited
-            </button>
-          </div>
-        )}
+      {unvisitedPlaces.length > 0 && unvisitedPlaces.length <= VIEWPORT_BULK_MAX_PLACES && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-10 flex justify-center px-4">
+          <button
+            type="button"
+            data-testid="bulk-viewport-button"
+            disabled={visits.isMutating}
+            onClick={() =>
+              openBulkDialog({
+                title: "Mark visible places as visited",
+                places: unvisitedPlaces,
+              })
+            }
+            className="atlas-pill-solid pointer-events-auto border border-white/25 px-4 py-2 font-semibold shadow-lg"
+          >
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            Mark {unvisitedPlaces.length} visible as visited
+          </button>
+        </div>
+      )}
 
       {bulkDialog && (
         <PlaceSelectionDialog

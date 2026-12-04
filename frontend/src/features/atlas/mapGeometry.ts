@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
 import type { AtlasPlaceView } from "../../api/client";
+import { STREET_ZOOM } from "./mapLayers";
+import { isPlaceInViewport } from "./viewState";
 
 export interface MapPadding {
   top: number;
@@ -164,4 +166,16 @@ export function filterPlacesInScreenRect(
     }
     return isVisible ? isVisible(place, point) : true;
   });
+}
+
+export function visibleUnvisitedPlaces(
+  places: readonly AtlasPlaceView[],
+  viewport: (GeoBounds & { zoom: number }) | null,
+): AtlasPlaceView[] {
+  if (!viewport || viewport.zoom < STREET_ZOOM) {
+    return [];
+  }
+  return places.filter(
+    (place) => place.visitStatus !== "VISITED" && isPlaceInViewport(place, viewport),
+  );
 }
