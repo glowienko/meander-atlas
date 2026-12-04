@@ -79,12 +79,17 @@ This repository is built to be changed by agents and reviewed by humans:
    ```bash
    ./scripts/install-hooks.sh
    ```
-3. Start PostGIS only for local development, or the full containerized stack at `http://localhost:8088`:
+3. Download the optional reference datasets that seed region shapes and the omnibox city search (both live outside the repo in `APP_BOUNDARIES_DIR` and are picked up automatically on the next backend start):
+   ```bash
+   ./scripts/download-boundaries.sh
+   ./scripts/download-geonames-cities.sh
+   ```
+4. Start PostGIS only for local development, or the full containerized stack at `http://localhost:8088`:
    ```bash
    docker compose up -d
    docker compose --profile app up --build
    ```
-4. Run the fast loop, the full gate, or the full gate plus container smoke:
+5. Run the fast loop, the full gate, or the full gate plus container smoke:
    ```bash
    ./scripts/verify.sh --fast
    ./scripts/verify.sh
@@ -124,4 +129,4 @@ compose.yml     Local PostGIS service + optional full-stack `app` profile
 
 ## Attribution
 
-Country flag SVGs are provided by [`flag-icons`](https://github.com/lipis/flag-icons) (MIT, Copyright (c) 2013 Panayiotis Lipiridis); the license text ships at [`frontend/public/flag-icons-LICENSE.txt`](frontend/public/flag-icons-LICENSE.txt). Region boundaries use Natural Earth public-domain data.
+Country flag SVGs are provided by [`flag-icons`](https://github.com/lipis/flag-icons) (MIT, Copyright (c) 2013 Panayiotis Lipiridis); the license text ships at [`frontend/public/flag-icons-LICENSE.txt`](frontend/public/flag-icons-LICENSE.txt). Region boundaries use Natural Earth public-domain data. Omnibox city search uses the GeoNames [`cities15000`](https://download.geonames.org/export/dump/) dump, © GeoNames, licensed under [Creative Commons BY 4.0](https://creativecommons.org/licenses/by/4.0/).

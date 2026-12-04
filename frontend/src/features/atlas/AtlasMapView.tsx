@@ -47,7 +47,7 @@ export interface MapViewport extends GeoBounds {
 }
 
 export interface AtlasMapHandle {
-  flyTo: (point: { lng: number; lat: number }, overlays: MapOverlays) => void;
+  flyTo: (point: { lng: number; lat: number }, overlays: MapOverlays, targetZoom?: number) => void;
   fitBounds: (bounds: GeoBounds, overlays: MapOverlays) => void;
   resetView: () => void;
 }
@@ -159,11 +159,11 @@ function createMapHandle(mapRef: RefObject<MapLibreMap | null>): AtlasMapHandle 
     }
   };
   return {
-    flyTo: (point, overlays) =>
+    flyTo: (point, overlays, targetZoom) =>
       withMap((map) =>
         map.easeTo({
           center: [point.lng, point.lat],
-          zoom: Math.max(map.getZoom(), MIN_FOCUS_ZOOM),
+          zoom: targetZoom ?? Math.max(map.getZoom(), MIN_FOCUS_ZOOM),
           padding: overlayPadding(map, overlays),
           duration: easeDuration(EASE_MS.focus),
         }),

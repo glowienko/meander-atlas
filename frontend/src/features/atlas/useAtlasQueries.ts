@@ -7,6 +7,7 @@ import {
   fetchAtlasStats,
   fetchRegionDossier,
   fetchRegionSummaries,
+  fetchUnifiedSearch,
   type ListPreferenceRequest,
   type PlaceCategory,
   type PlaceCategoryStateView,
@@ -23,6 +24,8 @@ import {
   putListPreference,
   putPlaceLists,
   type RegionLevel,
+  type SearchResultView,
+  type UnifiedSearchResponse,
   type VisitStateSnapshotView,
   type VisitStatus,
 } from "../../api/client";
@@ -92,6 +95,26 @@ export function useAtlasStats() {
     queryFn: fetchAtlasStats,
     staleTime: 15_000,
   });
+}
+
+export const MIN_OMNIBOX_QUERY_LENGTH = 2;
+
+export function useUnifiedSearch(query: string) {
+  return useQuery({
+    queryKey: ["atlas", "search", query.trim()],
+    queryFn: () => fetchUnifiedSearch(query),
+    enabled: query.trim().length >= MIN_OMNIBOX_QUERY_LENGTH,
+    placeholderData: (previous: UnifiedSearchResponse | undefined) => previous,
+    staleTime: 30_000,
+  });
+}
+
+export function omniboxResultGroups(results: readonly SearchResultView[]) {
+  const kinds = [...new Set(results.map((result) => result.kind))];
+  return kinds.map((kind) => ({
+    kind,
+    entries: results.filter((result) => result.kind === kind),
+  }));
 }
 
 function useUpdatePlaceVisitStatus() {

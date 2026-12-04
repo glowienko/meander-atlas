@@ -254,4 +254,67 @@ public final class BoundaryTestData {
         }
         """;
     }
+
+    public static void writeSearchAtlasBoundaries(Path dir) throws IOException {
+        writeGeoJson(dir, COUNTRIES_FILE, searchCountriesGeoJson());
+        writeGeoJson(dir, ADMIN1_FILE, searchAdmin1GeoJson());
+    }
+
+    private static String searchCountriesGeoJson() {
+        return featureCollection(
+                """
+                {
+                  "type": "Feature",
+                  "properties": {"ISO_A2_EH": "PL", "ADMIN": "Poland"},
+                  "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[14.0, 49.0], [24.2, 49.0], [24.2, 55.0], [14.0, 55.0], [14.0, 49.0]]]
+                  }
+                }
+                """,
+                """
+                {
+                  "type": "Feature",
+                  "properties": {"ISO_A2_EH": "FR", "ADMIN": "France"},
+                  "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[-5.0, 42.0], [8.5, 42.0], [8.5, 51.2], [-5.0, 51.2], [-5.0, 42.0]]]
+                  }
+                }
+                """,
+                """
+                {
+                  "type": "Feature",
+                  "properties": {"ISO_A2_EH": "IT", "ADMIN": "Italy"},
+                  "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[6.6, 36.6], [18.5, 36.6], [18.5, 47.1], [6.6, 47.1], [6.6, 36.6]]]
+                  }
+                }
+                """);
+    }
+
+    private static String searchAdmin1GeoJson() {
+        return featureCollection(
+                """
+                {
+                  "type": "Feature",
+                  "properties": {"iso_3166_2": "PL-12", "iso_a2": "PL", "name": "Małopolskie"},
+                  "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[19.0, 49.4], [21.2, 49.4], [21.2, 50.6], [19.0, 50.6], [19.0, 49.4]]]
+                  }
+                }
+                """,
+                """
+                {
+                  "type": "Feature",
+                  "properties": {"iso_3166_2": "IT-88", "iso_a2": "IT", "name": "Sardinia"},
+                  "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[8.0, 39.0], [9.8, 39.0], [9.8, 41.4], [8.0, 41.4], [8.0, 39.0]]]
+                  }
+                }
+                """);
+    }
 }

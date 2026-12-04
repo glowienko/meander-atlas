@@ -13,6 +13,7 @@ import type {
 import { AtlasFilterBar } from "./features/atlas/AtlasFilterBar";
 import { AtlasHealthPill } from "./features/atlas/AtlasHealthPill";
 import { type AtlasMapHandle, AtlasMapView, type MapViewport } from "./features/atlas/AtlasMapView";
+import { AtlasOmnibox } from "./features/atlas/AtlasOmnibox";
 import { BrandMarkButton } from "./features/atlas/BrandMarkButton";
 import { ListAssignActionBar } from "./features/atlas/ListAssignActionBar";
 import { MapLegend } from "./features/atlas/MapLegend";
@@ -38,6 +39,7 @@ import {
   withNoteState,
   withVisitState,
 } from "./features/atlas/useAtlasQueries";
+import { useOmniboxSelection } from "./features/atlas/useOmniboxSelection";
 import { clearAtlasFilters, hasActiveFilters, useAtlasViewState } from "./features/atlas/viewState";
 import { ImportStatusBadge } from "./features/ingestion/ImportStatusBadge";
 import { SyncImportsButton } from "./features/ingestion/SyncImportsButton";
@@ -46,6 +48,32 @@ import { useImportActions, useImportStatus } from "./features/ingestion/useLocal
 interface ToastState {
   message: string;
   snapshots: readonly VisitStateSnapshotView[];
+}
+
+interface ViewportBulkPillProps {
+  count: number;
+  disabled: boolean;
+  onMarkVisible: () => void;
+}
+
+function ViewportBulkPill({ count, disabled, onMarkVisible }: ViewportBulkPillProps) {
+  if (count === 0) {
+    return null;
+  }
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-10 flex justify-center px-4">
+      <button
+        type="button"
+        data-testid="bulk-viewport-button"
+        disabled={disabled}
+        onClick={onMarkVisible}
+        className="atlas-pill-solid pointer-events-auto border border-white/25 px-4 py-2 font-semibold shadow-lg"
+      >
+        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+        Mark {count} visible as visited
+      </button>
+    </div>
+  );
 }
 
 interface BulkDialogState {
@@ -185,6 +213,15 @@ function AtlasShell() {
     fitRegion(level, code);
   };
 
+  const selectOmniboxResult = useOmniboxSelection({
+    mapRef,
+    statsOpen: viewState.statsOpen,
+    dossierOpen,
+    places: mapPlaces,
+    onSelectRegion: selectRegion,
+    onFocusPlace: focusPlace,
+  });
+
   const selectPlaceById = (placeId: string) => {
     const place = mapPlaces.find((candidate) => candidate.id === placeId);
     if (place) {
@@ -264,6 +301,10 @@ function AtlasShell() {
           }
         />
 
+        <div className="pointer-events-auto flex w-full justify-center">
+          <AtlasOmnibox onSelectResult={selectOmniboxResult} />
+        </div>
+
         <AtlasFilterBar
           viewState={viewState}
           lists={listFacets}
@@ -334,25 +375,17 @@ function AtlasShell() {
 
       <MapLegend dossierOpen={dossierOpen} colorBy={viewState.colorBy} lists={listFacets} />
 
-      {unvisitedPlaces.length > 0 && unvisitedPlaces.length <= VIEWPORT_BULK_MAX_PLACES && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-10 flex justify-center px-4">
-          <button
-            type="button"
-            data-testid="bulk-viewport-button"
-            disabled={visits.isMutating}
-            onClick={() =>
-              openBulkDialog({
-                title: "Mark visible places as visited",
-                places: unvisitedPlaces,
-              })
-            }
-            className="atlas-pill-solid pointer-events-auto border border-white/25 px-4 py-2 font-semibold shadow-lg"
-          >
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            Mark {unvisitedPlaces.length} visible as visited
-          </button>
-        </div>
-      )}
+      <ViewportBulkPill
+        count={
+          unvisitedPlaces.length > 0 && unvisitedPlaces.length <= VIEWPORT_BULK_MAX_PLACES
+            ? unvisitedPlaces.length
+            : 0
+        }
+        disabled={visits.isMutating}
+        onMarkVisible={() =>
+          openBulkDialog({ title: "Mark visible places as visited", places: unvisitedPlaces })
+        }
+      />
 
       {bulkDialog && (
         <PlaceSelectionDialog
