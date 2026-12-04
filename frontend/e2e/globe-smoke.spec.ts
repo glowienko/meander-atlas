@@ -294,6 +294,24 @@ test.describe
       await page.getByTestId("filter-category-option-GROCERIES").click();
       await expect(page).toHaveURL(/category=GROCERIES/);
       await expect(page.getByTestId("places-count-badge")).toContainText("1 pins");
+
+      const categoryCount = async (value: string) => {
+        const count = page
+          .getByTestId(`filter-category-option-${value}`)
+          .locator("span.tabular-nums");
+        return (await count.count()) === 0 ? 0 : Number(await count.textContent());
+      };
+      const groceriesPins = await categoryCount("GROCERIES");
+      const landmarkPins = await categoryCount("LANDMARK");
+      expect(groceriesPins).toBeGreaterThan(0);
+      expect(landmarkPins).toBeGreaterThan(0);
+      await page.getByTestId("filter-category-option-LANDMARK").click();
+      await expect(categoryFilter).toHaveText("2 selected");
+      await expect(page).toHaveURL(/category=GROCERIES/);
+      await expect(page).toHaveURL(/category=LANDMARK/);
+      await expect(page.getByTestId("places-count-badge")).toHaveText(
+        `${groceriesPins + landmarkPins} pins`,
+      );
       await page.keyboard.press("Escape");
       await expect(categoryFilter).toHaveAttribute("aria-expanded", "false");
 
@@ -308,19 +326,6 @@ test.describe
       await expect(page.getByTestId("atlas-undo-toast")).toContainText("Landmarks");
 
       await categoryFilter.click();
-      const categoryCount = async (value: string) => {
-        const count = page
-          .getByTestId(`filter-category-option-${value}`)
-          .locator("span.tabular-nums");
-        return (await count.count()) === 0 ? 0 : Number(await count.textContent());
-      };
-      const expectedPins = (await categoryCount("GROCERIES")) + (await categoryCount("LANDMARK"));
-      await page.getByTestId("filter-category-option-LANDMARK").click();
-      await expect(categoryFilter).toHaveText("2 selected");
-      await expect(page).toHaveURL(/category=GROCERIES/);
-      await expect(page).toHaveURL(/category=LANDMARK/);
-      await expect(page.getByTestId("places-count-badge")).toHaveText(`${expectedPins} pins`);
-
       const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
       fs.mkdirSync(proofDir, { recursive: true });
       const sliceProofPath = path.join(proofDir, "v016-slice4-filters.png");
