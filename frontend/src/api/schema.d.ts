@@ -52,6 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/atlas/lists/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atlas/lists/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mergeList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/atlas/lists/preferences": {
         parameters: {
             query?: never;
@@ -111,6 +143,22 @@ export interface paths {
         put?: never;
         post: operations["restoreVisitStates"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atlas/places/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deletePlace"];
         options?: never;
         head?: never;
         patch?: never;
@@ -492,6 +540,20 @@ export interface components {
             /** Format: int32 */
             visitedPlaces: number;
         };
+        DeleteListRequest: {
+            listName: string;
+            /** @enum {string} */
+            mode: "REMOVE_LIST_ONLY" | "DELETE_PLACES";
+        };
+        DeleteListResultView: {
+            /** Format: int32 */
+            deletedPlaceCount?: number;
+            listName?: string;
+            /** @enum {string} */
+            mode?: "REMOVE_LIST_ONLY" | "DELETE_PLACES";
+            /** Format: int32 */
+            removedMembershipCount?: number;
+        };
         EarthLandCoverageView: {
             /** Format: double */
             admin1VisitedAreaKm2: number;
@@ -587,6 +649,22 @@ export interface components {
             totalTimelineSkippedVisits: number;
             /** Format: int32 */
             totalTimelineUnmatched: number;
+        };
+        MergeListRequest: {
+            sourceListName: string;
+            /** @enum {string} */
+            targetListKind?: "STARRED" | "FAVORITE" | "WANT_TO_GO" | "CUSTOM" | "REVIEW";
+            targetListName: string;
+        };
+        MergeListResultView: {
+            /** Format: int32 */
+            movedPlaceCount?: number;
+            /** Format: int32 */
+            removedMembershipCount?: number;
+            sourceListName?: string;
+            /** @enum {string} */
+            targetListKind?: "STARRED" | "FAVORITE" | "WANT_TO_GO" | "CUSTOM" | "REVIEW";
+            targetListName?: string;
         };
         OfflineMaterializationSummaryView: {
             /** Format: int32 */
@@ -851,6 +929,54 @@ export interface operations {
             };
         };
     };
+    deleteList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteListRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteListResultView"];
+                };
+            };
+        };
+    };
+    mergeList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeListRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeListResultView"];
+                };
+            };
+        };
+    };
     updatePreference: {
         parameters: {
             query?: never;
@@ -952,6 +1078,26 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RestoreVisitStatesResultView"];
                 };
+            };
+        };
+    };
+    deletePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

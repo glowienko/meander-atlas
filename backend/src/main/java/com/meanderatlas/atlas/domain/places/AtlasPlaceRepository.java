@@ -139,4 +139,29 @@ public interface AtlasPlaceRepository {
     DerivedRole recomputeDerivedRole(UserId userId, PlaceId placeId);
 
     void recomputeDerivedRoles(UserId userId, List<PlaceId> placeIds);
+
+    default boolean deletePlace(UserId userId, PlaceId placeId) {
+        return false;
+    }
+
+    default int deletePlaces(UserId userId, List<PlaceId> placeIds) {
+        return 0;
+    }
+
+    default List<PlaceId> findPlaceIdsInList(UserId userId, String listName) {
+        return List.of();
+    }
+
+    default Optional<ListKind> findStrongestListKind(UserId userId, String listName) {
+        return Optional.empty();
+    }
+
+    default int mergeListMemberships(
+            UserId userId, String sourceListName, String targetListName, ListKind targetKind) {
+        return 0;
+    }
+
+    default int deleteListMemberships(UserId userId, String listName) {
+        return 0;
+    }
 }

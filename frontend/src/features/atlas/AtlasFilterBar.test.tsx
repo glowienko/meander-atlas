@@ -33,6 +33,8 @@ function renderFilterBar(
 ) {
   const onChange = vi.fn();
   const onUpdatePreference = vi.fn();
+  const onMergeList = vi.fn();
+  const onDeleteList = vi.fn();
   const viewState: AtlasViewState = { ...defaultAtlasViewState(), ...overrides };
   const view = render(
     <AtlasFilterBar
@@ -43,12 +45,14 @@ function renderFilterBar(
       isSavingPreferences={false}
       onChange={onChange}
       onUpdatePreference={onUpdatePreference}
+      onMergeList={onMergeList}
+      onDeleteList={onDeleteList}
       onClear={vi.fn()}
       onFitFiltered={onFitFiltered}
       onBulkEditFiltered={onBulkEditFiltered}
     />,
   );
-  return { onChange, onUpdatePreference, view };
+  return { onChange, onUpdatePreference, onMergeList, onDeleteList, view };
 }
 
 function openPopover(testId: string) {
@@ -201,5 +205,36 @@ describe("AtlasFilterBar multi-select popovers", () => {
     fireEvent.click(screen.getByTestId("bulk-filtered-button"));
     expect(onFitFiltered).toHaveBeenCalledTimes(1);
     expect(onBulkEditFiltered).toHaveBeenCalledTimes(1);
+  });
+
+  it("merges lists and deletes lists with both remove-only and delete-places modes", () => {
+    const { onMergeList, onDeleteList } = renderFilterBar();
+
+    fireEvent.click(screen.getByTestId("list-preferences-button"));
+    const panel = screen.getByTestId("list-preferences-panel");
+
+    fireEvent.click(within(panel).getByTestId("preference-merge-Starred"));
+    fireEvent.change(within(panel).getByTestId("preference-merge-new-Starred"), {
+      target: { value: "Logistics" },
+    });
+    fireEvent.click(within(panel).getByTestId("preference-merge-submit-Starred"));
+    expect(onMergeList).toHaveBeenCalledWith({
+      sourceListName: "Starred",
+      targetListName: "Logistics",
+    });
+
+    fireEvent.click(within(panel).getByTestId("preference-delete-Starred"));
+    fireEvent.click(within(panel).getByTestId("preference-delete-only-Starred"));
+    expect(onDeleteList).toHaveBeenCalledWith({
+      listName: "Starred",
+      mode: "REMOVE_LIST_ONLY",
+    });
+
+    fireEvent.click(within(panel).getByTestId("preference-delete-Secret Plans"));
+    fireEvent.click(within(panel).getByTestId("preference-delete-places-Secret Plans"));
+    expect(onDeleteList).toHaveBeenLastCalledWith({
+      listName: "Secret Plans",
+      mode: "DELETE_PLACES",
+    });
   });
 });

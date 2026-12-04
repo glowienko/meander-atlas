@@ -1,8 +1,10 @@
 import { Filter, ListChecks, LocateFixed, SlidersHorizontal, X } from "lucide-react";
 import type {
   CategoryStatView,
+  DeleteListRequest,
   ListFacetView,
   ListPreferenceRequest,
+  MergeListRequest,
   PlaceCategory,
 } from "../../api/client";
 import { CATEGORY_OPTIONS, DERIVED_ROLE_OPTIONS, VISIT_STATUS_OPTIONS } from "./atlasLabels";
@@ -25,6 +27,8 @@ interface AtlasFilterBarProps {
   isSavingPreferences: boolean;
   onChange: (next: AtlasViewState) => void;
   onUpdatePreference: (request: ListPreferenceRequest) => void;
+  onMergeList?: (request: MergeListRequest) => void;
+  onDeleteList?: (request: DeleteListRequest) => void;
   onClear: () => void;
   onFitFiltered?: () => void;
   onBulkEditFiltered?: () => void;
@@ -87,6 +91,8 @@ export function AtlasFilterBar({
   isSavingPreferences,
   onChange,
   onUpdatePreference,
+  onMergeList,
+  onDeleteList,
   onClear,
   onFitFiltered,
   onBulkEditFiltered,
@@ -164,6 +170,8 @@ export function AtlasFilterBar({
         lists={lists}
         isSaving={isSavingPreferences}
         onUpdate={onUpdatePreference}
+        onMergeList={onMergeList}
+        onDeleteList={onDeleteList}
       />
 
       {typeof totalCount === "number" && (

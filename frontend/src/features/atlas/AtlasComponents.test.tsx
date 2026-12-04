@@ -168,6 +168,7 @@ describe("Living Atlas components", () => {
     const onUpdateCategory = vi.fn();
     const onUpdateNote = vi.fn();
     const onUpdateLists = vi.fn();
+    const onDeletePlace = vi.fn();
     const listFacets = [
       {
         listName: "Starred",
@@ -192,6 +193,7 @@ describe("Living Atlas components", () => {
         onUpdateCategory={onUpdateCategory}
         onUpdateNote={onUpdateNote}
         onUpdateLists={onUpdateLists}
+        onDeletePlace={onDeletePlace}
       />,
     );
 
@@ -228,6 +230,11 @@ describe("Living Atlas components", () => {
     const link = screen.getByRole("link", { name: /Google Maps/i });
     expect(link).toHaveAttribute("href", "https://maps.google.com/?cid=123");
 
+    fireEvent.click(screen.getByTestId("place-delete-button"));
+    expect(screen.getByTestId("place-delete-confirm-bar")).toBeVisible();
+    fireEvent.click(screen.getByTestId("place-delete-confirm"));
+    expect(onDeletePlace).toHaveBeenCalledWith(SAMPLE_PLACE);
+
     fireEvent.click(screen.getByRole("button", { name: "Mark Visited" }));
     expect(onUpdateVisitStatus).toHaveBeenCalledWith(SAMPLE_PLACE, "VISITED");
 
@@ -256,6 +263,7 @@ describe("Living Atlas components", () => {
         onUpdateCategory={onUpdateCategory}
         onUpdateNote={onUpdateNote}
         onUpdateLists={onUpdateLists}
+        onDeletePlace={onDeletePlace}
       />,
     );
 

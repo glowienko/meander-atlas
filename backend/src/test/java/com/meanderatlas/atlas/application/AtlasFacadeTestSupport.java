@@ -59,7 +59,10 @@ public final class AtlasFacadeTestSupport {
                 new FindPlaceEnrichmentTargets(placeRepo, userProvider),
                 new ApplyPlaceEnrichment(placeRepo, userProvider),
                 new ApplyHeuristicCategories(placeRepo, userProvider),
-                new UpdateListPreference((userId, preference) -> {}, userProvider));
+                new UpdateListPreference((userId, preference) -> {}, userProvider),
+                new DeletePlace(placeRepo, userProvider),
+                new MergeList(placeRepo, (userId, preference) -> {}, userProvider),
+                new DeleteList(placeRepo, (userId, preference) -> {}, userProvider));
     }
 
     private static final class NoOpSearchRepository implements UnifiedSearchRepository {

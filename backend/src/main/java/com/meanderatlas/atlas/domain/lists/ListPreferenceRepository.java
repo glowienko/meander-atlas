@@ -5,4 +5,6 @@ import com.meanderatlas.shared.UserId;
 public interface ListPreferenceRepository {
 
     void upsert(UserId userId, ListPreference preference);
+
+    default void deleteByListName(UserId userId, String listName) {}
 }
