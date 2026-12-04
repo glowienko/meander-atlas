@@ -26,7 +26,7 @@ const LIST_FACETS: readonly ListFacetView[] = [
   },
 ];
 
-function renderFilterBar(overrides: Partial<AtlasViewState> = {}) {
+function renderFilterBar(overrides: Partial<AtlasViewState> = {}, onFitFiltered?: () => void) {
   const onChange = vi.fn();
   const onUpdatePreference = vi.fn();
   const viewState: AtlasViewState = { ...defaultAtlasViewState(), ...overrides };
@@ -40,6 +40,7 @@ function renderFilterBar(overrides: Partial<AtlasViewState> = {}) {
       onChange={onChange}
       onUpdatePreference={onUpdatePreference}
       onClear={vi.fn()}
+      onFitFiltered={onFitFiltered}
     />,
   );
   return { onChange, onUpdatePreference, view };
@@ -181,5 +182,15 @@ describe("AtlasFilterBar multi-select popovers", () => {
       expect(screen.queryByTestId(popoverId)).not.toBeInTheDocument();
       expect(document.activeElement).toBe(trigger);
     }
+  });
+
+  it("shows a Show on map button when filters are active and calls onFitFiltered", () => {
+    const onFitFiltered = vi.fn();
+    renderFilterBar({}, onFitFiltered);
+    expect(screen.queryByTestId("fit-filtered-button")).not.toBeInTheDocument();
+
+    renderFilterBar({ q: "mostar" }, onFitFiltered);
+    fireEvent.click(screen.getByTestId("fit-filtered-button"));
+    expect(onFitFiltered).toHaveBeenCalledTimes(1);
   });
 });

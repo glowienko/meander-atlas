@@ -122,15 +122,27 @@ class SearchAtlasTest {
     }
 
     @Test
-    void reservesHalfOfTheLimitForNonPlaceKindsSoCitiesStayReachable() {
+    void balancesSlotsAcrossAllKindsSoPlacesAndCitiesNeverStarveRegionsOrCountries() {
         FakeSearchRepository searchRepository = new FakeSearchRepository();
-        searchRepository.cities.add(cityMatch("Kraków", 779115, true));
+        for (int index = 0; index < 15; index++) {
+            searchRepository.places.add(placeMatch("Poland Place " + index, true, 1.0));
+            searchRepository.cities.add(cityMatch("Poland City " + index, 500_000 - index, false));
+        }
+        searchRepository.admin1Regions.add(regionMatch("PL-12", "Małopolskie", "Poland", false));
+        searchRepository.countries.add(regionMatch("PL", "Poland", "PL", true));
         SearchAtlas useCase = new SearchAtlas(searchRepository, () -> USER_ID);
 
-        useCase.execute("krak", 20);
+        UnifiedSearchResponse response = useCase.execute("Poland", 20);
 
-        assertThat(searchRepository.lastPlaceMaxResults).isEqualTo(10);
-        assertThat(searchRepository.lastMaxResults).isEqualTo(20);
+        assertThat(response.results()).hasSize(20);
+        assertThat(response.results())
+                .extracting(SearchResultView::kind)
+                .contains(SearchKind.PLACE, SearchKind.CITY, SearchKind.ADMIN1, SearchKind.COUNTRY);
+        assertThat(
+                        response.results().stream()
+                                .filter(r -> r.kind() == SearchKind.COUNTRY)
+                                .map(SearchResultView::label))
+                .containsExactly("Poland");
     }
 
     @Test
@@ -183,7 +195,6 @@ class SearchAtlasTest {
         private int queries;
         private String lastQuery = "";
         private int lastMaxResults;
-        private int lastPlaceMaxResults;
         private UserId lastUserId = USER_ID;
 
         @Override
@@ -192,7 +203,6 @@ class SearchAtlasTest {
             lastUserId = userId;
             lastQuery = query;
             lastMaxResults = maxResults;
-            lastPlaceMaxResults = maxResults;
             return List.copyOf(places);
         }
 

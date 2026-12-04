@@ -14,6 +14,7 @@ import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.UserId;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -32,7 +33,6 @@ public class SearchAtlas {
     private static final int CITY_KIND_RANK = 1;
     private static final int ADMIN1_KIND_RANK = 2;
     private static final int COUNTRY_KIND_RANK = 3;
-    private static final int PLACE_RESULT_SHARE = 2;
 
     private static final Comparator<RankedResult> RESULT_ORDER =
             Comparator.comparingInt(RankedResult::kindRank)
@@ -74,15 +74,25 @@ public class SearchAtlas {
     }
 
     private List<SearchResultView> rankedResults(String query, int limit, UserId userId) {
-        int placeLimit = Math.max(1, limit / PLACE_RESULT_SHARE);
-        return Stream.of(
-                        placeResults(userId, query, placeLimit),
-                        cityResults(query, limit),
-                        regionResults(RegionLevel.ADMIN1, query, limit),
-                        regionResults(RegionLevel.COUNTRY, query, limit))
-                .flatMap(Stream::sequential)
-                .sorted(RESULT_ORDER)
+        List<List<RankedResult>> buckets =
+                List.of(
+                        placeResults(userId, query, limit).sorted(RESULT_ORDER).toList(),
+                        cityResults(query, limit).sorted(RESULT_ORDER).toList(),
+                        regionResults(RegionLevel.ADMIN1, query, limit)
+                                .sorted(RESULT_ORDER)
+                                .toList(),
+                        regionResults(RegionLevel.COUNTRY, query, limit)
+                                .sorted(RESULT_ORDER)
+                                .toList());
+        int maxBucketSize = buckets.stream().mapToInt(List::size).max().orElse(0);
+        return IntStream.range(0, maxBucketSize)
+                .boxed()
+                .flatMap(round ->
+                        buckets.stream()
+                                .filter(bucket -> round < bucket.size())
+                                .map(bucket -> bucket.get(round)))
                 .limit(limit)
+                .sorted(RESULT_ORDER)
                 .map(RankedResult::view)
                 .toList();
     }

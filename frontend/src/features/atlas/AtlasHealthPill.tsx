@@ -93,8 +93,8 @@ export function AtlasHealthPill({
       : "bg-atlas-danger";
 
   return (
-    <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-full border border-atlas-border bg-atlas-surface px-4 py-1.5 shadow-sm backdrop-blur-md">
-      <div className="flex items-center gap-2.5 pr-1">
+    <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-atlas-border bg-atlas-surface px-3 py-1 shadow-sm backdrop-blur-md">
+      <div className="flex items-center gap-2 pr-0.5">
         <button
           type="button"
           data-testid="brand-reset-view-button"
@@ -155,12 +155,20 @@ export function AtlasHealthPill({
         title="Open travel statistics and sync status"
         onClick={onToggleStats}
         aria-pressed={statsOpen}
-        className="atlas-pill border-atlas-accent/35 bg-atlas-accent-soft font-semibold text-atlas-accent aria-pressed:border-atlas-accent aria-pressed:bg-atlas-accent aria-pressed:text-white"
+        className={`atlas-pill font-semibold ${
+          statsOpen
+            ? "border-atlas-accent bg-atlas-accent text-white hover:bg-atlas-accent/90"
+            : "border-atlas-accent/35 bg-atlas-accent-soft text-atlas-accent"
+        }`}
       >
         <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Stats</span>
         {mappedCount !== undefined && (
-          <span className="rounded-full bg-atlas-accent/15 px-1.5 text-[11px] tabular-nums">
+          <span
+            className={`rounded-full px-1.5 text-[11px] tabular-nums ${
+              statsOpen ? "bg-white/20 text-white" : "bg-atlas-accent/15"
+            }`}
+          >
             {mappedCount.toLocaleString()}
           </span>
         )}

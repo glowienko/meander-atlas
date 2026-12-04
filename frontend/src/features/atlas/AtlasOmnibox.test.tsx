@@ -117,12 +117,15 @@ describe("AtlasOmnibox", () => {
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("Searching…");
     });
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith("Krak");
+    });
 
     resolveSearch(searchResponse([PLACE_RESULT, CITY_RESULT]));
     await waitFor(() => {
       expect(screen.getByTestId("omnibox-option-0")).toBeInTheDocument();
     });
-    expect(screen.getByText("Places")).toBeInTheDocument();
+    expect(screen.getByText("Saved places")).toBeInTheDocument();
     expect(screen.getByText("Cities")).toBeInTheDocument();
     expect(screen.getByTestId("omnibox-option-0")).toHaveTextContent("Paris Boutique");
     expect(screen.getByTestId("omnibox-option-0")).toHaveAttribute("aria-selected", "true");
@@ -199,6 +202,74 @@ describe("AtlasOmnibox", () => {
 
     await fireEvent.click(screen.getByTestId("omnibox-option-1"));
     expect(onSelectResult).toHaveBeenCalledWith(CITY_RESULT);
+  });
+
+  it("reopens hints on focus after Escape, clears with the clear button, and focuses on slash", async () => {
+    vi.spyOn(client, "fetchUnifiedSearch").mockResolvedValue(searchResponse([CITY_RESULT]));
+    renderOmnibox();
+    const input = screen.getByTestId("omnibox-input");
+
+    await fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).toBe(input);
+
+    await typeQuery("Krak");
+    await waitFor(() => {
+      expect(screen.getByTestId("omnibox-option-0")).toBeInTheDocument();
+    });
+
+    await fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("omnibox-results")).not.toBeInTheDocument();
+
+    await fireEvent.click(input);
+    expect(screen.getByTestId("omnibox-option-0")).toBeInTheDocument();
+
+    await fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("omnibox-results")).not.toBeInTheDocument();
+
+    await fireEvent.focus(input);
+    expect(screen.getByTestId("omnibox-option-0")).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByTestId("omnibox-clear"));
+    expect(input).toHaveValue("");
+    expect(screen.queryByTestId("omnibox-results")).not.toBeInTheDocument();
+  });
+
+  it("shows an error state when search fails and ignores Enter while debouncing", async () => {
+    vi.spyOn(client, "fetchUnifiedSearch").mockRejectedValueOnce(new Error("Offline"));
+    const { onSelectResult } = renderOmnibox();
+    const input = screen.getByTestId("omnibox-input");
+
+    await typeQuery("Krak");
+    await fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelectResult).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("Could not search right now.");
+    });
+  });
+
+  it("caps groups at four entries when multiple groups exist and expands on demand", async () => {
+    const manyPlaces = Array.from({ length: 6 }, (_, index) => ({
+      ...PLACE_RESULT,
+      id: `00000000-0000-0000-0000-00000000000${index}`,
+      label: `Paris Spot ${index}`,
+    }));
+    vi.spyOn(client, "fetchUnifiedSearch").mockResolvedValue(
+      searchResponse([...manyPlaces, CITY_RESULT, COUNTRY_RESULT]),
+    );
+    renderOmnibox();
+
+    await typeQuery("Paris");
+    await waitFor(() => {
+      expect(screen.getByTestId("omnibox-expand-PLACE")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Kraków")).toBeInTheDocument();
+    expect(screen.getByText("Poland")).toBeInTheDocument();
+    expect(screen.queryByText("Paris Spot 4")).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByTestId("omnibox-expand-PLACE"));
+    expect(screen.getByText("Paris Spot 4")).toBeInTheDocument();
+    expect(screen.getByText("Paris Spot 5")).toBeInTheDocument();
   });
 });
 

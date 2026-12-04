@@ -19,7 +19,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
 
-    private static final double MIN_WORD_SIMILARITY = 0.3;
+    private static final double MIN_WORD_SIMILARITY = 0.4;
 
     private static final String PLACE_SEARCH_SQL =
             """
@@ -62,7 +62,12 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
                OR c.asciiname ILIKE :containsPattern ESCAPE '\\'
                OR word_similarity(:q, c.name) >= :minSimilarity
                OR word_similarity(:q, c.asciiname) >= :minSimilarity
-            ORDER BY prefix_match DESC, c.population DESC, c.name ASC
+            ORDER BY
+                prefix_match DESC,
+                (c.name ILIKE :containsPattern ESCAPE '\\' OR c.asciiname ILIKE :containsPattern ESCAPE '\\') DESC,
+                c.population DESC,
+                score DESC,
+                c.name ASC
             LIMIT :maxResults
             """;
 

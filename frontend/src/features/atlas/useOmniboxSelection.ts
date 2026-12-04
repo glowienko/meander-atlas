@@ -1,30 +1,28 @@
-import type { RefObject } from "react";
 import type { AtlasPlaceView, RegionLevel, SearchResultView } from "../../api/client";
-import type { AtlasMapHandle } from "./AtlasMapView";
+import type { FocusedCity } from "./CityFocusPill";
 
 const CITY_OMNIBOX_ZOOM = 10;
 
 export interface OmniboxSelectionTarget {
-  mapRef: RefObject<AtlasMapHandle | null>;
-  statsOpen: boolean;
-  dossierOpen: boolean;
   places: readonly AtlasPlaceView[];
   onSelectRegion: (level: RegionLevel, code: string) => void;
   onFocusPlace: (place: AtlasPlaceView) => void;
+  onFocusCity: (city: FocusedCity, targetZoom: number) => void;
+  onRevealHiddenPlace: (result: SearchResultView) => void;
 }
 
 export function useOmniboxSelection(target: OmniboxSelectionTarget) {
   return (result: SearchResultView) => {
-    const overlays = {
-      statsOpen: target.statsOpen,
-      dossierOpen: target.dossierOpen,
-      placeDetailOpen: false,
-    };
     if (result.kind === "CITY") {
-      target.mapRef.current?.flyTo(
-        { lng: result.lng, lat: result.lat },
-        overlays,
-        CITY_OMNIBOX_ZOOM,
+      target.onFocusCity(
+        {
+          id: result.id,
+          name: result.label,
+          countryCode: result.sublabel ?? "",
+          lat: result.lat,
+          lng: result.lng,
+        },
+        result.zoom ?? CITY_OMNIBOX_ZOOM,
       );
       return;
     }
@@ -34,7 +32,7 @@ export function useOmniboxSelection(target: OmniboxSelectionTarget) {
         target.onFocusPlace(place);
         return;
       }
-      target.mapRef.current?.flyTo({ lng: result.lng, lat: result.lat }, overlays);
+      target.onRevealHiddenPlace(result);
       return;
     }
     target.onSelectRegion(result.kind === "COUNTRY" ? "COUNTRY" : "ADMIN1", result.id);
