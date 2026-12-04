@@ -25,22 +25,35 @@ allocate_two_ports() {
 
 PG_CONTAINER=""
 BACKEND_PID=""
+BOOTJAR_PID=""
+FE_BUILD_PID=""
 BACKEND_LOG="$(mktemp)"
+BOOTJAR_LOG="$(mktemp)"
+FE_BUILD_LOG="$(mktemp)"
 E2E_BOUNDARIES_DIR="$(mktemp -d)"
 E2E_IMPORTS_DIR="$(mktemp -d)"
 
-cleanup() {
-  if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
-    kill "$BACKEND_PID" 2>/dev/null || true
-    wait "$BACKEND_PID" 2>/dev/null || true
+stop_pid() {
+  local pid="$1"
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
   fi
+}
+
+cleanup() {
+  stop_pid "$BOOTJAR_PID"
+  stop_pid "$FE_BUILD_PID"
+  stop_pid "$BACKEND_PID"
   if [[ -n "$PG_CONTAINER" ]]; then
     docker rm -f "$PG_CONTAINER" >/dev/null 2>&1 || true
   fi
-  rm -f "$BACKEND_LOG"
+  rm -f "$BACKEND_LOG" "$BOOTJAR_LOG" "$FE_BUILD_LOG"
   rm -rf "$E2E_BOUNDARIES_DIR" "$E2E_IMPORTS_DIR"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 cat > "$E2E_BOUNDARIES_DIR/ne_10m_admin_0_countries.geojson" <<'EOF'
 {
@@ -130,11 +143,10 @@ PG_CONTAINER="$(docker run --rm -d \
 
 PG_PORT="$(docker port "$PG_CONTAINER" 5432/tcp | head -n 1 | awk -F: '{print $NF}')"
 
-./backend/gradlew -p backend --console=plain bootJar >/dev/null &
+./backend/gradlew -p backend --console=plain bootJar >"$BOOTJAR_LOG" 2>&1 &
 BOOTJAR_PID=$!
-FE_BUILD_PID=""
 if [[ "${SKIP_FRONTEND_BUILD:-false}" != "true" || ! -f frontend/dist/index.html ]]; then
-  pnpm --dir frontend run build >/dev/null &
+  pnpm --dir frontend run build >"$FE_BUILD_LOG" 2>&1 &
   FE_BUILD_PID=$!
 fi
 
@@ -147,9 +159,24 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 
-wait "$BOOTJAR_PID"
+BOOTJAR_RC=0
+wait "$BOOTJAR_PID" || BOOTJAR_RC=$?
+BOOTJAR_PID=""
+FE_BUILD_RC=0
 if [[ -n "$FE_BUILD_PID" ]]; then
-  wait "$FE_BUILD_PID"
+  wait "$FE_BUILD_PID" || FE_BUILD_RC=$?
+  FE_BUILD_PID=""
+fi
+
+if [[ "$BOOTJAR_RC" -ne 0 ]]; then
+  printf 'FAIL: bootJar build failed (exit %d):\n' "$BOOTJAR_RC" >&2
+  tail -n 80 "$BOOTJAR_LOG" >&2 || true
+  exit "$BOOTJAR_RC"
+fi
+if [[ "$FE_BUILD_RC" -ne 0 ]]; then
+  printf 'FAIL: frontend build failed (exit %d):\n' "$FE_BUILD_RC" >&2
+  tail -n 80 "$FE_BUILD_LOG" >&2 || true
+  exit "$FE_BUILD_RC"
 fi
 
 if [[ "$PG_READY" != true ]]; then

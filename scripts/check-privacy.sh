@@ -68,18 +68,39 @@ for f in files:
 if size_candidates:
     sizes = {}
     if mode == "staged":
-        batch_input = "".join(f":{f}\n" for f, _ in size_candidates).encode("utf-8", "surrogateescape")
-        out = subprocess.check_output(
-            ["git", "cat-file", "--batch-check=%(objectsize)"],
-            input=batch_input,
-        ).decode("utf-8", "replace").splitlines()
-        for (f, _), line in zip(size_candidates, out):
-            if line.isdigit():
-                sizes[f] = int(line)
+        stage_raw = subprocess.check_output(["git", "ls-files", "--stage", "-z"])
+        staged_oids = {}
+        for entry in stage_raw.split(b"\0"):
+            if not entry or b"\t" not in entry:
+                continue
+            meta, path_bytes = entry.split(b"\t", 1)
+            parts = meta.decode("utf-8", "replace").split()
+            if len(parts) >= 2:
+                staged_oids[path_bytes.decode("utf-8", "surrogateescape")] = parts[1]
+
+        oid_lookup = []
+        for f, _ in size_candidates:
+            oid = staged_oids.get(f)
+            if oid:
+                oid_lookup.append((f, oid))
             elif os.path.isfile(f):
                 sizes[f] = os.path.getsize(f)
             else:
                 sizes[f] = 0
+
+        if oid_lookup:
+            batch_input = "".join(f"{oid}\n" for _, oid in oid_lookup).encode("ascii")
+            out = subprocess.check_output(
+                ["git", "cat-file", "--batch-check=%(objectsize)"],
+                input=batch_input,
+            ).decode("utf-8", "replace").splitlines()
+            for (f, _), line in zip(oid_lookup, out):
+                if line.isdigit():
+                    sizes[f] = int(line)
+                elif os.path.isfile(f):
+                    sizes[f] = os.path.getsize(f)
+                else:
+                    sizes[f] = 0
     else:
         for f, _ in size_candidates:
             try:

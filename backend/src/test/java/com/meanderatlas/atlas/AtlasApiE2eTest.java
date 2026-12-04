@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,12 +45,20 @@ class AtlasApiE2eTest {
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final List<String> TEST_REGION_CODES =
-            List.of("PL-API", "JP-API", "PL-12-API", "JP-26-API");
+            List.of(
+                    "PL-API",
+                    "JP-API",
+                    "PL-12-API",
+                    "JP-26-API",
+                    "NL-OVERSEAS",
+                    "AQ-TEST",
+                    "BR-TEST");
 
     @LocalServerPort private int port;
 
     @Autowired private NamedParameterJdbcTemplate jdbc;
 
+    @BeforeEach
     @AfterEach
     void cleanupTestRows() {
         jdbc.update("DELETE FROM places WHERE user_id = :userId", Map.of("userId", USER_ID));

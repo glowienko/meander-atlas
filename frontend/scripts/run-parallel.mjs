@@ -7,6 +7,17 @@ if (tasks.length === 0) {
 }
 
 const pnpmBin = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+const activeChildren = new Set();
+
+function forwardSignal(signal) {
+  for (const child of activeChildren) {
+    child.kill(signal);
+  }
+  process.exit(signal === "SIGINT" ? 130 : 143);
+}
+
+process.on("SIGINT", () => forwardSignal("SIGINT"));
+process.on("SIGTERM", () => forwardSignal("SIGTERM"));
 
 function runScript(scriptName) {
   return new Promise((resolve) => {
@@ -15,13 +26,16 @@ function runScript(scriptName) {
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
     });
+    activeChildren.add(child);
     const chunks = [];
     child.stdout.on("data", (chunk) => chunks.push(chunk));
     child.stderr.on("data", (chunk) => chunks.push(chunk));
     child.on("error", (err) => {
+      activeChildren.delete(child);
       resolve({ scriptName, code: 1, output: err.message });
     });
     child.on("close", (code) => {
+      activeChildren.delete(child);
       resolve({
         scriptName,
         code: code ?? 1,

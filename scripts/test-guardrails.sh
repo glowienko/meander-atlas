@@ -79,6 +79,19 @@ assert_fail "staged blob over 500 KB even if working tree was shrunk"
 git -C "$TMP_REPO" reset -q -- blob.bin
 rm -f "$TMP_REPO/blob.bin"
 
+dd if=/dev/zero of="$TMP_REPO/export blob.bin" bs=1024 count=520 status=none
+git -C "$TMP_REPO" add -f "export blob.bin"
+printf 'tiny\n' > "$TMP_REPO/export blob.bin"
+assert_fail "staged blob with spaces in name over 500 KB even if working tree was shrunk"
+git -C "$TMP_REPO" reset -q -- "export blob.bin"
+rm -f "$TMP_REPO/export blob.bin"
+
+dd if=/dev/zero of="$TMP_REPO/.env.example copy.bin" bs=1024 count=520 status=none
+git -C "$TMP_REPO" add -f ".env.example copy.bin"
+assert_fail "staged blob over 500 KB whose space-delimited prefix matches a tracked file"
+git -C "$TMP_REPO" reset -q -- ".env.example copy.bin"
+rm -f "$TMP_REPO/.env.example copy.bin"
+
 cp "$REPO_ROOT/.gitignore" "$TMP_REPO/.gitignore"
 git -C "$TMP_REPO" config core.ignorecase true
 for unignored_src in \

@@ -32,18 +32,31 @@ if [[ -f frontend/package.json && "$BACKEND_ONLY" != true ]]; then
   resolve_node26
 fi
 
-GIT_COMMON_DIR="$(git rev-parse --git-common-dir 2>/dev/null || printf '%s/.git' "$REPO_ROOT")"
-LOCK_DIR="$GIT_COMMON_DIR/meander-verify.lock"
+GIT_DIR_RAW="$(git rev-parse --git-dir 2>/dev/null || printf '%s/.git' "$REPO_ROOT")"
+GIT_DIR_ABS="$(cd "$GIT_DIR_RAW" && pwd)"
+LOCK_DIR="$GIT_DIR_ABS/meander-verify.lock"
 LOCK_ACQUIRED=false
+CHILD_PIDS=()
 TMP_DIR="$(mktemp -d)"
 
 cleanup() {
+  if [[ "${#CHILD_PIDS[@]}" -gt 0 ]]; then
+    local cpid
+    for cpid in "${CHILD_PIDS[@]}"; do
+      if [[ -n "$cpid" ]] && kill -0 "$cpid" 2>/dev/null; then
+        kill "$cpid" 2>/dev/null || true
+        wait "$cpid" 2>/dev/null || true
+      fi
+    done
+  fi
   rm -rf "$TMP_DIR"
   if [[ "$LOCK_ACQUIRED" == true ]]; then
     rm -rf "$LOCK_DIR"
   fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 acquire_lock() {
   if mkdir "$LOCK_DIR" 2>/dev/null; then
@@ -52,10 +65,13 @@ acquire_lock() {
     return
   fi
   local holder=""
+  if [[ ! -f "$LOCK_DIR/pid" ]]; then
+    sleep 0.1
+  fi
   if [[ -f "$LOCK_DIR/pid" ]]; then
     holder="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
   fi
-  if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null; then
+  if [[ -z "$holder" ]] || ! kill -0 "$holder" 2>/dev/null; then
     rm -rf "$LOCK_DIR"
     if mkdir "$LOCK_DIR" 2>/dev/null; then
       printf '%s\n' "$$" > "$LOCK_DIR/pid"
@@ -104,11 +120,13 @@ run_parallel_two() {
   local pid1=$!
   ( "$fn2" ) >"$log2" 2>&1 &
   local pid2=$!
+  CHILD_PIDS=("$pid1" "$pid2")
 
   local rc1=0
   local rc2=0
   wait "$pid1" || rc1=$?
   wait "$pid2" || rc2=$?
+  CHILD_PIDS=()
 
   if [[ "$rc1" -ne 0 ]]; then
     printf 'FAIL: %s (exit %d)\n' "$name1" "$rc1" >&2
