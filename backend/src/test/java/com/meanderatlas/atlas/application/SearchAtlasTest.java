@@ -122,6 +122,18 @@ class SearchAtlasTest {
     }
 
     @Test
+    void reservesHalfOfTheLimitForNonPlaceKindsSoCitiesStayReachable() {
+        FakeSearchRepository searchRepository = new FakeSearchRepository();
+        searchRepository.cities.add(cityMatch("Kraków", 779115, true));
+        SearchAtlas useCase = new SearchAtlas(searchRepository, () -> USER_ID);
+
+        useCase.execute("krak", 20);
+
+        assertThat(searchRepository.lastPlaceMaxResults).isEqualTo(10);
+        assertThat(searchRepository.lastMaxResults).isEqualTo(20);
+    }
+
+    @Test
     void passesNormalizedQueryAndCurrentUserToRepository() {
         FakeSearchRepository searchRepository = new FakeSearchRepository();
         searchRepository.cities.add(cityMatch("Kraków", 779115, true));
@@ -171,6 +183,7 @@ class SearchAtlasTest {
         private int queries;
         private String lastQuery = "";
         private int lastMaxResults;
+        private int lastPlaceMaxResults;
         private UserId lastUserId = USER_ID;
 
         @Override
@@ -179,6 +192,7 @@ class SearchAtlasTest {
             lastUserId = userId;
             lastQuery = query;
             lastMaxResults = maxResults;
+            lastPlaceMaxResults = maxResults;
             return List.copyOf(places);
         }
 

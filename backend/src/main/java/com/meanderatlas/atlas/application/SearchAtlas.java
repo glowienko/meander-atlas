@@ -32,6 +32,7 @@ public class SearchAtlas {
     private static final int CITY_KIND_RANK = 1;
     private static final int ADMIN1_KIND_RANK = 2;
     private static final int COUNTRY_KIND_RANK = 3;
+    private static final int PLACE_RESULT_SHARE = 2;
 
     private static final Comparator<RankedResult> RESULT_ORDER =
             Comparator.comparingInt(RankedResult::kindRank)
@@ -73,8 +74,9 @@ public class SearchAtlas {
     }
 
     private List<SearchResultView> rankedResults(String query, int limit, UserId userId) {
+        int placeLimit = Math.max(1, limit / PLACE_RESULT_SHARE);
         return Stream.of(
-                        placeResults(userId, query, limit),
+                        placeResults(userId, query, placeLimit),
                         cityResults(query, limit),
                         regionResults(RegionLevel.ADMIN1, query, limit),
                         regionResults(RegionLevel.COUNTRY, query, limit))
