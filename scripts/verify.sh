@@ -2,45 +2,130 @@
 set -euo pipefail
 
 FAST=false
+BACKEND_ONLY=false
+SKIP_E2E=false
 DOCKER_SMOKE=false
 for arg in "$@"; do
   case "$arg" in
     --fast) FAST=true ;;
+    --backend-only) BACKEND_ONLY=true ;;
+    --skip-e2e) SKIP_E2E=true ;;
     --docker) DOCKER_SMOKE=true ;;
     *)
-      printf 'Usage: %s [--fast] [--docker]\n' "$0" >&2
+      printf 'Usage: %s [--fast] [--backend-only] [--skip-e2e] [--docker]\n' "$0" >&2
       exit 2
       ;;
   esac
 done
+
+if [[ "$FAST" == true && ( "$BACKEND_ONLY" == true || "$DOCKER_SMOKE" == true ) ]]; then
+  printf 'FAIL: --fast cannot be combined with --backend-only or --docker\n' >&2
+  exit 2
+fi
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 source "$REPO_ROOT/scripts/lib/env.sh"
 resolve_docker_host
-if [[ -f frontend/package.json ]]; then
+if [[ -f frontend/package.json && "$BACKEND_ONLY" != true ]]; then
   resolve_node26
 fi
 
-START_TS="$(date +%s)"
+GIT_COMMON_DIR="$(git rev-parse --git-common-dir 2>/dev/null || printf '%s/.git' "$REPO_ROOT")"
+LOCK_DIR="$GIT_COMMON_DIR/meander-verify.lock"
+LOCK_ACQUIRED=false
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
 
+cleanup() {
+  rm -rf "$TMP_DIR"
+  if [[ "$LOCK_ACQUIRED" == true ]]; then
+    rm -rf "$LOCK_DIR"
+  fi
+}
+trap cleanup EXIT INT TERM
+
+acquire_lock() {
+  if mkdir "$LOCK_DIR" 2>/dev/null; then
+    printf '%s\n' "$$" > "$LOCK_DIR/pid"
+    LOCK_ACQUIRED=true
+    return
+  fi
+  local holder=""
+  if [[ -f "$LOCK_DIR/pid" ]]; then
+    holder="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+  fi
+  if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null; then
+    rm -rf "$LOCK_DIR"
+    if mkdir "$LOCK_DIR" 2>/dev/null; then
+      printf '%s\n' "$$" > "$LOCK_DIR/pid"
+      LOCK_ACQUIRED=true
+      return
+    fi
+  fi
+  printf 'FAIL: another verify.sh run is already active (lock=%s, pid=%s); wait for it to finish instead of running concurrent builds\n' "$LOCK_DIR" "${holder:-unknown}" >&2
+  exit 1
+}
+
+acquire_lock
+
+START_TS="$(date +%s)"
 CHECKS=()
 
 run_step() {
   local name="$1"
   shift
+  local step_start
+  step_start="$(date +%s)"
   local log_file="$TMP_DIR/${name}.log"
+  printf '[verify] %s ...\n' "$name"
   if "$@" >"$log_file" 2>&1; then
     CHECKS+=("$name")
+    printf '[verify] %s ok (%ss)\n' "$name" "$(( $(date +%s) - step_start ))"
   else
     local code=$?
     printf 'FAIL: %s (exit %d)\n' "$name" "$code" >&2
     tail -n 120 "$log_file" >&2
     exit "$code"
   fi
+}
+
+run_parallel_two() {
+  local name1="$1"
+  local fn1="$2"
+  local name2="$3"
+  local fn2="$4"
+  local step_start
+  step_start="$(date +%s)"
+  local log1="$TMP_DIR/${name1}.log"
+  local log2="$TMP_DIR/${name2}.log"
+  printf '[verify] %s + %s (parallel) ...\n' "$name1" "$name2"
+  ( "$fn1" ) >"$log1" 2>&1 &
+  local pid1=$!
+  ( "$fn2" ) >"$log2" 2>&1 &
+  local pid2=$!
+
+  local rc1=0
+  local rc2=0
+  wait "$pid1" || rc1=$?
+  wait "$pid2" || rc2=$?
+
+  if [[ "$rc1" -ne 0 ]]; then
+    printf 'FAIL: %s (exit %d)\n' "$name1" "$rc1" >&2
+    tail -n 120 "$log1" >&2
+  fi
+  if [[ "$rc2" -ne 0 ]]; then
+    printf 'FAIL: %s (exit %d)\n' "$name2" "$rc2" >&2
+    tail -n 120 "$log2" >&2
+  fi
+  if [[ "$rc1" -ne 0 ]]; then
+    exit "$rc1"
+  fi
+  if [[ "$rc2" -ne 0 ]]; then
+    exit "$rc2"
+  fi
+  CHECKS+=("$name1" "$name2")
+  printf '[verify] %s + %s ok (%ss)\n' "$name1" "$name2" "$(( $(date +%s) - step_start ))"
 }
 
 sha256_cmd() {
@@ -88,10 +173,19 @@ run_step "no-ignored-sources" check_no_ignored_sources
 run_step "docs-budget" ./scripts/check-docs-budget.sh
 run_step "guardrail-tests" ./scripts/test-guardrails.sh
 
+run_backend_fast() {
+  ./backend/gradlew -p backend --console=plain checkstyleMain checkstyleTest unitTest
+}
+
+run_frontend_fast() {
+  pnpm --dir frontend run check:fast
+}
+
 if [[ "$FAST" == true ]]; then
-  run_step "backend-fast" ./backend/gradlew -p backend --console=plain checkstyleMain checkstyleTest unitTest
   if [[ -f frontend/package.json ]]; then
-    run_step "frontend-fast" pnpm --dir frontend run check:fast
+    run_parallel_two "backend-fast" run_backend_fast "frontend-fast" run_frontend_fast
+  else
+    run_step "backend-fast" run_backend_fast
   fi
   ELAPSED="$(( $(date +%s) - START_TS ))"
   printf 'PASS: verify --fast (%s) [%ss]\n' "$(format_checks)" "$ELAPSED"
@@ -102,6 +196,10 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   printf 'FAIL: gitleaks is required in PATH\n' >&2
   exit 1
 fi
+
+run_gitleaks_git() {
+  gitleaks detect --source . --config .gitleaks.toml --redact --no-banner
+}
 
 scan_working_tree_secrets() {
   local stage_dir="$TMP_DIR/gitleaks-tree"
@@ -118,9 +216,9 @@ scan_working_tree_secrets() {
   )
 }
 
-run_step "gitleaks-git" gitleaks detect --source . --config .gitleaks.toml --redact --no-banner
-run_step "gitleaks-tree" scan_working_tree_secrets
+run_parallel_two "gitleaks-git" run_gitleaks_git "gitleaks-tree" scan_working_tree_secrets
 
+rm -rf backend/build/test-results/unitTest
 BEFORE_HASH="$(hash_paths contracts/openapi.json docs/modules)"
 if [[ "${CI:-}" == "true" ]]; then
   run_step "backend-full" ./backend/gradlew -p backend --console=plain spotlessCheck checkstyleMain checkstyleTest test jacocoTestReport jacocoTestCoverageVerification --rerun
@@ -149,6 +247,12 @@ if [[ "${CI:-}" == "true" ]]; then
 fi
 CHECKS+=("contracts-and-docs-sync")
 
+if [[ "$BACKEND_ONLY" == true ]]; then
+  ELAPSED="$(( $(date +%s) - START_TS ))"
+  printf 'PASS: verify --backend-only (%s) [%ss]\n' "$(format_checks)" "$ELAPSED"
+  exit 0
+fi
+
 if [[ -f frontend/package.json ]]; then
   FE_BEFORE_HASH="$(hash_paths frontend/src/api/schema.d.ts)"
   run_step "frontend-check" pnpm --dir frontend run check:all
@@ -165,8 +269,8 @@ if [[ -f frontend/package.json ]]; then
     fi
   fi
   CHECKS+=("frontend-api-sync")
-  if [[ -f scripts/run-e2e-proof.sh ]]; then
-    run_step "playwright-proof" ./scripts/run-e2e-proof.sh
+  if [[ "$SKIP_E2E" != true && -f scripts/run-e2e-proof.sh ]]; then
+    run_step "playwright-proof" env SKIP_FRONTEND_BUILD=true ./scripts/run-e2e-proof.sh
   fi
 fi
 

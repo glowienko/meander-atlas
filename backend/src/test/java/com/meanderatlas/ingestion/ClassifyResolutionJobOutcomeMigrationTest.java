@@ -2,7 +2,7 @@ package com.meanderatlas.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.meanderatlas.TestEnvironment;
+import com.meanderatlas.SharedPostgisContainer;
 import java.sql.Types;
 import java.util.List;
 import java.util.Map;
@@ -14,30 +14,18 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 @Tag("e2e")
-@Testcontainers
 class ClassifyResolutionJobOutcomeMigrationTest {
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
-
-    @Container
-    private static final PostgreSQLContainer POSTGRES =
-            new PostgreSQLContainer(
-                    DockerImageName.parse(TestEnvironment.POSTGIS_IMAGE)
-                            .asCompatibleSubstituteFor(TestEnvironment.POSTGRES_COMPATIBLE_IMAGE));
 
     private static NamedParameterJdbcTemplate jdbc;
 
     @BeforeAll
     static void backfillLegacySkipsThroughTheOutcomeMigration() {
         DriverManagerDataSource dataSource =
-                new DriverManagerDataSource(
-                        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                SharedPostgisContainer.createIsolatedDatabase("classify_outcome");
         jdbc = new NamedParameterJdbcTemplate(dataSource);
         migrate(dataSource, "7");
         insertSkippedJob("overpass: 429 Too Many Requests");

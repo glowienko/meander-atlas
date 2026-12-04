@@ -42,5 +42,6 @@ Follow this sequence for every slice (target 1 focused vertical slice, <400 line
 
 ## 4. Final Verification
 
+- Use `./scripts/verify.sh --fast` during edits and `./scripts/verify.sh --backend-only` between backend-only review fix rounds (never run concurrent Gradle/`verify.sh` processes).
+- Run `.agents/skills/meander-pr-preflight/scripts/preflight.sh` **once** as the single full pre-push gate (it already invokes `./scripts/verify.sh` and Playwright proof; do not run `./scripts/verify.sh` immediately before it).
 - Visually inspect the updated screenshot in `artifacts/proof/`.
-- Run `.agents/skills/meander-pr-preflight/scripts/preflight.sh` before committing/pushing.

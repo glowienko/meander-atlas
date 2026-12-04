@@ -137,8 +137,12 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.named<Test>("test") {
+    val unitTestResultsDir = layout.buildDirectory.dir("test-results/unitTest")
     outputs.file(rootProject.file("../contracts/openapi.json"))
     outputs.dir(rootProject.file("../docs/modules"))
+    doFirst {
+        unitTestResultsDir.get().asFile.deleteRecursively()
+    }
     finalizedBy(tasks.named("jacocoTestReport"))
 }
 

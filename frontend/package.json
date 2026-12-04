@@ -18,8 +18,8 @@
     "gen:api": "openapi-typescript ../contracts/openapi.json -o src/api/schema.d.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "check:fast": "pnpm run lint && pnpm run lint:react && pnpm run check:dead && pnpm run check:dup && pnpm run check:comments && pnpm run typecheck && pnpm run test",
-    "check:all": "pnpm run gen:api && pnpm run lint && pnpm run lint:react && pnpm run check:dead && pnpm run check:dup && pnpm run check:comments && pnpm run typecheck && pnpm run test && pnpm run build",
+    "check:fast": "node scripts/run-parallel.mjs lint lint:react check:dead check:dup check:comments typecheck test",
+    "check:all": "pnpm run gen:api && node scripts/run-parallel.mjs lint lint:react check:dead check:dup check:comments typecheck test build",
     "lint:react": "eslint --max-warnings 0 src",
     "check:dead": "knip && knip --production --include files",
     "check:dup": "jscpd --silent --min-tokens 50 --threshold 0.5 --ignore '**/schema.d.ts' src && jscpd --silent --min-tokens 50 --threshold 2.75 ../backend/src/main/java"

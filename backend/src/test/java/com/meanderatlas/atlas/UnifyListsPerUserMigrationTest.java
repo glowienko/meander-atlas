@@ -3,7 +3,7 @@ package com.meanderatlas.atlas;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.meanderatlas.TestEnvironment;
+import com.meanderatlas.SharedPostgisContainer;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -16,13 +16,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 @Tag("e2e")
-@Testcontainers
 class UnifyListsPerUserMigrationTest {
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -34,17 +29,10 @@ class UnifyListsPerUserMigrationTest {
     private static final UUID TIMESTAMPED_ID =
             UUID.fromString("99999999-9999-9999-9999-999999999999");
 
-    @Container
-    private static final PostgreSQLContainer POSTGRES =
-            new PostgreSQLContainer(
-                    DockerImageName.parse(TestEnvironment.POSTGIS_IMAGE)
-                            .asCompatibleSubstituteFor(TestEnvironment.POSTGRES_COMPATIBLE_IMAGE));
-
     @Test
     void dedupesLegacyMembershipsAndPreferencesOntoUserLevelKeys() {
         DriverManagerDataSource dataSource =
-                new DriverManagerDataSource(
-                        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                SharedPostgisContainer.createIsolatedDatabase("unify_lists");
         NamedParameterJdbcTemplate jdbc = new NamedParameterJdbcTemplate(dataSource);
         migrate(dataSource, "11");
         seedLegacyRows(jdbc);

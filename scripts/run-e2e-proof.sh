@@ -130,6 +130,14 @@ PG_CONTAINER="$(docker run --rm -d \
 
 PG_PORT="$(docker port "$PG_CONTAINER" 5432/tcp | head -n 1 | awk -F: '{print $NF}')"
 
+./backend/gradlew -p backend --console=plain bootJar >/dev/null &
+BOOTJAR_PID=$!
+FE_BUILD_PID=""
+if [[ "${SKIP_FRONTEND_BUILD:-false}" != "true" || ! -f frontend/dist/index.html ]]; then
+  pnpm --dir frontend run build >/dev/null &
+  FE_BUILD_PID=$!
+fi
+
 PG_READY=false
 for _ in $(seq 1 30); do
   if docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -U meander -d meander_atlas >/dev/null 2>&1; then
@@ -139,20 +147,22 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 
+wait "$BOOTJAR_PID"
+if [[ -n "$FE_BUILD_PID" ]]; then
+  wait "$FE_BUILD_PID"
+fi
+
 if [[ "$PG_READY" != true ]]; then
   printf 'FAIL: ephemeral PostGIS container did not become ready in time:\n' >&2
   docker logs "$PG_CONTAINER" 2>&1 | tail -n 60 >&2 || true
   exit 1
 fi
 
-./backend/gradlew -p backend --console=plain bootJar >/dev/null
 JAR_PATH="backend/build/libs/meander-atlas-backend.jar"
 if [[ ! -f "$JAR_PATH" ]]; then
   printf 'FAIL: bootJar artifact not found at %s\n' "$JAR_PATH" >&2
   exit 1
 fi
-
-pnpm --dir frontend run build >/dev/null
 
 read -r BACKEND_PORT PREVIEW_PORT <<<"$(allocate_two_ports)"
 
