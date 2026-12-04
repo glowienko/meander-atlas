@@ -69,7 +69,6 @@ class MaterializePendingCoordinateJobsTest {
                 new PendingCoordinateJob(
                         cidJobId,
                         UUID.randomUUID(),
-                        "personal",
                         ImportRecordKind.SAVED_CSV,
                         "Existing Wawel",
                         "https://www.google.com/maps/place/Wawel/data=!4m2!3m1!1s0x10000001:0x"
@@ -81,7 +80,6 @@ class MaterializePendingCoordinateJobsTest {
                 new PendingCoordinateJob(
                         dmsJobId,
                         UUID.randomUUID(),
-                        "personal",
                         ImportRecordKind.SAVED_CSV,
                         "47°55'12.3\"N 106°54'19.8\"E",
                         "https://www.google.com/maps/search/?api=1&query=47.92,106.90",
@@ -92,7 +90,6 @@ class MaterializePendingCoordinateJobsTest {
                 new PendingCoordinateJob(
                         s2JobId,
                         UUID.randomUUID(),
-                        "personal",
                         ImportRecordKind.SAVED_CSV,
                         "Miradouro da Senhora",
                         "https://www.google.com/maps/place/Lima/data=!4m2!3m1!1s0x9105c8cdc0000000:0x888001",
@@ -103,7 +100,6 @@ class MaterializePendingCoordinateJobsTest {
                 new PendingCoordinateJob(
                         reviewCidJobId,
                         UUID.randomUUID(),
-                        "personal",
                         ImportRecordKind.REVIEW_GEOJSON,
                         "Existing Wawel",
                         "http://maps.google.com/?cid=777001",
@@ -114,7 +110,6 @@ class MaterializePendingCoordinateJobsTest {
                 new PendingCoordinateJob(
                         unresolvableJobId,
                         UUID.randomUUID(),
-                        "personal",
                         ImportRecordKind.SAVED_CSV,
                         "Unknown Stub Spot",
                         "https://www.google.com/maps/place/Stub/data=!4m2!3m1!1s0x10000002:0x0",
@@ -130,7 +125,6 @@ class MaterializePendingCoordinateJobsTest {
                                                 String.format(
                                                         "00000000-0000-0000-0001-%012d", index)),
                                         UUID.randomUUID(),
-                                        "personal",
                                         ImportRecordKind.SAVED_CSV,
                                         "Stub " + index,
                                         "https://www.google.com/maps/search/?api=1&query=0,0",
@@ -198,7 +192,6 @@ class MaterializePendingCoordinateJobsTest {
                 new PendingCoordinateJob(
                         cidDmsJobId,
                         UUID.randomUUID(),
-                        "personal",
                         ImportRecordKind.SAVED_CSV,
                         "47°55'12.3\"N 106°54'19.8\"E",
                         "https://www.google.com/maps/place/Spot/data=!4m2!3m1!1s0x1:0x7d2",

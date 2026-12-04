@@ -8,8 +8,11 @@ import com.meanderatlas.atlas.AtlasPlaceView;
 import com.meanderatlas.atlas.AtlasPlacesResponse;
 import com.meanderatlas.atlas.AtlasStatsView;
 import com.meanderatlas.atlas.BoundarySeedResultView;
+import com.meanderatlas.atlas.PlaceListEntryRequest;
+import com.meanderatlas.atlas.PlaceListsStateView;
 import com.meanderatlas.atlas.PlaceNoteStateView;
 import com.meanderatlas.atlas.PlaceVisitStateView;
+import com.meanderatlas.atlas.UpdatePlaceListsRequest;
 import com.meanderatlas.atlas.UpdatePlaceNoteRequest;
 import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
@@ -573,6 +576,41 @@ class LocalImportE2eTest {
                         .body(LocalImportSummaryView.class);
         assertThat(forcedRun).isNotNull();
         assertSingleListFacet(client, "Want to go", ListKind.STARRED, 3);
+
+        PlaceListsStateView downgraded =
+                client.put()
+                        .uri("/api/v1/atlas/places/{id}/lists", sharedPlaceId)
+                        .body(
+                                new UpdatePlaceListsRequest(
+                                        List.of(
+                                                new PlaceListEntryRequest(
+                                                        "Want to go", ListKind.CUSTOM))))
+                        .retrieve()
+                        .body(PlaceListsStateView.class);
+        assertThat(downgraded).isNotNull();
+        assertThat(membershipKind(sharedPlaceId, "Want to go")).isEqualTo("CUSTOM");
+
+        LocalImportSummaryView reimportAfterDowngrade =
+                client.post()
+                        .uri("/api/v1/imports/local?force=true")
+                        .retrieve()
+                        .body(LocalImportSummaryView.class);
+        assertThat(reimportAfterDowngrade).isNotNull();
+        assertThat(membershipKind(sharedPlaceId, "Want to go")).isEqualTo("WANT_TO_GO");
+        assertSingleListFacet(client, "Want to go", ListKind.WANT_TO_GO, 3);
+    }
+
+    private @Nullable String membershipKind(UUID placeId, String listName) {
+        return jdbc.queryForObject(
+                """
+                SELECT list_kind
+                FROM place_memberships
+                WHERE user_id = :userId
+                  AND place_id = :placeId
+                  AND list_name = :listName
+                """,
+                Map.of("userId", USER_ID, "placeId", placeId, "listName", listName),
+                String.class);
     }
 
     private static String wantToGoRow(String name, long cid) {
