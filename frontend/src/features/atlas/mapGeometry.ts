@@ -14,6 +14,7 @@ export interface MapOverlays {
   statsOpen: boolean;
   dossierOpen: boolean;
   placeDetailOpen: boolean;
+  topPadding?: number;
 }
 
 export interface MapOverlayLayout extends MapOverlays {
@@ -56,6 +57,7 @@ const MAX_FIT_LAT_SPAN = 120;
 export const OVERLAY_OFFSET_STYLE = {
   "--atlas-stats-offset": `${STATS_PANEL_LEFT_PADDING}px`,
   "--atlas-dossier-offset": `${DOSSIER_DRAWER_RIGHT_PADDING}px`,
+  "--atlas-header-offset": `${TOP_HEADER_PADDING}px`,
 } as CSSProperties;
 
 function clampAxisPadding(first: number, second: number, totalSize: number): [number, number] {
@@ -91,15 +93,16 @@ export function clampMapPadding(
 
 export function computeMapPadding(layout: MapOverlayLayout, minimum = 0): MapPadding {
   const isDesktop = layout.viewportWidth >= DESKTOP_BREAKPOINT;
+  const top = layout.topPadding ?? TOP_HEADER_PADDING;
   const raw: MapPadding = isDesktop
     ? {
-        top: TOP_HEADER_PADDING,
+        top,
         left: layout.statsOpen ? STATS_PANEL_LEFT_PADDING : EDGE_PADDING,
         right: layout.dossierOpen ? DOSSIER_DRAWER_RIGHT_PADDING : EDGE_PADDING,
         bottom: layout.placeDetailOpen ? PLACE_CARD_BOTTOM_PADDING : EDGE_PADDING,
       }
     : {
-        top: TOP_HEADER_PADDING,
+        top,
         left: MOBILE_SIDE_PADDING,
         right: MOBILE_SIDE_PADDING,
         bottom: layout.placeDetailOpen ? PLACE_CARD_MOBILE_BOTTOM_PADDING : EDGE_PADDING,
@@ -166,6 +169,32 @@ export function filterPlacesInScreenRect(
     }
     return isVisible ? isVisible(place, point) : true;
   });
+}
+
+export function boundsOfPlaces(places: readonly { lng: number; lat: number }[]): GeoBounds | null {
+  const first = places[0];
+  if (!first) {
+    return null;
+  }
+  return places.reduce<GeoBounds>(
+    (bounds, place) => ({
+      minLng: Math.min(bounds.minLng, place.lng),
+      minLat: Math.min(bounds.minLat, place.lat),
+      maxLng: Math.max(bounds.maxLng, place.lng),
+      maxLat: Math.max(bounds.maxLat, place.lat),
+    }),
+    { minLng: first.lng, minLat: first.lat, maxLng: first.lng, maxLat: first.lat },
+  );
+}
+
+export function visiblePlacesInViewport(
+  places: readonly AtlasPlaceView[],
+  viewport: (GeoBounds & { zoom: number }) | null,
+): AtlasPlaceView[] {
+  if (!viewport) {
+    return [];
+  }
+  return places.filter((place) => isPlaceInViewport(place, viewport));
 }
 
 export function visibleUnvisitedPlaces(

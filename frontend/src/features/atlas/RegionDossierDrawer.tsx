@@ -46,7 +46,7 @@ export function RegionDossierDrawer({
     <aside
       data-testid="region-dossier-drawer"
       aria-label="Region dossier"
-      className="atlas-panel pointer-events-auto fixed top-28 right-4 bottom-4 z-20 flex w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden"
+      className="atlas-panel pointer-events-auto fixed top-(--atlas-header-offset) right-4 bottom-4 z-20 flex w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden"
     >
       <div className="flex items-start justify-between gap-2 border-b px-4 py-3.5 border-atlas-border">
         <div className="min-w-0">

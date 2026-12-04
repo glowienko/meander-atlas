@@ -531,6 +531,41 @@
         "tags" : [ "atlas-regions-controller" ]
       }
     },
+    "/api/v1/atlas/search" : {
+      "get" : {
+        "operationId" : "search",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnifiedSearchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "atlas-search-controller" ]
+      }
+    },
     "/api/v1/atlas/stats" : {
       "get" : {
         "operationId" : "stats",
@@ -1675,6 +1710,66 @@
         },
         "required" : [ "restoredCount" ]
       },
+      "SearchBboxView" : {
+        "type" : "object",
+        "properties" : {
+          "maxLat" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "maxLng" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "minLat" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "minLng" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        },
+        "required" : [ "maxLat", "maxLng", "minLat", "minLng" ]
+      },
+      "SearchResultView" : {
+        "type" : "object",
+        "properties" : {
+          "bbox" : {
+            "$ref" : "#/components/schemas/SearchBboxView"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "PLACE", "CITY", "ADMIN1", "COUNTRY" ]
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "lat" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "lng" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "score" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "sublabel" : {
+            "type" : "string"
+          },
+          "zoom" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "id", "kind", "label", "lat", "lng", "score" ]
+      },
       "SubcategoryStatView" : {
         "type" : "object",
         "properties" : {
@@ -1695,6 +1790,18 @@
           }
         },
         "required" : [ "category", "subcategory", "totalCount", "visitedCount" ]
+      },
+      "UnifiedSearchResponse" : {
+        "type" : "object",
+        "properties" : {
+          "results" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SearchResultView"
+            }
+          }
+        },
+        "required" : [ "results" ]
       },
       "UpdatePlaceCategoryRequest" : {
         "type" : "object",

@@ -22,6 +22,7 @@ const PLACE_DETAIL_ZOOM = 12;
 const CLUSTER_RADIUS_PX = 44;
 const COUNTRIES_SOURCE_ID = "atlas-countries";
 const ADMIN1_SOURCE_ID = "atlas-admin1";
+const FOCUSED_CITY_SOURCE_ID = "atlas-focused-city";
 const PLACES_SOURCE_ID = "atlas-places";
 const SOURCE_LAYER_REGIONS = "regions";
 
@@ -30,6 +31,8 @@ const LAYER = {
   countriesOutline: "atlas-countries-outline",
   admin1Fill: "atlas-admin1-fill",
   admin1Outline: "atlas-admin1-outline",
+  focusedCityRing: "atlas-focused-city-ring",
+  focusedCityDot: "atlas-focused-city-dot",
   clusters: "atlas-places-clusters",
   clusterCount: "atlas-places-cluster-count",
   selected: "atlas-places-selected",
@@ -213,6 +216,31 @@ const REGION_LAYERS: readonly LayerSpecification[] = [
   },
 ];
 
+const FOCUSED_CITY_LAYERS: readonly LayerSpecification[] = [
+  {
+    id: LAYER.focusedCityRing,
+    type: "circle",
+    source: FOCUSED_CITY_SOURCE_ID,
+    paint: {
+      "circle-radius": 18,
+      "circle-color": withAlpha(ACCENT, 0.14),
+      "circle-stroke-color": ACCENT,
+      "circle-stroke-width": 2,
+    },
+  },
+  {
+    id: LAYER.focusedCityDot,
+    type: "circle",
+    source: FOCUSED_CITY_SOURCE_ID,
+    paint: {
+      "circle-radius": 4.5,
+      "circle-color": ACCENT,
+      "circle-stroke-color": PAPER,
+      "circle-stroke-width": 2,
+    },
+  },
+];
+
 const PLACE_LAYERS: readonly LayerSpecification[] = [
   {
     id: LAYER.clusters,
@@ -314,6 +342,21 @@ function buildPlacesGeoJson(
   };
 }
 
+function buildFocusedCityGeoJson(city: { lng: number; lat: number } | null): GeoJsonData {
+  return {
+    type: "FeatureCollection",
+    features: city
+      ? [
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [city.lng, city.lat] },
+            properties: {},
+          },
+        ]
+      : [],
+  };
+}
+
 export function addAtlasLayers(map: MapLibreMap): void {
   if (map.getSource(PLACES_SOURCE_ID)) {
     return;
@@ -322,6 +365,10 @@ export function addAtlasLayers(map: MapLibreMap): void {
   const firstSymbolId = style.layers.find((layer) => layer.type === "symbol")?.id;
   map.addSource(COUNTRIES_SOURCE_ID, regionSource([regionTileUrl("COUNTRY")]));
   map.addSource(ADMIN1_SOURCE_ID, regionSource([]));
+  map.addSource(FOCUSED_CITY_SOURCE_ID, {
+    type: "geojson",
+    data: buildFocusedCityGeoJson(null),
+  });
   map.addSource(PLACES_SOURCE_ID, {
     type: "geojson",
     data: buildPlacesGeoJson([], "status", new Map()),
@@ -332,9 +379,17 @@ export function addAtlasLayers(map: MapLibreMap): void {
   for (const layer of REGION_LAYERS) {
     map.addLayer(layer, firstSymbolId);
   }
-  for (const layer of [...PLACE_LAYERS, ...(style.glyphs ? TEXT_LAYERS : [])]) {
+  for (const layer of [
+    ...FOCUSED_CITY_LAYERS,
+    ...PLACE_LAYERS,
+    ...(style.glyphs ? TEXT_LAYERS : []),
+  ]) {
     map.addLayer(layer);
   }
+}
+
+export function setFocusedCity(map: MapLibreMap, city: { lng: number; lat: number } | null): void {
+  map.getSource<GeoJSONSource>(FOCUSED_CITY_SOURCE_ID)?.setData(buildFocusedCityGeoJson(city));
 }
 
 export function setPlaces(

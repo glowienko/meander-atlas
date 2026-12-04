@@ -4,6 +4,7 @@ import {
   CATEGORY_ICON_MIN_ZOOM,
   CLUSTER_COLOR,
   setCategoryIconVisibility,
+  setFocusedCity,
   shouldShowCategoryIcons,
   showAdmin1Country,
 } from "./mapLayers";
@@ -11,14 +12,15 @@ import {
 function fakeMap() {
   const setFilter = vi.fn();
   const setTiles = vi.fn();
+  const setData = vi.fn();
   const setLayoutProperty = vi.fn();
   const map = {
     getLayer: vi.fn(() => ({})),
-    getSource: vi.fn(() => ({ setTiles })),
+    getSource: vi.fn(() => ({ setTiles, setData })),
     setFilter,
     setLayoutProperty,
   } as unknown as MapLibreMap;
-  return { map, setFilter, setTiles, setLayoutProperty };
+  return { map, setFilter, setTiles, setData, setLayoutProperty };
 }
 
 describe("showAdmin1Country", () => {
@@ -87,5 +89,29 @@ describe("category icon visibility rule", () => {
 describe("cluster styling", () => {
   it("uses one consistent brand slate-teal cluster color", () => {
     expect(CLUSTER_COLOR).toBe("#214C5A");
+  });
+});
+
+describe("setFocusedCity", () => {
+  it("updates and clears the focused city GeoJSON source", () => {
+    const { map, setData } = fakeMap();
+
+    setFocusedCity(map, { lng: 19.9366, lat: 50.0614 });
+    expect(setData).toHaveBeenCalledWith({
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [19.9366, 50.0614] },
+          properties: {},
+        },
+      ],
+    });
+
+    setFocusedCity(map, null);
+    expect(setData).toHaveBeenLastCalledWith({
+      type: "FeatureCollection",
+      features: [],
+    });
   });
 });
