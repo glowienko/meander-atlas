@@ -25,7 +25,6 @@ import {
   putPlaceLists,
   type RegionLevel,
   type SearchResultView,
-  type UnifiedSearchResponse,
   type VisitStateSnapshotView,
   type VisitStatus,
 } from "../../api/client";
@@ -104,7 +103,6 @@ export function useUnifiedSearch(query: string) {
     queryKey: ["atlas", "search", query.trim()],
     queryFn: () => fetchUnifiedSearch(query),
     enabled: query.trim().length >= MIN_OMNIBOX_QUERY_LENGTH,
-    placeholderData: (previous: UnifiedSearchResponse | undefined) => previous,
     staleTime: 30_000,
   });
 }

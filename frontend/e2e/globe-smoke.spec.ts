@@ -665,6 +665,26 @@ test.describe
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("omnibox-results")).not.toBeVisible();
 
+      await omnibox.click();
+      await expect(page.getByTestId("omnibox-results")).toBeVisible({ timeout: 10_000 });
+      await page.getByTestId("omnibox-option-0").click();
+      await expect(page.getByTestId("place-detail-card")).not.toBeVisible();
+      await expect(page.getByTestId("city-focus-pill")).toContainText("Paris");
+      await expect(page.getByTestId("city-focus-pill")).toContainText("FR");
+
+      await page.getByTestId("city-open-country-button").click();
+      const franceDossier = page.getByTestId("region-dossier-drawer");
+      await expect(franceDossier).toContainText("France", { timeout: 15_000 });
+      await expect(page.getByTestId("city-focus-pill")).not.toBeVisible();
+
+      const headerBox = await page.locator("header").boundingBox();
+      const dossierBox = await franceDossier.boundingBox();
+      expect(headerBox).not.toBeNull();
+      expect(dossierBox).not.toBeNull();
+      expect(dossierBox?.y ?? 0).toBeGreaterThanOrEqual(
+        (headerBox?.y ?? 0) + (headerBox?.height ?? 0) - 2,
+      );
+
       const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
       fs.mkdirSync(proofDir, { recursive: true });
       const proofPath = path.join(proofDir, "v016-slice5-omnibox.png");

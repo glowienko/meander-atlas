@@ -26,7 +26,7 @@ export function TravelStatsPanel({
     <aside
       data-testid="travel-stats-panel"
       aria-label="Travel statistics"
-      className="atlas-panel pointer-events-auto fixed top-28 bottom-4 left-4 z-20 flex w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden"
+      className="atlas-panel pointer-events-auto fixed top-(--atlas-header-offset) bottom-4 left-4 z-20 flex w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden"
     >
       <div className="flex items-center justify-between border-b px-4 py-3 border-atlas-border">
         <h2 className="font-editorial text-lg font-semibold">Travel atlas stats</h2>

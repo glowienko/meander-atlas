@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AtlasPlaceView } from "../../api/client";
 import {
+  boundsOfPlaces,
   clampMapPadding,
   computeMapPadding,
   filterPlacesInScreenRect,
   isSameGlobePoint,
   normalizeLngNear,
+  visiblePlacesInViewport,
   visibleUnvisitedPlaces,
 } from "./mapGeometry";
 
@@ -206,6 +208,25 @@ describe("visibleUnvisitedPlaces", () => {
 
     expect(
       visibleUnvisitedPlaces([BASE_PLACE, visited, outside], { ...KRAKOW_BOUNDS, zoom: 10 }),
+    ).toEqual([BASE_PLACE]);
+  });
+});
+
+describe("boundsOfPlaces and visiblePlacesInViewport", () => {
+  it("computes bounding boxes for empty and non-empty place sets and counts visible places", () => {
+    expect(boundsOfPlaces([])).toBeNull();
+    expect(boundsOfPlaces([BASE_PLACE, makePlace("other", "Other", 48.0, 10.0)])).toEqual({
+      minLng: 10.0,
+      minLat: 48.0,
+      maxLng: 19.935,
+      maxLat: 50.054,
+    });
+    expect(visiblePlacesInViewport([BASE_PLACE], null)).toEqual([]);
+    expect(
+      visiblePlacesInViewport([BASE_PLACE, makePlace("outside", "Outside", 48.0, 10.0)], {
+        ...KRAKOW_BOUNDS,
+        zoom: 10,
+      }),
     ).toEqual([BASE_PLACE]);
   });
 });
