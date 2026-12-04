@@ -26,7 +26,11 @@ const LIST_FACETS: readonly ListFacetView[] = [
   },
 ];
 
-function renderFilterBar(overrides: Partial<AtlasViewState> = {}, onFitFiltered?: () => void) {
+function renderFilterBar(
+  overrides: Partial<AtlasViewState> = {},
+  onFitFiltered?: () => void,
+  onBulkEditFiltered?: () => void,
+) {
   const onChange = vi.fn();
   const onUpdatePreference = vi.fn();
   const viewState: AtlasViewState = { ...defaultAtlasViewState(), ...overrides };
@@ -41,6 +45,7 @@ function renderFilterBar(overrides: Partial<AtlasViewState> = {}, onFitFiltered?
       onUpdatePreference={onUpdatePreference}
       onClear={vi.fn()}
       onFitFiltered={onFitFiltered}
+      onBulkEditFiltered={onBulkEditFiltered}
     />,
   );
   return { onChange, onUpdatePreference, view };
@@ -184,13 +189,17 @@ describe("AtlasFilterBar multi-select popovers", () => {
     }
   });
 
-  it("shows a Show on map button when filters are active and calls onFitFiltered", () => {
+  it("shows Show on map and Bulk edit buttons when filters are active", () => {
     const onFitFiltered = vi.fn();
-    renderFilterBar({}, onFitFiltered);
+    const onBulkEditFiltered = vi.fn();
+    renderFilterBar({}, onFitFiltered, onBulkEditFiltered);
     expect(screen.queryByTestId("fit-filtered-button")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("bulk-filtered-button")).not.toBeInTheDocument();
 
-    renderFilterBar({ q: "mostar" }, onFitFiltered);
+    renderFilterBar({ q: "mostar" }, onFitFiltered, onBulkEditFiltered);
     fireEvent.click(screen.getByTestId("fit-filtered-button"));
+    fireEvent.click(screen.getByTestId("bulk-filtered-button"));
     expect(onFitFiltered).toHaveBeenCalledTimes(1);
+    expect(onBulkEditFiltered).toHaveBeenCalledTimes(1);
   });
 });

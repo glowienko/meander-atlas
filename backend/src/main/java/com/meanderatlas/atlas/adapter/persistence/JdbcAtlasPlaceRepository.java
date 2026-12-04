@@ -3,6 +3,7 @@ package com.meanderatlas.atlas.adapter.persistence;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
 import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
 import com.meanderatlas.atlas.domain.places.BoundingBox;
+import com.meanderatlas.atlas.domain.places.HeuristicCategoryUpdate;
 import com.meanderatlas.atlas.domain.places.MatchedPlace;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentTarget;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentUpdate;
@@ -1198,6 +1199,37 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                                     + " OR p.geom && ST_MakeEnvelope(-180.0, :minLat, :maxLng, :maxLat, 4326))"
                             : "p.geom && ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326)");
         }
+    }
+
+    @Override
+    public int updateHeuristicCategories(UserId userId, List<HeuristicCategoryUpdate> updates) {
+        if (updates.isEmpty()) {
+            return 0;
+        }
+        SqlParameterSource[] params =
+                updates.stream()
+                        .map(update ->
+                                new MapSqlParameterSource()
+                                        .addValue("id", update.placeId().value())
+                                        .addValue("userId", userId.value())
+                                        .addValue("category", update.category().name())
+                                        .addValue(
+                                                "subcategory", update.subcategory(), Types.VARCHAR))
+                        .toArray(SqlParameterSource[]::new);
+        int[] counts =
+                jdbcTemplate.batchUpdate(
+                        """
+                        UPDATE places
+                        SET category = :category,
+                            subcategory = :subcategory,
+                            updated_at = now()
+                        WHERE id = :id
+                          AND user_id = :userId
+                          AND category = 'UNCATEGORIZED'
+                          AND category_source = 'HEURISTIC'
+                        """,
+                        params);
+        return java.util.Arrays.stream(counts).filter(count -> count > 0).sum();
     }
 
     private static StoredPlace mapStoredPlace(ResultSet rs, int rowNum) throws SQLException {

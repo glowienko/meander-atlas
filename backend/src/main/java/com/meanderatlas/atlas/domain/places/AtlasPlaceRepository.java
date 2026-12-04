@@ -116,6 +116,10 @@ public interface AtlasPlaceRepository {
     void updateManualCategory(
             UserId userId, PlaceId placeId, PlaceCategory category, @Nullable String subcategory);
 
+    default int updateHeuristicCategories(UserId userId, List<HeuristicCategoryUpdate> updates) {
+        return 0;
+    }
+
     void updatePersonalNote(UserId userId, PlaceId placeId, @Nullable String personalNote);
 
     int deleteNonReviewMemberships(

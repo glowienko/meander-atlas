@@ -1,5 +1,6 @@
 package com.meanderatlas.atlas;
 
+import com.meanderatlas.atlas.application.ApplyHeuristicCategories;
 import com.meanderatlas.atlas.application.ApplyPlaceEnrichment;
 import com.meanderatlas.atlas.application.AttachCsvMembershipByCid;
 import com.meanderatlas.atlas.application.BulkAssignPlacesToList;
@@ -55,6 +56,7 @@ public class AtlasFacade {
     private final FindPlacesNeedingEnrichment findPlacesNeedingEnrichment;
     private final FindPlaceEnrichmentTargets findPlaceEnrichmentTargets;
     private final ApplyPlaceEnrichment applyPlaceEnrichment;
+    private final ApplyHeuristicCategories applyHeuristicCategories;
     private final UpdateListPreference updateListPreference;
 
     public AtlasFacade(
@@ -80,6 +82,7 @@ public class AtlasFacade {
             FindPlacesNeedingEnrichment findPlacesNeedingEnrichment,
             FindPlaceEnrichmentTargets findPlaceEnrichmentTargets,
             ApplyPlaceEnrichment applyPlaceEnrichment,
+            ApplyHeuristicCategories applyHeuristicCategories,
             UpdateListPreference updateListPreference) {
         this.getAtlasHealth = getAtlasHealth;
         this.seedRegionBoundaries = seedRegionBoundaries;
@@ -103,6 +106,7 @@ public class AtlasFacade {
         this.findPlacesNeedingEnrichment = findPlacesNeedingEnrichment;
         this.findPlaceEnrichmentTargets = findPlaceEnrichmentTargets;
         this.applyPlaceEnrichment = applyPlaceEnrichment;
+        this.applyHeuristicCategories = applyHeuristicCategories;
         this.updateListPreference = updateListPreference;
     }
 
@@ -200,6 +204,10 @@ public class AtlasFacade {
 
     public PlaceEnrichmentResultView applyPlaceEnrichment(PlaceEnrichmentCommand command) {
         return applyPlaceEnrichment.execute(command);
+    }
+
+    public int applyHeuristicCategories(List<HeuristicCategoryCommand> commands) {
+        return applyHeuristicCategories.execute(commands);
     }
 
     public ListPreferenceView updateListPreference(ListPreferenceRequest request) {

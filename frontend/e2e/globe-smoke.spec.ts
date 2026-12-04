@@ -534,7 +534,13 @@ test.describe
 
       const flagRow = statsPanel.getByTestId("country-flag-row");
       await expect(flagRow).toBeVisible();
+      await expect(flagRow.getByTestId("continent-group-Europe")).toBeVisible();
       await expect(flagRow.getByTestId("country-flag-PL")).toBeVisible();
+      await expect(
+        dossier.getByRole("button", { name: /Małopolskie/ }).locator(".fi-pl"),
+      ).toHaveCount(0);
+      await flagRow.getByTestId("country-flag-FR").click();
+      await expect(dossier).toContainText("France", { timeout: 15_000 });
 
       const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
       fs.mkdirSync(proofDir, { recursive: true });

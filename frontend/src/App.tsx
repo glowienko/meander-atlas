@@ -202,6 +202,7 @@ interface AtlasHeaderChromeProps {
   ) => void;
   onClearFilters: () => void;
   onFitFiltered: () => void;
+  onBulkEditFiltered: () => void;
 }
 
 function AtlasHeaderChrome({
@@ -223,6 +224,7 @@ function AtlasHeaderChrome({
   onUpdatePreference,
   onClearFilters,
   onFitFiltered,
+  onBulkEditFiltered,
 }: AtlasHeaderChromeProps) {
   return (
     <header
@@ -276,6 +278,7 @@ function AtlasHeaderChrome({
         onUpdatePreference={onUpdatePreference}
         onClear={onClearFilters}
         onFitFiltered={onFitFiltered}
+        onBulkEditFiltered={onBulkEditFiltered}
       />
     </header>
   );
@@ -466,6 +469,7 @@ function SidePanelsOverlay({
           isError={statsQuery.isError}
           onClose={onCloseStats}
           onFilterCategory={onFilterCategory}
+          onSelectCountry={(countryCode) => onSelectRegion("COUNTRY", countryCode)}
           importSlot={
             <ImportStatusBadge
               mappedCount={statsQuery.data?.totalMappedPlaces ?? 0}
@@ -730,6 +734,13 @@ function AtlasShell() {
         onUpdatePreference={(request) => preferences.mutate(request)}
         onClearFilters={clearFilters}
         onFitFiltered={fitFilteredPlaces}
+        onBulkEditFiltered={() =>
+          openBulkDialog({
+            title: `Filtered places (${places.length})`,
+            subtitle: "Update visit status or move matching places to a list.",
+            places: [...places],
+          })
+        }
       />
 
       <SidePanelsOverlay

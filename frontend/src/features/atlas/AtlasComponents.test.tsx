@@ -151,9 +151,7 @@ describe("Living Atlas components", () => {
     const dossierFlagIcon = dossierFlag.querySelector(".fi-pl");
     expect(dossierFlagIcon).not.toBeNull();
     expect(dossierFlagIcon).toHaveAttribute("aria-hidden", "true");
-    expect(
-      screen.getByRole("button", { name: /Małopolskie/ }).querySelector(".fi-pl"),
-    ).not.toBeNull();
+    expect(screen.getByRole("button", { name: /Małopolskie/ }).querySelector(".fi-pl")).toBeNull();
     expect(screen.getByText("1 of 2 visited (50%)")).toBeInTheDocument();
     expect(screen.getByText("Select region (1)")).toBeInTheDocument();
     expect(screen.getByTestId("dossier-filter-notice")).toHaveTextContent(
@@ -339,6 +337,7 @@ describe("Living Atlas components", () => {
 
   it("renders TravelStatsPanel, AtlasFilterBar, and UndoToast callbacks", () => {
     const onFilterCategory = vi.fn();
+    const onSelectCountry = vi.fn();
     const onUndo = vi.fn();
     const onFilterChange = vi.fn();
     const stats: AtlasStatsView = {
@@ -393,6 +392,7 @@ describe("Living Atlas components", () => {
           isError={false}
           onClose={vi.fn()}
           onFilterCategory={onFilterCategory}
+          onSelectCountry={onSelectCountry}
         />
         <UndoToast
           message="Marked 1 place as visited"
@@ -410,8 +410,17 @@ describe("Living Atlas components", () => {
     expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("148.94M km²");
     expect(screen.getByTestId("earth-land-visited")).toHaveTextContent("0.21% by region");
     expect(
-      within(screen.getByTestId("country-flag-row")).getByTestId("country-flag-PL"),
+      within(screen.getByTestId("country-flag-row")).getByTestId("continent-group-Europe"),
     ).toBeVisible();
+    expect(
+      within(screen.getByTestId("country-flag-row")).getByTestId("continent-group-Asia"),
+    ).toBeVisible();
+    const polandFlag = within(screen.getByTestId("country-flag-row")).getByTestId(
+      "country-flag-PL",
+    );
+    expect(polandFlag).toBeVisible();
+    fireEvent.click(polandFlag);
+    expect(onSelectCountry).toHaveBeenCalledWith("PL");
     expect(
       within(screen.getByTestId("country-flag-row")).getByTestId("country-flag-JP"),
     ).toBeVisible();

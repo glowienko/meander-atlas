@@ -1,4 +1,4 @@
-import { Filter, LocateFixed, SlidersHorizontal, X } from "lucide-react";
+import { Filter, ListChecks, LocateFixed, SlidersHorizontal, X } from "lucide-react";
 import type {
   CategoryStatView,
   ListFacetView,
@@ -27,7 +27,10 @@ interface AtlasFilterBarProps {
   onUpdatePreference: (request: ListPreferenceRequest) => void;
   onClear: () => void;
   onFitFiltered?: () => void;
+  onBulkEditFiltered?: () => void;
 }
+
+const MAX_BULK_FILTER_PLACES = 200;
 
 interface FilterSelectProps {
   testId: string;
@@ -86,6 +89,7 @@ export function AtlasFilterBar({
   onUpdatePreference,
   onClear,
   onFitFiltered,
+  onBulkEditFiltered,
 }: AtlasFilterBarProps) {
   const filtersActive = hasActiveFilters(viewState);
 
@@ -182,6 +186,22 @@ export function AtlasFilterBar({
           Show on map
         </button>
       )}
+
+      {filtersActive &&
+        typeof totalCount === "number" &&
+        totalCount > 0 &&
+        totalCount <= MAX_BULK_FILTER_PLACES &&
+        onBulkEditFiltered && (
+          <button
+            type="button"
+            data-testid="bulk-filtered-button"
+            onClick={onBulkEditFiltered}
+            className="atlas-pill h-7 gap-1 px-2 text-[12px]"
+          >
+            <ListChecks className="h-3 w-3" aria-hidden="true" />
+            Bulk edit
+          </button>
+        )}
 
       {filtersActive && (
         <button

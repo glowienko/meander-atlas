@@ -58,6 +58,7 @@ public final class AtlasFacadeTestSupport {
                 new FindPlacesNeedingEnrichment(placeRepo, userProvider),
                 new FindPlaceEnrichmentTargets(placeRepo, userProvider),
                 new ApplyPlaceEnrichment(placeRepo, userProvider),
+                new ApplyHeuristicCategories(placeRepo, userProvider),
                 new UpdateListPreference((userId, preference) -> {}, userProvider));
     }
 

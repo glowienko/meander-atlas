@@ -3,6 +3,12 @@ import type { ReactNode } from "react";
 import type { AtlasStatsView, PlaceCategory } from "../../api/client";
 import { categoryLabel } from "./atlasLabels";
 import { CountryFlag } from "./CountryFlag";
+import {
+  type ContinentGroup,
+  countVisitedInhabitedContinents,
+  groupCountriesByContinent,
+  INHABITED_CONTINENT_COUNT,
+} from "./countryContinents";
 import { formatEarthLandPercent } from "./earthLandStats";
 
 interface TravelStatsPanelProps {
@@ -11,7 +17,156 @@ interface TravelStatsPanelProps {
   isError: boolean;
   onClose: () => void;
   onFilterCategory: (categories: readonly PlaceCategory[]) => void;
+  onSelectCountry: (countryCode: string) => void;
   importSlot?: ReactNode;
+}
+
+const TOP_COUNTRIES_LIMIT = 5;
+
+function ExplorationProgressBar({ stats }: { stats: AtlasStatsView }) {
+  const total = stats.totalMappedPlaces;
+  if (total === 0) {
+    return null;
+  }
+  const visitedPct = Math.round((stats.visitedPlaces / total) * 100);
+  const unvisitedPct = Math.round((stats.unvisitedPlaces / total) * 100);
+  const triagePct = Math.max(0, 100 - visitedPct - unvisitedPct);
+  return (
+    <div className="pt-2.5" data-testid="exploration-progress">
+      <div className="mb-1 flex items-center justify-between text-[12px]">
+        <span className="font-medium text-atlas-ink">Exploration progress</span>
+        <span className="font-semibold tabular-nums text-atlas-accent">{visitedPct}% visited</span>
+      </div>
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-black/8">
+        {visitedPct > 0 && (
+          <div className="h-full bg-atlas-accent" style={{ width: `${visitedPct}%` }} />
+        )}
+        {unvisitedPct > 0 && (
+          <div className="h-full bg-[#c96a34]/75" style={{ width: `${unvisitedPct}%` }} />
+        )}
+        {triagePct > 0 && (
+          <div className="h-full bg-[#5a606d]/50" style={{ width: `${triagePct}%` }} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ContinentFlagsSection({
+  groups,
+  totalCountries,
+  onSelectCountry,
+}: {
+  groups: readonly ContinentGroup[];
+  totalCountries: number;
+  onSelectCountry: (countryCode: string) => void;
+}) {
+  return (
+    <div className="py-3.5" data-testid="country-flag-row">
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="text-[13px] font-semibold text-atlas-muted">Countries by continent</h3>
+        <span className="text-[12px] tabular-nums text-atlas-muted">{totalCountries}</span>
+      </div>
+      {groups.length === 0 ? (
+        <p className="text-atlas-muted">No countries saved yet.</p>
+      ) : (
+        <div className="space-y-3">
+          {groups.map((group) => {
+            const pct =
+              group.totalCountries > 0
+                ? Math.round((group.visitedCountries / group.totalCountries) * 100)
+                : 0;
+            return (
+              <div
+                key={group.continent}
+                data-testid={`continent-group-${group.continent}`}
+                className="rounded-xl bg-white/55 px-2.5 py-2"
+              >
+                <div className="mb-1.5 flex items-center justify-between gap-2 text-[12px]">
+                  <span className="font-semibold text-atlas-ink">{group.continent}</span>
+                  <span className="tabular-nums text-atlas-muted">
+                    {group.visitedCountries}/{group.totalCountries} visited
+                  </span>
+                </div>
+                <div className="mb-2 h-1 w-full overflow-hidden rounded-full bg-black/5">
+                  <div
+                    className="h-full rounded-full bg-atlas-accent"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <ul className="flex flex-wrap items-center gap-1.5" aria-label={group.continent}>
+                  {group.countries.map((country) => (
+                    <li key={country.countryCode}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectCountry(country.countryCode)}
+                        title={`${country.countryName} · ${country.visitedPlaces}/${country.totalPlaces} visited`}
+                        aria-label={`Focus ${country.countryName}`}
+                        className={`inline-flex cursor-pointer items-center justify-center rounded-md p-0.5 transition-all hover:scale-110 hover:bg-atlas-accent-soft focus-visible:outline-2 focus-visible:outline-atlas-accent ${
+                          country.visitedPlaces > 0 ? "" : "opacity-45 hover:opacity-95"
+                        }`}
+                      >
+                        <CountryFlag code={country.countryCode} label={country.countryName} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TopVisitedCountriesSection({
+  countries,
+  onSelectCountry,
+}: {
+  countries: AtlasStatsView["countries"];
+  onSelectCountry: (countryCode: string) => void;
+}) {
+  const topVisited = countries.filter((c) => c.visitedPlaces > 0).slice(0, TOP_COUNTRIES_LIMIT);
+  if (topVisited.length === 0) {
+    return null;
+  }
+  const maxVisited = topVisited[0]?.visitedPlaces ?? 1;
+  return (
+    <div className="py-3.5" data-testid="top-visited-countries">
+      <h3 className="mb-2 text-[13px] font-semibold text-atlas-muted">Most visited countries</h3>
+      <ul className="space-y-1.5">
+        {topVisited.map((country) => {
+          const widthPct = Math.max(8, Math.round((country.visitedPlaces / maxVisited) * 100));
+          return (
+            <li key={country.countryCode}>
+              <button
+                type="button"
+                onClick={() => onSelectCountry(country.countryCode)}
+                className="w-full cursor-pointer rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/75"
+              >
+                <div className="flex items-center justify-between gap-2 text-[13px]">
+                  <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-atlas-ink">
+                    <CountryFlag code={country.countryCode} decorative className="text-[14px]" />
+                    <span className="truncate">{country.countryName}</span>
+                  </span>
+                  <span className="shrink-0 text-[12px] tabular-nums text-atlas-muted">
+                    {country.visitedPlaces}/{country.totalPlaces}
+                  </span>
+                </div>
+                <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-black/5">
+                  <div
+                    className="h-full rounded-full bg-atlas-accent/80"
+                    style={{ width: `${widthPct}%` }}
+                  />
+                </div>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }
 
 export function TravelStatsPanel({
@@ -20,8 +175,12 @@ export function TravelStatsPanel({
   isError,
   onClose,
   onFilterCategory,
+  onSelectCountry,
   importSlot,
 }: TravelStatsPanelProps) {
+  const continentGroups = stats ? groupCountriesByContinent(stats.countries) : [];
+  const visitedContinents = countVisitedInhabitedContinents(continentGroups);
+
   return (
     <aside
       data-testid="travel-stats-panel"
@@ -48,11 +207,14 @@ export function TravelStatsPanel({
 
         {stats && (
           <div className="divide-y divide-atlas-border">
-            <div className="grid grid-cols-2 gap-2 pb-3.5">
-              <StatMetric label="Mapped places" value={stats.totalMappedPlaces} />
-              <StatMetric label="Visited" value={stats.visitedPlaces} accent />
-              <StatMetric label="Bucket list" value={stats.unvisitedPlaces} />
-              <StatMetric label="Needs triage" value={stats.needsTriagePlaces} />
+            <div className="pb-3.5">
+              <div className="grid grid-cols-2 gap-2">
+                <StatMetric label="Mapped places" value={stats.totalMappedPlaces} />
+                <StatMetric label="Visited" value={stats.visitedPlaces} accent />
+                <StatMetric label="Bucket list" value={stats.unvisitedPlaces} />
+                <StatMetric label="Needs triage" value={stats.needsTriagePlaces} />
+              </div>
+              <ExplorationProgressBar stats={stats} />
             </div>
 
             <div className="py-3.5" data-testid="earth-land-visited">
@@ -71,6 +233,12 @@ export function TravelStatsPanel({
 
             <div className="space-y-1.5 py-3.5 text-sm">
               <div className="flex items-center justify-between">
+                <span className="font-medium">Continents visited</span>
+                <span className="font-semibold tabular-nums">
+                  {visitedContinents} / {INHABITED_CONTINENT_COUNT}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
                 <span className="font-medium">Countries visited</span>
                 <span className="font-semibold tabular-nums">
                   {stats.visitedCountries} / {stats.totalSavedCountries}
@@ -84,29 +252,16 @@ export function TravelStatsPanel({
               </div>
             </div>
 
-            <div className="py-3.5" data-testid="country-flag-row">
-              <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-[13px] font-semibold text-atlas-muted">Countries</h3>
-                <span className="text-[12px] tabular-nums text-atlas-muted">
-                  {stats.countries.length}
-                </span>
-              </div>
-              {stats.countries.length === 0 ? (
-                <p className="text-atlas-muted">No countries saved yet.</p>
-              ) : (
-                <ul className="flex flex-wrap items-center gap-1.5" aria-label="Saved countries">
-                  {stats.countries.map((country) => (
-                    <li key={country.countryCode}>
-                      <CountryFlag
-                        code={country.countryCode}
-                        label={country.countryName}
-                        className={country.visitedPlaces > 0 ? "" : "opacity-45"}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <ContinentFlagsSection
+              groups={continentGroups}
+              totalCountries={stats.countries.length}
+              onSelectCountry={onSelectCountry}
+            />
+
+            <TopVisitedCountriesSection
+              countries={stats.countries}
+              onSelectCountry={onSelectCountry}
+            />
 
             <div className="py-3.5">
               <h3 className="mb-2 text-[13px] font-semibold text-atlas-muted">Categories</h3>
@@ -183,7 +338,7 @@ function StatMetric({
       <div
         className={`font-editorial mt-0.5 text-lg font-semibold tabular-nums ${accent ? "text-atlas-accent" : "text-atlas-ink"}`}
       >
-        {value}
+        {value.toLocaleString()}
       </div>
     </div>
   );

@@ -331,7 +331,7 @@ function buildPlacesGeoJson(
           id: place.id,
           visitStatus: place.visitStatus,
           derivedRole: place.derivedRole,
-          icon: pinIconId(place.category),
+          icon: pinIconId(place.category, place.subcategory),
           canonicalName: place.canonicalName,
           fillColor: paint.fill,
           strokeColor: paint.ring,
