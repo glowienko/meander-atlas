@@ -871,6 +871,33 @@ class AtlasApiE2eTest {
         assertThat(inCustomList).isNotNull();
         assertThat(inCustomList.places()).hasSize(2);
 
+        BulkAssignListResultView bulkRevised =
+                client.post()
+                        .uri("/api/v1/atlas/lists/bulk-assign")
+                        .body(
+                                new BulkAssignListRequest(
+                                        List.of(placeA, placeB),
+                                        "Summer Krakow",
+                                        ListKind.WANT_TO_GO,
+                                        ListAssignMode.ADD,
+                                        null))
+                        .retrieve()
+                        .body(BulkAssignListResultView.class);
+        assertThat(bulkRevised).isNotNull();
+        assertThat(bulkRevised.assignedCount()).isEqualTo(2);
+        assertThat(bulkRevised.listKind()).isEqualTo(ListKind.WANT_TO_GO);
+        assertThat(
+                        jdbc.queryForList(
+                                """
+                                SELECT DISTINCT list_kind
+                                FROM place_memberships
+                                WHERE user_id = :userId
+                                  AND list_name = 'Summer Krakow'
+                                """,
+                                Map.of("userId", USER_ID),
+                                String.class))
+                .containsExactly("WANT_TO_GO");
+
         PlaceListsStateView updatedSingle =
                 client.put()
                         .uri("/api/v1/atlas/places/{id}/lists", placeB)
@@ -886,6 +913,22 @@ class AtlasApiE2eTest {
         assertThat(updatedSingle.memberships())
                 .extracting(PlaceMembershipView::listName)
                 .containsExactly("Starred Hotels");
+
+        PlaceListsStateView downgradedSingle =
+                client.put()
+                        .uri("/api/v1/atlas/places/{id}/lists", placeB)
+                        .body(
+                                new UpdatePlaceListsRequest(
+                                        List.of(
+                                                new PlaceListEntryRequest(
+                                                        "Starred Hotels", ListKind.CUSTOM))))
+                        .retrieve()
+                        .body(PlaceListsStateView.class);
+        assertThat(downgradedSingle).isNotNull();
+        assertThat(downgradedSingle.memberships())
+                .singleElement()
+                .satisfies(m -> assertThat(m.listKind()).isEqualTo(ListKind.CUSTOM));
+        assertThat(downgradedSingle.derivedRole()).isEqualTo(DerivedRole.BACKLOG);
 
         PlaceListsStateView clearedSingle =
                 client.put()

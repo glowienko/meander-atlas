@@ -137,6 +137,10 @@ class LivingAtlasSchemaE2eTest {
                                 "import_batches",
                                 "import_batches_user_id_google_account_content_sha256_key"))
                 .containsExactly("user_id", "google_account", "content_sha256");
+        assertThat(indexExists("idx_place_memberships_user_account")).isFalse();
+        assertThat(constraintExists("place_memberships_place_id_account_label_list_name_key"))
+                .isFalse();
+        assertThat(indexExists("idx_place_memberships_user_list")).isTrue();
 
         UUID placeId = UUID.randomUUID();
         jdbc.update(
@@ -193,6 +197,34 @@ class LivingAtlasSchemaE2eTest {
                                 """,
                                 Map.of("id", UUID.randomUUID(), "userId", USER_ID)))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private boolean indexExists(String indexName) {
+        Integer count =
+                jdbc.queryForObject(
+                        """
+                        SELECT COUNT(*)::int
+                        FROM pg_indexes
+                        WHERE schemaname = 'public'
+                          AND indexname = :indexName
+                        """,
+                        Map.of("indexName", indexName),
+                        Integer.class);
+        return count != null && count > 0;
+    }
+
+    private boolean constraintExists(String constraintName) {
+        Integer count =
+                jdbc.queryForObject(
+                        """
+                        SELECT COUNT(*)::int
+                        FROM information_schema.table_constraints
+                        WHERE constraint_schema = 'public'
+                          AND constraint_name = :constraintName
+                        """,
+                        Map.of("constraintName", constraintName),
+                        Integer.class);
+        return count != null && count > 0;
     }
 
     private List<@Nullable String> columnsOf(String tableName) {
