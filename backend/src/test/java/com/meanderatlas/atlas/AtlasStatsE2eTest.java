@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.within;
 
 import com.meanderatlas.PostgisContainer;
 import com.meanderatlas.TestEnvironment;
+import com.meanderatlas.shared.ListKind;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,6 +35,9 @@ class AtlasStatsE2eTest implements PostgisContainer {
 
     @AfterEach
     void cleanupTestRows() {
+        jdbc.update(
+                "DELETE FROM list_preferences WHERE user_id = :userId AND list_name IN (:names)",
+                Map.of("userId", USER_ID, "names", List.of("Emptied List A", "Emptied List B")));
         jdbc.update("DELETE FROM places WHERE user_id = :userId", Map.of("userId", USER_ID));
         jdbc.update(
                 "DELETE FROM region_boundaries WHERE code IN (:codes)",
@@ -71,6 +75,62 @@ class AtlasStatsE2eTest implements PostgisContainer {
                 .isCloseTo(EQUATORIAL_ADMIN1_AREA_KM2 / 148_940_000.0, within(0.0000000001));
         assertThat(coverage.countryVisitedAreaKm2())
                 .isLessThan(EQUATORIAL_COUNTRY_AREA_KM2 + EQUATORIAL_ADMIN1_AREA_KM2 - 1_000.0);
+    }
+
+    @Test
+    void keepsEmptiedListsAsZeroCountFacetsSoPreferencesStayRestorable() {
+        UUID placeId = UUID.fromString("33333333-3333-4333-8333-333333333333");
+        insertPlace(placeId, "Emptied List Place", 19.9354, 50.0540, "PL", null);
+        insertListMembership(placeId, "Emptied List A", "CUSTOM");
+        insertListPreference("Emptied List A", "#AA3344");
+
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        client.post()
+                .uri("/api/v1/atlas/lists/bulk-assign")
+                .body(
+                        new BulkAssignListRequest(
+                                List.of(placeId),
+                                "Emptied List B",
+                                ListKind.CUSTOM,
+                                ListAssignMode.MOVE,
+                                "Emptied List A"))
+                .retrieve()
+                .toBodilessEntity();
+
+        AtlasStatsView stats =
+                client.get().uri("/api/v1/atlas/stats").retrieve().body(AtlasStatsView.class);
+
+        assertThat(stats).isNotNull();
+        assertThat(stats.lists())
+                .contains(new ListFacetView("Emptied List A", ListKind.CUSTOM, 0, "#AA3344", false))
+                .contains(new ListFacetView("Emptied List B", ListKind.CUSTOM, 1, null, false));
+    }
+
+    private void insertListMembership(UUID placeId, String listName, String listKind) {
+        jdbc.update(
+                """
+                INSERT INTO place_memberships (id, place_id, user_id, list_name, list_kind)
+                VALUES (:id, :placeId, :userId, :listName, :listKind)
+                """,
+                new MapSqlParameterSource()
+                        .addValue("id", UUID.randomUUID())
+                        .addValue("placeId", placeId)
+                        .addValue("userId", USER_ID)
+                        .addValue("listName", listName)
+                        .addValue("listKind", listKind));
+    }
+
+    private void insertListPreference(String listName, String colorHex) {
+        jdbc.update(
+                """
+                INSERT INTO list_preferences (user_id, list_name, color_hex, hidden)
+                VALUES (:userId, :listName, :colorHex, FALSE)
+                """,
+                new MapSqlParameterSource()
+                        .addValue("userId", USER_ID)
+                        .addValue("listName", listName)
+                        .addValue("colorHex", colorHex));
     }
 
     private void seedStatsDataset() {

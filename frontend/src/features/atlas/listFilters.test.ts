@@ -23,6 +23,12 @@ const FACETS: readonly ListFacetView[] = [
     placeCount: 1,
     hidden: true,
   },
+  {
+    listName: "Emptied by merge",
+    listKind: "CUSTOM",
+    placeCount: 0,
+    hidden: false,
+  },
 ];
 
 describe("list filter options", () => {
@@ -33,6 +39,13 @@ describe("list filter options", () => {
       "Ulubione",
     ]);
     expect(FACETS.map((facet) => facet.listName)).toContain("Secret Plans");
+  });
+
+  it("omits emptied lists from the filter while keeping them in the facets", () => {
+    expect(listFilterOptions(FACETS).map((option) => option.value)).not.toContain(
+      "Emptied by merge",
+    );
+    expect(FACETS.map((facet) => facet.listName)).toContain("Emptied by merge");
   });
 
   it("maps one option per list name without merging rows", () => {

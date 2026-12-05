@@ -1,4 +1,13 @@
-import { CheckCircle2, Compass, ExternalLink, RotateCcw, Trash2, X } from "lucide-react";
+import {
+  CheckCircle2,
+  Compass,
+  ExternalLink,
+  Quote,
+  RotateCcw,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import type {
   AtlasPlaceView,
@@ -207,6 +216,9 @@ export function PlaceDetailCard({
   const isWikimediaPhoto =
     safePhotoUrl !== null && /^https:\/\/upload\.wikimedia\.org\//i.test(safePhotoUrl);
   const isApproxLocation = place.coordSource === "TAKEOUT_S2_APPROX";
+  const reviewMemberships = place.memberships.filter(
+    (membership) => membership.listKind === "REVIEW",
+  );
 
   const locationSummary =
     [place.cityName, place.admin1Name, place.countryCode].filter(Boolean).join(" · ") ||
@@ -294,6 +306,36 @@ export function PlaceDetailCard({
             </span>
           )}
         </p>
+
+        {reviewMemberships.length > 0 && (
+          <section
+            data-testid="place-review-block"
+            aria-label="Moje opinie z Google Maps o tym miejscu"
+            className="mt-3 rounded-2xl border border-atlas-accent/25 bg-atlas-accent-soft/60 px-3.5 py-3"
+          >
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-atlas-accent uppercase">
+              <Star className="h-3 w-3" aria-hidden="true" />
+              Moje opinie z Google Maps o tym miejscu
+            </p>
+            {reviewMemberships.map((membership) => (
+              <blockquote key={membership.listName} className="mt-1.5">
+                <Quote className="h-3.5 w-3.5 text-atlas-accent/50" aria-hidden="true" />
+                <p
+                  data-testid="place-review-quote"
+                  className="mt-1 font-editorial text-[15px] leading-relaxed text-atlas-ink"
+                >
+                  <span aria-hidden="true" className="text-atlas-accent/60">
+                    “
+                  </span>
+                  {membership.note ?? "Ten eksport nie zawiera tekstu opinii."}
+                  <span aria-hidden="true" className="text-atlas-accent/60">
+                    ”
+                  </span>
+                </p>
+              </blockquote>
+            ))}
+          </section>
+        )}
 
         <div className="mt-2 flex items-center gap-2 text-[12px] text-atlas-muted">
           <label htmlFor="place-category-select" className="shrink-0 font-medium">

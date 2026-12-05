@@ -14,6 +14,7 @@ export function visibleListFacets(facets: readonly ListFacetView[]): readonly Li
 
 export function listFilterOptions(facets: readonly ListFacetView[]): readonly ListFilterOption[] {
   return [...visibleListFacets(facets)]
+    .filter((facet) => facet.placeCount > 0)
     .sort((left, right) => left.listName.localeCompare(right.listName))
     .map((facet) => ({
       value: facet.listName,

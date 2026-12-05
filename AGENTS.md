@@ -33,6 +33,8 @@
 ### Atlas List Preference Invariants
 - `place_memberships` is user-level (`UNIQUE (place_id, list_name)`); import merges keep the strongest `list_kind` for a place/list, so re-imports never weaken a manually escalated kind, while explicit place-list edits are authoritative and the next import can re-escalate them.
 - `list_preferences` is keyed `(user_id, list_name)` and is presentation-only: `color_hex` and `hidden` are never applied to place, region, or dossier queries, and hidden lists stay readable so the preferences UI can restore them.
+- Takeout list names are canonicalised at import draft time by `CanonicalListName` ("Zapisane miejsca"/"Saved places"/"Starred places" → `Ważne miejsca`, "Want to go" → `Chcę odwiedzić`, "Favorite(s)" → `Ulubione miejsca`, reviews → `Moje opinie z Google Maps`); add new aliases there rather than in parsers, and backfill stored rows in the same slice.
+- List facets include preference-only lists with `place_count = 0` so emptied or hidden lists stay restorable; the filter dropdown drops `place_count = 0` options while the Lists panel keeps them.
 
 ### Layout & Dependency Rules
 - Add modules only in their scheduled phase (no premature empty placeholder facades); declare `@ApplicationModule(allowedDependencies = ...)` when created.

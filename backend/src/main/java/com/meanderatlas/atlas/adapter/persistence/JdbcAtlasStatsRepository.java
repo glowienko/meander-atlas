@@ -279,24 +279,43 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
         List<AtlasStats.ListCount> lists =
                 jdbcTemplate.query(
                         """
+                        WITH mapped_memberships AS (
+                            SELECT pm.user_id, pm.list_name, pm.list_kind, pm.place_id
+                            FROM place_memberships pm
+                            JOIN places p ON p.id = pm.place_id
+                            WHERE pm.user_id = :userId
+                              AND p.user_id = :userId
+                              AND p.geom IS NOT NULL
+                        ),
+                        list_names AS (
+                            SELECT user_id, list_name
+                            FROM mapped_memberships
+                            GROUP BY user_id, list_name
+                            UNION
+                            SELECT user_id, list_name
+                            FROM list_preferences
+                            WHERE user_id = :userId
+                        )
                         SELECT
-                            pm.list_name,
-                            (ARRAY_AGG(pm.list_kind ORDER BY %s DESC))[1] AS list_kind,
-                            COUNT(*)::int AS place_count,
+                            ln.list_name,
+                            COALESCE(
+                                (ARRAY_AGG(mm.list_kind ORDER BY %s DESC))[1],
+                                'CUSTOM'
+                            ) AS list_kind,
+                            COUNT(mm.place_id)::int AS place_count,
                             lp.color_hex,
                             COALESCE(lp.hidden, FALSE) AS hidden
-                        FROM place_memberships pm
-                        JOIN places p ON p.id = pm.place_id
+                        FROM list_names ln
+                        LEFT JOIN mapped_memberships mm
+                          ON mm.user_id = ln.user_id
+                         AND mm.list_name = ln.list_name
                         LEFT JOIN list_preferences lp
-                          ON lp.user_id = pm.user_id
-                         AND lp.list_name = pm.list_name
-                        WHERE pm.user_id = :userId
-                          AND p.user_id = :userId
-                          AND p.geom IS NOT NULL
-                        GROUP BY pm.list_name, lp.color_hex, lp.hidden
-                        ORDER BY place_count DESC, pm.list_name ASC
+                          ON lp.user_id = ln.user_id
+                         AND lp.list_name = ln.list_name
+                        GROUP BY ln.list_name, lp.color_hex, lp.hidden
+                        ORDER BY place_count DESC, ln.list_name ASC
                         """
-                                .formatted(ListKindRankSql.rankOf("pm.list_kind")),
+                                .formatted(ListKindRankSql.rankOf("mm.list_kind")),
                         Map.of("userId", userId.value()),
                         (rs, _) ->
                                 new AtlasStats.ListCount(

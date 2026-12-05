@@ -446,6 +446,33 @@ describe("Living Atlas components", () => {
     expect(onUndo).toHaveBeenCalledTimes(1);
   });
 
+  it("renders the Google review as a quote block instead of a membership chip", () => {
+    const reviewedPlace: AtlasPlaceView = {
+      ...SAMPLE_PLACE,
+      memberships: [
+        ...SAMPLE_PLACE.memberships,
+        {
+          listName: "Moje opinie z Google Maps",
+          listKind: "REVIEW",
+          note: "The courtyard at dusk is unforgettable.",
+        },
+      ],
+    };
+
+    render(detailCardElement(reviewedPlace));
+
+    const reviewBlock = screen.getByTestId("place-review-block");
+    expect(reviewBlock).toHaveAttribute("aria-label", "Moje opinie z Google Maps o tym miejscu");
+    expect(reviewBlock).toHaveTextContent("Moje opinie z Google Maps o tym miejscu");
+    expect(within(reviewBlock).getByTestId("place-review-quote")).toHaveTextContent(
+      "The courtyard at dusk is unforgettable.",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Remove from Moje opinie z Google Maps" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove from Starred" })).toBeInTheDocument();
+  });
+
   it("formats and renders visit dates in PlaceDetailCard when valid", () => {
     expect(formatVisitDates(undefined, undefined)).toBeNull();
     expect(formatVisitDates("not-a-date", "")).toBeNull();

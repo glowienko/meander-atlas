@@ -13,18 +13,20 @@ interface MultiSelectFilterProps {
   testId: string;
   ariaLabel: string;
   emptyLabel: string;
+  hint?: string;
   options: readonly MultiSelectOption[];
   selected: readonly string[];
   onChange: (values: string[]) => void;
 }
 
 const TRIGGER_CLASS =
-  "flex h-8 cursor-pointer items-center gap-1 rounded-full border border-atlas-border bg-white/75 px-3 text-[13px] text-atlas-ink outline-none hover:bg-white focus:border-atlas-accent";
+  "flex h-8 cursor-pointer items-center gap-1 rounded-full border border-atlas-border bg-white/75 px-2.5 text-[13px] text-atlas-ink outline-none hover:bg-white focus:border-atlas-accent";
 
 export function MultiSelectFilter({
   testId,
   ariaLabel,
   emptyLabel,
+  hint,
   options,
   selected,
   onChange,
@@ -40,18 +42,31 @@ export function MultiSelectFilter({
     );
   };
 
+  const selectedLabels = selected.map(
+    (value) => options.find((option) => option.value === value)?.label ?? value,
+  );
+  const firstLabel = selectedLabels[0] ?? "";
+  const summary =
+    selectedLabels.length === 0
+      ? emptyLabel
+      : selectedLabels.length === 1
+        ? firstLabel
+        : `${firstLabel} +${selectedLabels.length - 1}`;
+  const fullSelection = selectedLabels.join(", ");
+
   return (
     <div ref={containerRef} className="relative">
       <button
         type="button"
         data-testid={testId}
-        aria-label={ariaLabel}
+        aria-label={selected.length === 0 ? ariaLabel : `${ariaLabel}: ${fullSelection}`}
         aria-expanded={open}
+        title={selected.length === 0 ? (hint ?? emptyLabel) : fullSelection}
         onClick={() => setOpen((previous) => !previous)}
         className={TRIGGER_CLASS}
       >
-        {selected.length === 0 ? emptyLabel : `${selected.length} selected`}
-        <ChevronDown className="h-3.5 w-3.5 text-atlas-muted" aria-hidden="true" />
+        <span className="max-w-40 truncate">{summary}</span>
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-atlas-muted" aria-hidden="true" />
       </button>
 
       {open && (
