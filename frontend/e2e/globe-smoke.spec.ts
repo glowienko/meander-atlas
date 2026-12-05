@@ -841,6 +841,7 @@ test.describe
       await expect(page.getByTestId("filter-list")).toContainText("All lists", {
         timeout: 10_000,
       });
+      await expect.poll(async () => new URL(page.url()).searchParams.getAll("list")).toEqual([]);
       await page.getByTestId("filter-list").click();
       await expect(page.getByTestId("filter-list-popover")).toBeVisible();
       await expect(page.getByTestId(`filter-list-option-${targetList}`)).toBeVisible();
@@ -851,7 +852,7 @@ test.describe
       const panel = page.getByTestId("list-preferences-panel");
       const sourceRow = panel.getByTestId(`preference-row-${sourceList}`);
       await expect(sourceRow).toBeVisible();
-      await expect(sourceRow.locator("span.tabular-nums")).toHaveText("0");
+      await expect(panel.getByTestId(`preference-count-${sourceList}`)).toHaveText("0");
       await page.keyboard.press("Escape");
 
       for (const listName of [sourceList, targetList]) {

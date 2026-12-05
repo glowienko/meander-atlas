@@ -75,26 +75,31 @@ ranked AS (
         ) AS rank
     FROM canonical
 ),
-aggregated AS (
+donors AS (
     SELECT
-        place_id,
-        list_name,
-        MAX(note) AS note,
-        MAX(tags) AS tags,
-        MAX(source_url) AS source_url,
-        MAX(saved_at) AS saved_at
+        ranked.place_id,
+        ranked.list_name,
+        (ARRAY_AGG(canonical.note ORDER BY ranked.rank, canonical.id)
+            FILTER (WHERE canonical.note IS NOT NULL))[1] AS note,
+        (ARRAY_AGG(canonical.tags ORDER BY ranked.rank, canonical.id)
+            FILTER (WHERE canonical.tags IS NOT NULL))[1] AS tags,
+        (ARRAY_AGG(canonical.source_url ORDER BY ranked.rank, canonical.id)
+            FILTER (WHERE canonical.source_url IS NOT NULL))[1] AS source_url,
+        (ARRAY_AGG(canonical.saved_at ORDER BY ranked.rank, canonical.id)
+            FILTER (WHERE canonical.saved_at IS NOT NULL))[1] AS saved_at
     FROM canonical
-    GROUP BY place_id, list_name
+    JOIN ranked ON ranked.id = canonical.id
+    GROUP BY ranked.place_id, ranked.list_name
 )
 UPDATE place_memberships pm
-SET note = COALESCE(pm.note, aggregated.note),
-    tags = COALESCE(pm.tags, aggregated.tags),
-    source_url = COALESCE(pm.source_url, aggregated.source_url),
-    saved_at = COALESCE(pm.saved_at, aggregated.saved_at)
-FROM aggregated
+SET note = COALESCE(pm.note, donors.note),
+    tags = COALESCE(pm.tags, donors.tags),
+    source_url = COALESCE(pm.source_url, donors.source_url),
+    saved_at = COALESCE(pm.saved_at, donors.saved_at)
+FROM donors
 JOIN ranked winner
-  ON winner.place_id = aggregated.place_id
- AND winner.list_name = aggregated.list_name
+  ON winner.place_id = donors.place_id
+ AND winner.list_name = donors.list_name
  AND winner.rank = 1
 WHERE pm.id = winner.id
   AND (

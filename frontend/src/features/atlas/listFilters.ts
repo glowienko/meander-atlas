@@ -12,9 +12,12 @@ export function visibleListFacets(facets: readonly ListFacetView[]): readonly Li
   return facets.filter((facet) => !facet.hidden);
 }
 
+export function filterableListFacets(facets: readonly ListFacetView[]): readonly ListFacetView[] {
+  return visibleListFacets(facets).filter((facet) => facet.placeCount > 0);
+}
+
 export function listFilterOptions(facets: readonly ListFacetView[]): readonly ListFilterOption[] {
-  return [...visibleListFacets(facets)]
-    .filter((facet) => facet.placeCount > 0)
+  return [...filterableListFacets(facets)]
     .sort((left, right) => left.listName.localeCompare(right.listName))
     .map((facet) => ({
       value: facet.listName,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ListFacetView } from "../../api/client";
 import { fallbackListColor } from "./atlasPalette";
-import { listFilterOptions, visibleListFacets } from "./listFilters";
+import { filterableListFacets, listFilterOptions, visibleListFacets } from "./listFilters";
 
 const FACETS: readonly ListFacetView[] = [
   {
@@ -46,6 +46,16 @@ describe("list filter options", () => {
       "Emptied by merge",
     );
     expect(FACETS.map((facet) => facet.listName)).toContain("Emptied by merge");
+  });
+
+  it("treats hidden and emptied lists as not filterable", () => {
+    expect(filterableListFacets(FACETS).map((facet) => facet.listName)).toEqual([
+      "Starred",
+      "Ulubione",
+    ]);
+    expect(filterableListFacets(FACETS).map((facet) => facet.listName)).not.toContain(
+      "Secret Plans",
+    );
   });
 
   it("maps one option per list name without merging rows", () => {

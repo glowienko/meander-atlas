@@ -134,6 +134,15 @@ public interface AtlasPlaceRepository {
 
     List<StoredMembership> findMembershipsForPlace(UserId userId, PlaceId placeId);
 
+    default List<String> findNonReviewListNamesForPlaces(UserId userId, List<PlaceId> placeIds) {
+        return placeIds.stream()
+                .flatMap(placeId -> findMembershipsForPlace(userId, placeId).stream())
+                .filter(membership -> membership.listKind() != ListKind.REVIEW)
+                .map(StoredMembership::listName)
+                .distinct()
+                .toList();
+    }
+
     DerivedRole recomputeDerivedRole(UserId userId, PlaceId placeId);
 
     void recomputeDerivedRoles(UserId userId, List<PlaceId> placeIds);

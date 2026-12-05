@@ -37,7 +37,17 @@ class AtlasStatsE2eTest implements PostgisContainer {
     void cleanupTestRows() {
         jdbc.update(
                 "DELETE FROM list_preferences WHERE user_id = :userId AND list_name IN (:names)",
-                Map.of("userId", USER_ID, "names", List.of("Emptied List A", "Emptied List B")));
+                Map.of(
+                        "userId",
+                        USER_ID,
+                        "names",
+                        List.of(
+                                "Emptied List A",
+                                "Emptied List B",
+                                "Emptied List C",
+                                "Emptied List D",
+                                "Single Move List",
+                                "Single Move Target")));
         jdbc.update("DELETE FROM places WHERE user_id = :userId", Map.of("userId", USER_ID));
         jdbc.update(
                 "DELETE FROM region_boundaries WHERE code IN (:codes)",
@@ -104,6 +114,75 @@ class AtlasStatsE2eTest implements PostgisContainer {
         assertThat(stats.lists())
                 .contains(new ListFacetView("Emptied List A", ListKind.CUSTOM, 0, null, false))
                 .contains(new ListFacetView("Emptied List B", ListKind.CUSTOM, 1, null, false));
+    }
+
+    @Test
+    void keepsAColouredHiddenPreferenceWhenABulkMoveEmptiesItsList() {
+        UUID placeId = UUID.fromString("44444444-4444-4444-8444-444444444444");
+        insertPlace(placeId, "Coloured Emptied Place", 19.94, 50.06, "PL", null);
+        insertListMembership(placeId, "Emptied List C", "CUSTOM");
+        insertListPreference("Emptied List C", "#AA3344", true);
+
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        client.post()
+                .uri("/api/v1/atlas/lists/bulk-assign")
+                .body(
+                        new BulkAssignListRequest(
+                                List.of(placeId),
+                                "Emptied List D",
+                                ListKind.CUSTOM,
+                                ListAssignMode.MOVE,
+                                "Emptied List C"))
+                .retrieve()
+                .toBodilessEntity();
+
+        AtlasStatsView stats =
+                client.get().uri("/api/v1/atlas/stats").retrieve().body(AtlasStatsView.class);
+
+        assertThat(stats).isNotNull();
+        assertThat(stats.lists())
+                .contains(new ListFacetView("Emptied List C", ListKind.CUSTOM, 0, "#AA3344", true));
+    }
+
+    @Test
+    void keepsASinglePlaceMoveFromLeavingAnUnrestorableEmptyList() {
+        UUID placeId = UUID.fromString("55555555-5555-4555-8555-555555555555");
+        insertPlace(placeId, "Single Move Place", 19.95, 50.07, "PL", null);
+        insertListMembership(placeId, "Single Move List", "CUSTOM");
+
+        RestClient client =
+                RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
+        client.put()
+                .uri("/api/v1/atlas/places/{id}/lists", placeId)
+                .body(
+                        new UpdatePlaceListsRequest(
+                                List.of(
+                                        new PlaceListEntryRequest(
+                                                "Single Move Target", ListKind.CUSTOM))))
+                .retrieve()
+                .toBodilessEntity();
+
+        AtlasStatsView stats =
+                client.get().uri("/api/v1/atlas/stats").retrieve().body(AtlasStatsView.class);
+
+        assertThat(stats).isNotNull();
+        assertThat(stats.lists())
+                .contains(new ListFacetView("Single Move List", ListKind.CUSTOM, 0, null, false))
+                .contains(new ListFacetView("Single Move Target", ListKind.CUSTOM, 1, null, false));
+    }
+
+    private void insertListPreference(String listName, String colorHex, boolean hidden) {
+        jdbc.update(
+                """
+                INSERT INTO list_preferences (user_id, list_name, color_hex, hidden)
+                VALUES (:userId, :listName, :colorHex, :hidden)
+                """,
+                new MapSqlParameterSource()
+                        .addValue("userId", USER_ID)
+                        .addValue("listName", listName)
+                        .addValue("colorHex", colorHex)
+                        .addValue("hidden", hidden));
     }
 
     private void insertListMembership(UUID placeId, String listName, String listKind) {

@@ -43,6 +43,10 @@ public class BulkAssignPlacesToList {
                 request.placeIds().stream().distinct().map(PlaceId::new).toList();
         placeRepository.requireAllOwned(userId, distinctPlaceIds);
 
+        List<String> movedListNames =
+                request.mode() == ListAssignMode.MOVE
+                        ? placeRepository.findNonReviewListNamesForPlaces(userId, distinctPlaceIds)
+                        : List.of();
         int removedCount =
                 request.mode() == ListAssignMode.MOVE
                         ? placeRepository.deleteNonReviewMemberships(
@@ -50,10 +54,12 @@ public class BulkAssignPlacesToList {
                         : 0;
         placeRepository.bulkUpsertMemberships(userId, distinctPlaceIds, targetListName, targetKind);
         placeRepository.recomputeDerivedRoles(userId, distinctPlaceIds);
-        if (sourceListName != null
-                && request.mode() == ListAssignMode.MOVE
-                && placeRepository.findPlaceIdsInList(userId, sourceListName).isEmpty()) {
-            listPreferenceRepository.ensureDefault(userId, sourceListName);
+        if (removedCount > 0) {
+            movedListNames.stream()
+                    .filter(listName -> !listName.equals(targetListName))
+                    .filter(listName ->
+                            placeRepository.findPlaceIdsInList(userId, listName).isEmpty())
+                    .forEach(listName -> listPreferenceRepository.ensureDefault(userId, listName));
         }
 
         return new BulkAssignListResultView(

@@ -48,7 +48,7 @@ public final class AtlasFacadeTestSupport {
                 new UpdatePlaceVisitStatus(placeRepo, userProvider, Clock.systemUTC()),
                 new UpdatePlaceCategory(placeRepo, userProvider),
                 new UpdatePlaceNote(placeRepo, userProvider),
-                new UpdatePlaceLists(placeRepo, userProvider),
+                new UpdatePlaceLists(placeRepo, (userId, preference) -> {}, userProvider),
                 new BulkAssignPlacesToList(placeRepo, (userId, preference) -> {}, userProvider),
                 new BulkUpdatePlaceVisitStatus(placeRepo, userProvider, Clock.systemUTC()),
                 new RestorePlaceVisitStates(placeRepo, userProvider),

@@ -28,6 +28,7 @@ import { AtlasOmnibox } from "./features/atlas/AtlasOmnibox";
 import { BrandMarkButton } from "./features/atlas/BrandMarkButton";
 import { CityFocusPill, type FocusedCity } from "./features/atlas/CityFocusPill";
 import { ListAssignActionBar } from "./features/atlas/ListAssignActionBar";
+import { filterableListFacets } from "./features/atlas/listFilters";
 import { MapLegend } from "./features/atlas/MapLegend";
 import {
   boundsOfPlaces,
@@ -148,8 +149,7 @@ function useListFacetsForFiltering(
   const listFacets = statsQuery.data?.lists ?? NO_LIST_FACETS;
   const statsLoaded = statsQuery.isSuccess;
   const filterableListNames = useMemo(
-    () =>
-      new Set(listFacets.filter((facet) => facet.placeCount > 0).map((facet) => facet.listName)),
+    () => new Set(filterableListFacets(listFacets).map((facet) => facet.listName)),
     [listFacets],
   );
 

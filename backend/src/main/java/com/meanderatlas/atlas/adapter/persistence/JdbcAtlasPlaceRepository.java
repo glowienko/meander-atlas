@@ -744,6 +744,33 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
     }
 
     @Override
+    public List<String> findNonReviewListNamesForPlaces(UserId userId, List<PlaceId> placeIds) {
+        if (placeIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcTemplate
+                .queryForList(
+                        """
+                        SELECT DISTINCT list_name
+                        FROM place_memberships
+                        WHERE user_id = :userId
+                          AND place_id = ANY(:placeIds)
+                          AND list_kind <> 'REVIEW'
+                        ORDER BY list_name
+                        """,
+                        new MapSqlParameterSource()
+                                .addValue("userId", userId.value())
+                                .addValue(
+                                        "placeIds",
+                                        JdbcRowReaders.uuidArray(
+                                                placeIds.stream().map(PlaceId::value).toList())),
+                        String.class)
+                .stream()
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    @Override
     public int deleteNonReviewMemberships(
             UserId userId,
             List<PlaceId> placeIds,
