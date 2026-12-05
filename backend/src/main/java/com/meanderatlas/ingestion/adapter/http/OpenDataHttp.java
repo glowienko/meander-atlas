@@ -65,6 +65,10 @@ final class OpenDataHttp {
         }
     }
 
+    static boolean isEndpointClientFailure(int status) {
+        return status >= 400 && status < 500 && status != 429;
+    }
+
     static Optional<GeoPoint> validPoint(@Nullable JsonNode lat, @Nullable JsonNode lon) {
         if (lat == null || lon == null || !lat.isNumber() || !lon.isNumber()) {
             return Optional.empty();

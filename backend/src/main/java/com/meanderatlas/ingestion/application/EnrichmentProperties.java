@@ -28,7 +28,8 @@ public record EnrichmentProperties(
         @DefaultValue("false") boolean geoapifyDetailsEnabled,
         @DefaultValue("30") long requeueCooldownMinutes,
         @DefaultValue("10") int overpassMaxClausesPerRequest,
-        @DefaultValue("300") long providerCooldownSeconds) {
+        @DefaultValue("300") long providerCooldownSeconds,
+        @DefaultValue("true") boolean autoDrain) {
 
     public static final String DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter";
     public static final String DEFAULT_OVERPASS_MIRRORS =

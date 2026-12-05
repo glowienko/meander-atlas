@@ -301,8 +301,8 @@ public final class OpenPoiMatcher {
     }
 
     private static boolean categoryAgrees(OpenPoiCandidate candidate, PlaceCategory expected) {
-        PlaceCategory mapped = resolveCategory(candidate.tags()).category();
-        return mapped == PlaceCategory.UNCATEGORIZED || mapped == expected;
+        return !LocalityClassifier.isLocality(candidate)
+                && resolveCategory(candidate.tags()).category() == expected;
     }
 
     private static OsmTagCategoryMapper.OsmCategoryMapping resolveCategory(

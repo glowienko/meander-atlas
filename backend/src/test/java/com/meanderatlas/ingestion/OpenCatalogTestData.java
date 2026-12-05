@@ -82,7 +82,8 @@ public final class OpenCatalogTestData {
                 false,
                 30,
                 10,
-                300);
+                300,
+                true);
     }
 
     private static EnrichmentProperties properties(
@@ -109,7 +110,8 @@ public final class OpenCatalogTestData {
                 false,
                 30,
                 10,
-                300);
+                300,
+                true);
     }
 
     public static AnchoredEnrichmentTarget anchoredTarget(

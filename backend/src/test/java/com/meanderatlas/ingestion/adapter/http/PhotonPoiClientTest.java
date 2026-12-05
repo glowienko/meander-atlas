@@ -107,7 +107,24 @@ class PhotonPoiClientTest {
         assertThat(weakTag).hasSize(1);
         assertThat(weakTag.getFirst().tags())
                 .containsEntry("name", "Göbekli Tepe")
-                .doesNotContainKey("leisure");
+                .containsEntry("leisure", "nature_reserve");
+        assertThat(
+                        PhotonPoiClient.parseResponse(
+                                        OpenDataHttp.readTree(
+                                                "{\"type\":\"FeatureCollection\",\"features\":[]}"))
+                                .isEmpty())
+                .isTrue();
+        assertThatThrownBy(() -> PhotonPoiClient.parseResponse(OpenDataHttp.readTree("{}")))
+                .isInstanceOf(OpenDataHttp.MalformedResponseException.class);
+        assertThatThrownBy(() -> PhotonPoiClient.parseResponse(OpenDataHttp.readTree("null")))
+                .isInstanceOf(OpenDataHttp.MalformedResponseException.class);
+        assertThat(
+                        PhotonPoiClient.parseResponse(
+                                        OpenDataHttp.readTree(
+                                                "{\"type\":\"FeatureCollection\",\"features\":[{\"geometry\":{\"coordinates\":[2.2945,48.8584]},\"properties\":{\"osm_type\":\"R\",\"osm_id\":42,\"osm_key\":\"boundary\",\"osm_value\":\"protected_area\",\"name\":\"Park\"}}]}"))
+                                .getFirst()
+                                .tags())
+                .containsEntry("boundary", "protected_area");
         assertThat(client.search("   ", null)).isEmpty();
         assertThatThrownBy(() -> OpenDataHttp.readTree("{bad"))
                 .isInstanceOf(OpenDataResponseException.class);

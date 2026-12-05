@@ -278,6 +278,15 @@ class OpenPoiMatcherTest {
                         null,
                         "NA",
                         null);
+        OpenPoiCandidate sameNameHamlet =
+                new OpenPoiCandidate(
+                        "node/504",
+                        "Namib-Naukluft National Park",
+                        new GeoPoint(-24.55, 15.45),
+                        Map.of("place", "hamlet", "name", "Namib-Naukluft National Park"),
+                        null,
+                        "NA",
+                        null);
         OpenPoiCandidate sameNameHotel =
                 new OpenPoiCandidate(
                         "way/502",
@@ -301,6 +310,7 @@ class OpenPoiMatcherTest {
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(protectedArea))).isPresent();
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(containmentName))).isPresent();
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(sameNameHotel))).isEmpty();
+        assertThat(OpenPoiMatcher.matchAnchored(park, List.of(sameNameHamlet))).isEmpty();
         assertThat(
                         OpenPoiMatcher.matchAnchored(
                                 new AnchoredEnrichmentTarget(

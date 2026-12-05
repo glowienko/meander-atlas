@@ -31,8 +31,11 @@ public class GetImportStatus {
         ImportStatusSummary summary =
                 importRepository.fetchStatus(currentUserProvider.currentUserId());
         boolean enrichmentActive =
-                enrichmentProperties.enabled()
-                        && (runEnrichmentBatch.isRunning() || summary.pendingEnrichmentCount() > 0);
+                isEnrichmentActive(
+                        enrichmentProperties.enabled(),
+                        enrichmentProperties.autoDrain(),
+                        runEnrichmentBatch.isRunning(),
+                        summary.pendingEnrichmentCount());
         return new ImportStatusView(
                 summary.pendingResolutionCount(),
                 summary.pendingCoordinateLookupCount(),
@@ -45,5 +48,10 @@ public class GetImportStatus {
                 summary.completedBatches(),
                 summary.accounts(),
                 summary.lastImportedAt());
+    }
+
+    static boolean isEnrichmentActive(
+            boolean enabled, boolean autoDrain, boolean running, int pendingCount) {
+        return enabled && autoDrain && (running || pendingCount > 0);
     }
 }

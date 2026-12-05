@@ -15,7 +15,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -33,7 +32,6 @@ class OverpassPoiClient {
 
     private static final Logger LOG = LoggerFactory.getLogger(OverpassPoiClient.class);
     private static final int HTTP_TOO_MANY_REQUESTS = 429;
-    private static final Set<Integer> FAILOVER_CLIENT_STATUSES = Set.of(404, 405, 408, 410, 429);
     private static final double SPATIAL_CELL_DEGREES = 2.0;
     private static final String POI_KEY_REGEX =
             "^(tourism|amenity|natural|historic|leisure|shop|craft|man_made|waterway|boundary|railway|aeroway|public_transport|aerialway)$";
@@ -112,7 +110,8 @@ class OverpassPoiClient {
 
     private static boolean isFailoverEligible(RuntimeException ex) {
         if (ex instanceof HttpClientErrorException clientError) {
-            return FAILOVER_CLIENT_STATUSES.contains(clientError.getStatusCode().value());
+            int status = clientError.getStatusCode().value();
+            return status == HTTP_TOO_MANY_REQUESTS || OpenDataHttp.isEndpointClientFailure(status);
         }
         return ex instanceof ResourceAccessException
                 || ex instanceof HttpServerErrorException

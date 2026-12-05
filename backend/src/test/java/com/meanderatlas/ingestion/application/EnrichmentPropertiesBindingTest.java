@@ -20,6 +20,7 @@ class EnrichmentPropertiesBindingTest {
             assertThat(props.photonMinIntervalMs()).isEqualTo(1100L);
             assertThat(props.overpassMaxClausesPerRequest()).isEqualTo(10);
             assertThat(props.providerCooldownSeconds()).isEqualTo(300L);
+            assertThat(props.autoDrain()).isTrue();
             assertThat(props.resolvedOverpassEndpoints())
                     .containsExactly(
                             "https://overpass-api.de/api/interpreter",

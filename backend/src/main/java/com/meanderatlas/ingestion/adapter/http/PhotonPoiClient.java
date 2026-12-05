@@ -21,7 +21,9 @@ class PhotonPoiClient {
 
     private static final int DEFAULT_LIMIT = 5;
     private static final int REVERSE_LIMIT = 3;
-    private static final Set<String> WEAK_CATEGORY_TAGS = Set.of("leisure", "boundary");
+    private static final Set<String> AREA_LEISURE =
+            Set.of("park", "nature_reserve", "garden", "botanical_garden", "arboretum");
+    private static final Set<String> AREA_BOUNDARY = Set.of("protected_area", "national_park");
 
     private final OpenDataHttp http;
     private final EnrichmentProperties properties;
@@ -83,11 +85,15 @@ class PhotonPoiClient {
     }
 
     static List<OpenPoiCandidate> parseResponse(JsonNode root) {
-        if (root.isMissingNode()) {
+        if (root.isMissingNode() || root.isNull()) {
             throw new OpenDataHttp.MalformedResponseException("Blank Photon response");
         }
         JsonNode features = root.path("features");
-        if (!features.isArray() || features.isEmpty()) {
+        if (!features.isArray()) {
+            throw new OpenDataHttp.MalformedResponseException(
+                    "Missing features array in Photon response");
+        }
+        if (features.isEmpty()) {
             return List.of();
         }
         return StreamSupport.stream(features.spliterator(), false)
@@ -131,12 +137,20 @@ class PhotonPoiClient {
                 osmKey == null
                                 || osmValue == null
                                 || osmKey.equals("name")
-                                || WEAK_CATEGORY_TAGS.contains(osmKey)
+                                || isWeakCategoryTag(osmKey, osmValue)
                         ? Map.of("name", name)
                         : Map.of("name", name, osmKey, osmValue);
         return Optional.of(
                 new OpenPoiCandidate(
                         osmId, name, coordinates.get(), tags, cityName, countryCode, null));
+    }
+
+    private static boolean isWeakCategoryTag(String key, String value) {
+        return switch (key) {
+            case "leisure" -> !AREA_LEISURE.contains(value);
+            case "boundary" -> !AREA_BOUNDARY.contains(value);
+            default -> false;
+        };
     }
 
     private static @Nullable String formatOsmId(

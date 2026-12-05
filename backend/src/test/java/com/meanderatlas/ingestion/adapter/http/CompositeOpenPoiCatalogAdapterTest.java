@@ -426,7 +426,7 @@ class CompositeOpenPoiCatalogAdapterTest {
                             assertThat(unavailable.provider())
                                     .isEqualTo(EnrichmentProvider.OVERPASS);
                             assertThat(unavailable.retryAfter())
-                                    .isEqualTo(FIXED_NOW.plusSeconds(300));
+                                    .isEqualTo(FIXED_NOW.plusSeconds(1800));
                         });
     }
 
@@ -484,6 +484,29 @@ class CompositeOpenPoiCatalogAdapterTest {
                         unavailable ->
                                 assertThat(unavailable.provider())
                                         .isEqualTo(EnrichmentProvider.PHOTON));
+    }
+
+    @Test
+    void defersWhenAMirrorRejectsTheRequestWithForbidden() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer.expect(requestTo(OVERPASS_URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withSuccess(NO_FEATURES, MediaType.APPLICATION_JSON));
+
+        EnrichmentLookupOutcome outcome =
+                adapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Unavailable.class,
+                        unavailable ->
+                                assertThat(unavailable.provider())
+                                        .isEqualTo(EnrichmentProvider.OVERPASS));
     }
 
     @Test
@@ -605,6 +628,11 @@ class CompositeOpenPoiCatalogAdapterTest {
         geoapifyServer
                 .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
                 .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel%20Royal%20Castle&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withSuccess(NO_FEATURES, MediaType.APPLICATION_JSON));
         CompositeOpenPoiCatalogAdapter geoapifyAdapter =
                 adapter(
                         propertiesWithGeoapify("test-key"),
@@ -628,12 +656,22 @@ class CompositeOpenPoiCatalogAdapterTest {
         geoapifyServer
                 .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel%20Royal%20Castle&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withSuccess(NO_FEATURES, MediaType.APPLICATION_JSON));
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         geoapifyServer
                 .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
                 .andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel%20Royal%20Castle&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withSuccess(NO_FEATURES, MediaType.APPLICATION_JSON));
         CompositeOpenPoiCatalogAdapter geoapifyAdapter =
                 adapter(
                         propertiesWithGeoapify("test-key"),
