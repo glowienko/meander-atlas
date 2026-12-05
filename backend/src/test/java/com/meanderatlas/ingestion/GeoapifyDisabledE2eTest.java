@@ -112,11 +112,13 @@ class GeoapifyDisabledE2eTest implements PostgisContainer {
                         .body(EnrichmentBatchResultView.class);
 
         assertThat(result).isNotNull();
-        assertThat(result.failedCount()).isEqualTo(1);
+        assertThat(result.failedCount()).isZero();
+        assertThat(result.deferredCount()).isEqualTo(1);
         assertThat(result.matchedCount()).isZero();
         assertThat(GEOAPIFY_CALLS.get()).isZero();
-        assertThat(jobStatusOf(placeId)).isEqualTo("FAILED");
-        assertThat(jobOutcomeOf(placeId)).isEqualTo("TRANSPORT_FAILURE");
+        assertThat(jobStatusOf(placeId)).isEqualTo("PENDING");
+        assertThat(jobOutcomeOf(placeId)).isNull();
+        assertThat(jobAttemptsOf(placeId)).isZero();
         assertThat(coordSourceOf(placeId)).isEqualTo(CoordSource.TAKEOUT_S2_APPROX);
     }
 
@@ -132,6 +134,15 @@ class GeoapifyDisabledE2eTest implements PostgisContainer {
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(bytes);
         }
+    }
+
+    private int jobAttemptsOf(UUID placeId) {
+        Integer attempts =
+                jdbc.queryForObject(
+                        "SELECT attempts FROM resolution_jobs WHERE place_id = :placeId",
+                        Map.of("placeId", placeId),
+                        Integer.class);
+        return attempts == null ? -1 : attempts;
     }
 
     private UUID insertPlace(String name, double lat, double lng) {

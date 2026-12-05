@@ -35,6 +35,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
     private static final Logger LOG = LoggerFactory.getLogger(CompositeOpenPoiCatalogAdapter.class);
     private static final Set<String> PHOTO_TAG_KEYS =
             Set.of("wikimedia_commons", "wikipedia", "wikidata", "image");
+    private static final int OUTAGE_MISS_COOLDOWN_MULTIPLIER = 6;
 
     private final OverpassPoiClient overpassPoiClient;
     private final PhotonPoiClient photonPoiClient;
@@ -116,7 +117,8 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                                     describe("overpass", ex));
             EnrichmentLookupOutcome whenUnmatched =
                     providerDown
-                            ? providerUnavailable(EnrichmentProvider.OVERPASS, 6)
+                            ? providerUnavailable(
+                                    EnrichmentProvider.OVERPASS, OUTAGE_MISS_COOLDOWN_MULTIPLIER)
                             : whenUnavailable;
             if (geoapifyEnabled) {
                 LOG.warn(
@@ -191,7 +193,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
             }
             if (isAuthFailure(ex)) {
                 LOG.warn(
-                        "Geoapify rejected the configured API key (HTTP {}); keeping the Overpass outcome",
+                        "Geoapify rejected the configured API key (HTTP {}); trying Photon",
                         ex.getStatusCode().value());
                 return resolveViaPhoton(target, whenUnavailable);
             }
@@ -241,8 +243,12 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
             LOG.warn("Enrichment lookup failed: {}", describe(source, ex));
             return providerUnavailable(provider);
         } catch (HttpClientErrorException ex) {
-            if (ex.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
+            int status = ex.getStatusCode().value();
+            if (status == HttpStatus.TOO_MANY_REQUESTS.value()) {
                 return new EnrichmentLookupOutcome.RateLimited(provider);
+            }
+            if (OpenDataHttp.isEndpointClientFailure(status)) {
+                return providerUnavailable(provider);
             }
             String error = describe(source, ex);
             LOG.warn("Enrichment lookup failed: {}", error);

@@ -188,7 +188,8 @@ public final class OpenPoiMatcher {
         double nameScore = bestNameSimilarity(targetNorm, candidate);
         double distanceScore = 1.0 - (distanceMeters / effectiveRadius);
         if (exactAnchor) {
-            return scoreExact(candidate, nameScore, distanceScore, distanceMeters);
+            return scoreExact(
+                    candidate, target.category(), nameScore, distanceScore, distanceMeters);
         }
         if (target.category() == PlaceCategory.UNCATEGORIZED && locality) {
             return scoreLocality(candidate, nameScore, distanceMeters);
@@ -202,9 +203,13 @@ public final class OpenPoiMatcher {
 
     private static Optional<ScoredCandidate> scoreExact(
             OpenPoiCandidate candidate,
+            PlaceCategory category,
             double nameScore,
             double distanceScore,
             double distanceMeters) {
+        if (AREA_CATEGORIES.contains(category) && LocalityClassifier.isLocality(candidate)) {
+            return Optional.empty();
+        }
         double minName =
                 distanceMeters > EXACT_MID_DISTANCE_METERS
                         ? EXACT_MIN_NAME_FAR

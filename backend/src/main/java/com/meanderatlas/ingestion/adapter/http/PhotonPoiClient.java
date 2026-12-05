@@ -4,13 +4,13 @@ import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
+import com.meanderatlas.ingestion.domain.enrichment.OsmTagCategoryMapper;
 import com.meanderatlas.shared.GeoPoint;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.client.RestClient;
@@ -21,10 +21,6 @@ class PhotonPoiClient {
 
     private static final int DEFAULT_LIMIT = 5;
     private static final int REVERSE_LIMIT = 3;
-    private static final Set<String> AREA_LEISURE =
-            Set.of("park", "nature_reserve", "garden", "botanical_garden", "arboretum");
-    private static final Set<String> AREA_BOUNDARY = Set.of("protected_area", "national_park");
-
     private final OpenDataHttp http;
     private final EnrichmentProperties properties;
     private final PhotonRequestBudget budget;
@@ -147,8 +143,8 @@ class PhotonPoiClient {
 
     private static boolean isWeakCategoryTag(String key, String value) {
         return switch (key) {
-            case "leisure" -> !AREA_LEISURE.contains(value);
-            case "boundary" -> !AREA_BOUNDARY.contains(value);
+            case "leisure" -> !OsmTagCategoryMapper.isNatureParkLeisure(value);
+            case "boundary" -> !OsmTagCategoryMapper.isProtectedArea(value);
             default -> false;
         };
     }

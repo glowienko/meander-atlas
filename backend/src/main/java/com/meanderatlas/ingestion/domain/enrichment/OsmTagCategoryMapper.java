@@ -308,9 +308,17 @@ public final class OsmTagCategoryMapper {
         return Optional.empty();
     }
 
+    public static boolean isNatureParkLeisure(String value) {
+        return NATURE_PARK_LEISURE.contains(value);
+    }
+
+    public static boolean isProtectedArea(@Nullable String value) {
+        return "national_park".equals(value) || "protected_area".equals(value);
+    }
+
     private static Optional<OsmCategoryMapping> mapBoundary(Map<String, String> tags) {
         String boundary = normalizeValue(tags.get("boundary"));
-        if ("national_park".equals(boundary) || "protected_area".equals(boundary)) {
+        if (isProtectedArea(boundary)) {
             return Optional.of(new OsmCategoryMapping(PlaceCategory.NATURE_PARK, boundary));
         }
         return Optional.empty();

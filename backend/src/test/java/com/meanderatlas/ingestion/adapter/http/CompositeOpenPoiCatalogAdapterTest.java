@@ -647,6 +647,76 @@ class CompositeOpenPoiCatalogAdapterTest {
     }
 
     @Test
+    void fallsBackToPhotonWhenGeoapifyReturnsNoMatchDuringAnOverpassOutage() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        geoapifyServer
+                .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
+                .andRespond(withSuccess(geoapifyResponse(List.of()), MediaType.APPLICATION_JSON));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel%20Royal%20Castle&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(
+                        withSuccess(
+                                photonResponse(
+                                        photonPoi(
+                                                "W/88",
+                                                "historic=castle",
+                                                "Wawel Royal Castle",
+                                                "Krakow",
+                                                "pl",
+                                                50.0541,
+                                                19.9355)),
+                                MediaType.APPLICATION_JSON));
+        CompositeOpenPoiCatalogAdapter geoapifyAdapter =
+                adapter(
+                        propertiesWithGeoapify("test-key"),
+                        new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO));
+
+        EnrichmentLookupOutcome outcome =
+                geoapifyAdapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Matched.class,
+                        matched ->
+                                assertThat(matched.match().category())
+                                        .isEqualTo(PlaceCategory.LANDMARK));
+    }
+
+    @Test
+    void defersWhenPhotonRejectsTheRequestWithForbidden() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+        EnrichmentLookupOutcome outcome =
+                adapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Unavailable.class,
+                        unavailable -> {
+                            assertThat(unavailable.provider()).isEqualTo(EnrichmentProvider.PHOTON);
+                            assertThat(unavailable.retryAfter())
+                                    .isEqualTo(FIXED_NOW.plusSeconds(300));
+                        });
+    }
+
+    @Test
     void defersWhenGeoapifyRejectsTheKeyOrIsUnavailableDuringAnOverpassOutage() {
         AnchoredEnrichmentTarget wawel =
                 anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
@@ -686,15 +756,18 @@ class CompositeOpenPoiCatalogAdapterTest {
         assertThat(rejectedKey)
                 .isInstanceOfSatisfying(
                         EnrichmentLookupOutcome.Unavailable.class,
-                        unavailableOutcome ->
-                                assertThat(unavailableOutcome.provider())
-                                        .isEqualTo(EnrichmentProvider.OVERPASS));
+                        unavailableOutcome -> {
+                            assertThat(unavailableOutcome.provider())
+                                    .isEqualTo(EnrichmentProvider.OVERPASS);
+                            assertThat(unavailableOutcome.retryAfter())
+                                    .isEqualTo(FIXED_NOW.plusSeconds(1800));
+                        });
         assertThat(unavailable)
                 .isInstanceOfSatisfying(
                         EnrichmentLookupOutcome.Unavailable.class,
                         unavailableOutcome ->
-                                assertThat(unavailableOutcome.provider())
-                                        .isEqualTo(EnrichmentProvider.OVERPASS));
+                                assertThat(unavailableOutcome.retryAfter())
+                                        .isEqualTo(FIXED_NOW.plusSeconds(1800)));
     }
 
     @Test

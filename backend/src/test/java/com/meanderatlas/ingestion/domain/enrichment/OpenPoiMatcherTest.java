@@ -311,6 +311,19 @@ class OpenPoiMatcherTest {
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(containmentName))).isPresent();
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(sameNameHotel))).isEmpty();
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(sameNameHamlet))).isEmpty();
+        AnchoredEnrichmentTarget exactPark =
+                new AnchoredEnrichmentTarget(
+                        PlaceId.random(),
+                        "Namib-Naukluft National Park",
+                        new GeoPoint(-24.66, 15.45),
+                        CoordSource.TAKEOUT,
+                        PlaceCategory.NATURE_PARK,
+                        CategorySource.HEURISTIC,
+                        null,
+                        null,
+                        "NA",
+                        null);
+        assertThat(OpenPoiMatcher.matchAnchored(exactPark, List.of(sameNameHamlet))).isEmpty();
         assertThat(
                         OpenPoiMatcher.matchAnchored(
                                 new AnchoredEnrichmentTarget(
