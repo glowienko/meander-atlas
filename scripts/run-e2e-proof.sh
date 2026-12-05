@@ -130,6 +130,14 @@ cat > "$E2E_BOUNDARIES_DIR/ne_10m_admin_1_states_provinces.geojson" <<'EOF'
 }
 EOF
 
+printf 'geoname_id\tname\tasciiname\tcountry_code\tadmin1_code\tlat\tlng\tpopulation\n' > "$E2E_BOUNDARIES_DIR/geonames-cities15000.tsv"
+printf '3094802\tKraków\tKrakow\tPL\t30\t50.0614\t19.9366\t779115\n' >> "$E2E_BOUNDARIES_DIR/geonames-cities15000.tsv"
+printf '756135\tWarszawa\tWarsaw\tPL\t14\t52.2297\t21.0122\t1864000\n' >> "$E2E_BOUNDARIES_DIR/geonames-cities15000.tsv"
+printf '2988507\tParis\tParis\tFR\t11\t48.8566\t2.3522\t2138551\n' >> "$E2E_BOUNDARIES_DIR/geonames-cities15000.tsv"
+printf '4717560\tParis\tParis\tUS\t48\t33.6607\t-95.5555\t24696\n' >> "$E2E_BOUNDARIES_DIR/geonames-cities15000.tsv"
+printf '1216445\tSamarkand\tSamarkand\tUZ\t40\t39.6542\t66.9597\t503544\n' >> "$E2E_BOUNDARIES_DIR/geonames-cities15000.tsv"
+printf '2618425\tCopenhagen\tCopenhagen\tDK\t18\t55.6759\t12.5655\t1370100\n' >> "$E2E_BOUNDARIES_DIR/geonames-cities15000.tsv"
+
 mkdir -p "$E2E_IMPORTS_DIR/personal"
 unzip -q "$REPO_ROOT/fixtures/synthetic-takeout-pl-en.zip" -d "$E2E_IMPORTS_DIR/personal"
 cp "$REPO_ROOT/fixtures/synthetic-timeline.json" "$E2E_IMPORTS_DIR/personal/Timeline.json"

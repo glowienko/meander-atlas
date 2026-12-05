@@ -26,6 +26,9 @@ export type VisitStateSnapshotView = components["schemas"]["VisitStateSnapshotVi
 export type AccountImportSummaryView = components["schemas"]["AccountImportSummaryView"];
 export type LocalImportSummaryView = components["schemas"]["LocalImportSummaryView"];
 export type ImportStatusView = components["schemas"]["ImportStatusView"];
+export type UnifiedSearchResponse = components["schemas"]["UnifiedSearchResponse"];
+export type SearchResultView = components["schemas"]["SearchResultView"];
+export type SearchKind = SearchResultView["kind"];
 export type CoordSource = AtlasPlaceView["coordSource"];
 export type VisitSource = NonNullable<AtlasPlaceView["visitSource"]>;
 export type VisitStatus = AtlasPlaceView["visitStatus"];
@@ -125,6 +128,15 @@ export async function putListPreference(
 
 export async function fetchAtlasStats(): Promise<AtlasStatsView> {
   return unwrapResponse(await apiClient.GET("/api/v1/atlas/stats"), "Atlas stats request");
+}
+
+export async function fetchUnifiedSearch(query: string): Promise<UnifiedSearchResponse> {
+  return unwrapResponse(
+    await apiClient.GET("/api/v1/atlas/search", {
+      params: { query: { q: query.trim() } },
+    }),
+    "Atlas search request",
+  );
 }
 
 export async function patchPlaceVisitStatus(

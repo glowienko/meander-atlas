@@ -1,4 +1,4 @@
-import { Search, X } from "lucide-react";
+import { Filter, LocateFixed, SlidersHorizontal, X } from "lucide-react";
 import type {
   CategoryStatView,
   ListFacetView,
@@ -26,6 +26,7 @@ interface AtlasFilterBarProps {
   onChange: (next: AtlasViewState) => void;
   onUpdatePreference: (request: ListPreferenceRequest) => void;
   onClear: () => void;
+  onFitFiltered?: () => void;
 }
 
 interface FilterSelectProps {
@@ -38,7 +39,7 @@ interface FilterSelectProps {
 }
 
 const FIELD_CLASS =
-  "h-8 cursor-pointer rounded-full border border-atlas-border bg-white/75 px-3 text-[13px] text-atlas-ink outline-none focus:border-atlas-accent";
+  "h-7 cursor-pointer rounded-full border border-atlas-border bg-white/75 px-2.5 text-[12.5px] text-atlas-ink outline-none focus:border-atlas-accent";
 
 function FilterSelect({
   testId,
@@ -84,27 +85,33 @@ export function AtlasFilterBar({
   onChange,
   onUpdatePreference,
   onClear,
+  onFitFiltered,
 }: AtlasFilterBarProps) {
   const filtersActive = hasActiveFilters(viewState);
 
   return (
     <div
       data-testid="atlas-filter-bar"
-      className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-atlas-border bg-atlas-surface px-3 py-1.5 text-[13px] shadow-sm backdrop-blur-md"
+      className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-atlas-border bg-atlas-surface px-2.5 py-1 text-[12.5px] shadow-sm backdrop-blur-md"
     >
+      <span className="hidden items-center gap-1 pr-0.5 text-[11px] font-semibold tracking-wide text-atlas-muted uppercase md:inline-flex">
+        <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+        Filter pins
+      </span>
+
       <label className="relative flex items-center">
-        <Search
-          className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-atlas-muted"
+        <Filter
+          className="pointer-events-none absolute left-2.5 h-3 w-3 text-atlas-muted"
           aria-hidden="true"
         />
         <input
           type="search"
           data-testid="filter-search"
-          aria-label="Search places"
-          placeholder="Search places, cities, notes..."
+          aria-label="Filter saved pins"
+          placeholder="Filter by name or note…"
           value={viewState.q}
           onChange={(e) => onChange({ ...viewState, q: e.target.value })}
-          className={`${FIELD_CLASS} w-44 pl-8 sm:w-52`}
+          className={`${FIELD_CLASS} w-40 pl-7 sm:w-44`}
         />
       </label>
 
@@ -158,10 +165,22 @@ export function AtlasFilterBar({
       {typeof totalCount === "number" && (
         <span
           data-testid="places-count-badge"
-          className="px-1.5 font-medium tabular-nums text-atlas-muted"
+          className="px-1 font-medium tabular-nums text-atlas-muted"
         >
           {totalCount} pins
         </span>
+      )}
+
+      {filtersActive && typeof totalCount === "number" && totalCount > 0 && onFitFiltered && (
+        <button
+          type="button"
+          data-testid="fit-filtered-button"
+          onClick={onFitFiltered}
+          className="atlas-pill h-7 gap-1 border-atlas-accent/35 bg-atlas-accent-soft px-2 text-[12px] font-semibold text-atlas-accent"
+        >
+          <LocateFixed className="h-3 w-3" aria-hidden="true" />
+          Show on map
+        </button>
       )}
 
       {filtersActive && (
@@ -169,9 +188,9 @@ export function AtlasFilterBar({
           type="button"
           data-testid="clear-filters-button"
           onClick={onClear}
-          className="atlas-pill h-8 gap-1"
+          className="atlas-pill h-7 gap-1 px-2 text-[12px]"
         >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          <X className="h-3 w-3" aria-hidden="true" />
           Clear
         </button>
       )}

@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/atlas/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/atlas/stats": {
         parameters: {
             query?: never;
@@ -693,6 +709,32 @@ export interface components {
             /** Format: int32 */
             restoredCount: number;
         };
+        SearchBboxView: {
+            /** Format: double */
+            maxLat: number;
+            /** Format: double */
+            maxLng: number;
+            /** Format: double */
+            minLat: number;
+            /** Format: double */
+            minLng: number;
+        };
+        SearchResultView: {
+            bbox?: components["schemas"]["SearchBboxView"];
+            id: string;
+            /** @enum {string} */
+            kind: "PLACE" | "CITY" | "ADMIN1" | "COUNTRY";
+            label: string;
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lng: number;
+            /** Format: double */
+            score: number;
+            sublabel?: string;
+            /** Format: int32 */
+            zoom?: number;
+        };
         SubcategoryStatView: {
             /** @enum {string} */
             category: "RESTAURANT" | "CAFE_BAR" | "HOTEL" | "MUSEUM" | "LANDMARK" | "SACRAL" | "MOUNTAIN" | "WATER" | "NATURE_PARK" | "VIEWPOINT" | "GROCERIES" | "PHARMACY" | "RESTROOM" | "TRANSPORT" | "PARKING" | "SHOPPING" | "UNCATEGORIZED";
@@ -701,6 +743,9 @@ export interface components {
             totalCount: number;
             /** Format: int32 */
             visitedCount: number;
+        };
+        UnifiedSearchResponse: {
+            results: components["schemas"]["SearchResultView"][];
         };
         UpdatePlaceCategoryRequest: {
             /** @enum {string} */
@@ -1060,6 +1105,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegionDossierView"];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnifiedSearchResponse"];
                 };
             };
         };

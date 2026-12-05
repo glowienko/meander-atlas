@@ -30,6 +30,7 @@ import {
   type RegionSelection,
   STREET_ZOOM,
   setCategoryIconVisibility,
+  setFocusedCity,
   setPlaceHighlights,
   setPlaces,
   shouldShowCategoryIcons,
@@ -47,7 +48,7 @@ export interface MapViewport extends GeoBounds {
 }
 
 export interface AtlasMapHandle {
-  flyTo: (point: { lng: number; lat: number }, overlays: MapOverlays) => void;
+  flyTo: (point: { lng: number; lat: number }, overlays: MapOverlays, targetZoom?: number) => void;
   fitBounds: (bounds: GeoBounds, overlays: MapOverlays) => void;
   resetView: () => void;
 }
@@ -57,6 +58,7 @@ interface AtlasMapViewProps extends RegionSelection {
   projection: AtlasProjection;
   basemap: MapBasemap;
   places: readonly AtlasPlaceView[];
+  focusedCity: { lng: number; lat: number } | null;
   selectedPlaceId: string | null;
   highlightedPlaceIds: readonly string[];
   areaSelectMode: boolean;
@@ -90,7 +92,8 @@ const DEFAULT_ZOOM = 1.4;
 const MIN_DRAG_BOX_PX = 6;
 const MIN_FOCUS_ZOOM = 14;
 const MIN_FIT_BOUNDS_PADDING = 48;
-const EASE_MS = { cluster: 500, focus: 650, reset: 700, fit: 750 } as const;
+const FLY_CURVE = 1.35;
+const EASE_MS = { cluster: 500, focus: 950, reset: 700, fit: 750 } as const;
 
 function easeDuration(ms: number): number {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : ms;
@@ -159,18 +162,21 @@ function createMapHandle(mapRef: RefObject<MapLibreMap | null>): AtlasMapHandle 
     }
   };
   return {
-    flyTo: (point, overlays) =>
-      withMap((map) =>
-        map.easeTo({
+    flyTo: (point, overlays, targetZoom) =>
+      withMap((map) => {
+        map.stop();
+        map.flyTo({
           center: [point.lng, point.lat],
-          zoom: Math.max(map.getZoom(), MIN_FOCUS_ZOOM),
+          zoom: targetZoom ?? Math.max(map.getZoom(), MIN_FOCUS_ZOOM),
           padding: overlayPadding(map, overlays),
+          curve: FLY_CURVE,
           duration: easeDuration(EASE_MS.focus),
-        }),
-      ),
+        });
+      }),
     fitBounds: (bounds, overlays) =>
       withMap((map) => {
         if (isFittableBounds(bounds)) {
+          map.stop();
           map.fitBounds(
             [
               [bounds.minLng, bounds.minLat],
@@ -204,6 +210,7 @@ export function AtlasMapView({
   projection,
   basemap,
   places,
+  focusedCity,
   countrySummaries,
   admin1Summaries,
   selectedCountryCode,
@@ -479,6 +486,13 @@ export function AtlasMapView({
       setPlaceHighlights(map, selectedPlaceId, highlightedPlaceIds);
     }
   }, [selectedPlaceId, highlightedPlaceIds, styleRevision]);
+
+  useEffect(() => {
+    const map = styledMap(mapRef, styleLoadedRef, styleRevision);
+    if (map) {
+      setFocusedCity(map, focusedCity);
+    }
+  }, [focusedCity, styleRevision]);
 
   useEffect(() => {
     const map = styledMap(mapRef, styleLoadedRef, styleRevision);

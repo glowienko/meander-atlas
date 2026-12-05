@@ -14,6 +14,8 @@ import com.meanderatlas.atlas.application.GetRegionSummaries;
 import com.meanderatlas.atlas.application.QueryAtlasPlaces;
 import com.meanderatlas.atlas.application.ReconcileTimelineVisit;
 import com.meanderatlas.atlas.application.RestorePlaceVisitStates;
+import com.meanderatlas.atlas.application.SearchAtlas;
+import com.meanderatlas.atlas.application.SeedCities;
 import com.meanderatlas.atlas.application.SeedRegionBoundaries;
 import com.meanderatlas.atlas.application.UpdateListPreference;
 import com.meanderatlas.atlas.application.UpdatePlaceCategory;
@@ -33,6 +35,8 @@ public class AtlasFacade {
 
     private final GetAtlasHealth getAtlasHealth;
     private final SeedRegionBoundaries seedRegionBoundaries;
+    private final SeedCities seedCities;
+    private final SearchAtlas searchAtlas;
     private final GetRegionMvtTile getRegionMvtTile;
     private final QueryAtlasPlaces queryAtlasPlaces;
     private final GetRegionSummaries getRegionSummaries;
@@ -56,6 +60,8 @@ public class AtlasFacade {
     public AtlasFacade(
             GetAtlasHealth getAtlasHealth,
             SeedRegionBoundaries seedRegionBoundaries,
+            SeedCities seedCities,
+            SearchAtlas searchAtlas,
             GetRegionMvtTile getRegionMvtTile,
             QueryAtlasPlaces queryAtlasPlaces,
             GetRegionSummaries getRegionSummaries,
@@ -77,6 +83,8 @@ public class AtlasFacade {
             UpdateListPreference updateListPreference) {
         this.getAtlasHealth = getAtlasHealth;
         this.seedRegionBoundaries = seedRegionBoundaries;
+        this.seedCities = seedCities;
+        this.searchAtlas = searchAtlas;
         this.getRegionMvtTile = getRegionMvtTile;
         this.queryAtlasPlaces = queryAtlasPlaces;
         this.getRegionSummaries = getRegionSummaries;
@@ -104,6 +112,14 @@ public class AtlasFacade {
 
     public BoundarySeedResultView seedBoundaries(boolean force) {
         return seedRegionBoundaries.execute(force);
+    }
+
+    public void seedCities() {
+        seedCities.execute();
+    }
+
+    public UnifiedSearchResponse search(@Nullable String query, int limit) {
+        return searchAtlas.execute(query, limit);
     }
 
     public byte[] regionMvtTile(
