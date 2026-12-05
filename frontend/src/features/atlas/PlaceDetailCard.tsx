@@ -1,4 +1,4 @@
-import { CheckCircle2, Compass, ExternalLink, RotateCcw, X } from "lucide-react";
+import { CheckCircle2, Compass, ExternalLink, RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type {
   AtlasPlaceView,
@@ -26,6 +26,7 @@ interface PlaceDetailCardProps {
   onUpdateCategory: (place: AtlasPlaceView, nextCategory: PlaceCategory) => void;
   onUpdateNote: (place: AtlasPlaceView, personalNote: string) => void;
   onUpdateLists: (place: AtlasPlaceView, lists: PlaceListEntryRequest[]) => void;
+  onDeletePlace?: (place: AtlasPlaceView) => void;
 }
 
 const VISIT_DATE_FORMATTER = new Intl.DateTimeFormat("en", {
@@ -60,6 +61,127 @@ export function formatVisitDates(
   return `Visited ${firstLabel ?? lastLabel}`;
 }
 
+function PlaceDeleteConfirmBar({
+  isMutating,
+  onCancel,
+  onConfirm,
+}: {
+  isMutating: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div
+      data-testid="place-delete-confirm-bar"
+      className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-atlas-danger/30 bg-red-50/75 px-3 py-2 text-[12px]"
+    >
+      <span className="font-medium text-atlas-danger">Delete this place permanently?</span>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={isMutating}
+          onClick={onCancel}
+          className="atlas-pill h-7 bg-white px-2 text-[12px]"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          data-testid="place-delete-confirm"
+          disabled={isMutating}
+          onClick={onConfirm}
+          className="inline-flex h-7 cursor-pointer items-center rounded-full bg-atlas-danger px-2.5 text-[12px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+        >
+          Delete
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface PlaceCardFooterProps {
+  place: AtlasPlaceView;
+  isMutating: boolean;
+  safeExternalUrl: string | undefined;
+  confirmingDelete: boolean;
+  onUpdateVisitStatus: (place: AtlasPlaceView, nextStatus: VisitStatus) => void;
+  onToggleDeleteConfirm: () => void;
+  onDeletePlace?: (place: AtlasPlaceView) => void;
+}
+
+function PlaceCardFooter({
+  place,
+  isMutating,
+  safeExternalUrl,
+  confirmingDelete,
+  onUpdateVisitStatus,
+  onToggleDeleteConfirm,
+  onDeletePlace,
+}: PlaceCardFooterProps) {
+  return (
+    <>
+      <div className="mt-3 flex items-center justify-between gap-2">
+        {place.visitStatus === "VISITED" ? (
+          <button
+            type="button"
+            disabled={isMutating}
+            onClick={() => onUpdateVisitStatus(place, "UNVISITED")}
+            className="atlas-pill bg-white/80 py-1.5"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Mark Unvisited
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={isMutating}
+            onClick={() => onUpdateVisitStatus(place, "VISITED")}
+            className="atlas-pill-solid py-1.5"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {place.visitStatus === "NEEDS_TRIAGE" ? "Confirm Visited" : "Mark Visited"}
+          </button>
+        )}
+
+        <div className="flex items-center gap-2">
+          {safeExternalUrl && (
+            <a
+              href={safeExternalUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-[13px] font-medium hover:underline text-atlas-accent"
+            >
+              Google Maps
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          )}
+          {onDeletePlace && (
+            <button
+              type="button"
+              data-testid="place-delete-button"
+              aria-label="Delete place"
+              title="Delete place"
+              disabled={isMutating}
+              onClick={onToggleDeleteConfirm}
+              className="atlas-icon-button text-atlas-muted hover:bg-red-50 hover:text-atlas-danger disabled:opacity-40"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {confirmingDelete && onDeletePlace && (
+        <PlaceDeleteConfirmBar
+          isMutating={isMutating}
+          onCancel={onToggleDeleteConfirm}
+          onConfirm={() => onDeletePlace(place)}
+        />
+      )}
+    </>
+  );
+}
+
 export function PlaceDetailCard({
   place,
   lists,
@@ -70,9 +192,11 @@ export function PlaceDetailCard({
   onUpdateCategory,
   onUpdateNote,
   onUpdateLists,
+  onDeletePlace,
 }: PlaceDetailCardProps) {
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState(place.personalNote ?? "");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const safeExternalUrl = place.memberships.find(
     (m) => m.sourceUrl && /^https?:\/\//i.test(m.sourceUrl),
   )?.sourceUrl;
@@ -249,41 +373,15 @@ export function PlaceDetailCard({
           onUpdateLists={onUpdateLists}
         />
 
-        <div className="mt-3 flex items-center justify-between gap-2">
-          {place.visitStatus === "VISITED" ? (
-            <button
-              type="button"
-              disabled={isMutating}
-              onClick={() => onUpdateVisitStatus(place, "UNVISITED")}
-              className="atlas-pill bg-white/80 py-1.5"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Mark Unvisited
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={isMutating}
-              onClick={() => onUpdateVisitStatus(place, "VISITED")}
-              className="atlas-pill-solid py-1.5"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              {place.visitStatus === "NEEDS_TRIAGE" ? "Confirm Visited" : "Mark Visited"}
-            </button>
-          )}
-
-          {safeExternalUrl && (
-            <a
-              href={safeExternalUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[13px] font-medium hover:underline text-atlas-accent"
-            >
-              Google Maps
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
-          )}
-        </div>
+        <PlaceCardFooter
+          place={place}
+          isMutating={isMutating}
+          safeExternalUrl={safeExternalUrl}
+          confirmingDelete={confirmingDelete}
+          onUpdateVisitStatus={onUpdateVisitStatus}
+          onToggleDeleteConfirm={() => setConfirmingDelete((previous) => !previous)}
+          onDeletePlace={onDeletePlace}
+        />
       </div>
     </article>
   );

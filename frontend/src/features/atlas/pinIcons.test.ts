@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PIN_ICON_CATEGORY_LIST,
   PIN_ICON_IDS,
+  pinIconId,
   registerCategoryPinIcon,
   registerCategoryPinIcons,
 } from "./pinIcons";
@@ -87,7 +88,7 @@ describe("pinIcons", () => {
     });
 
     registerCategoryPinIcons(fakeMap);
-    expect(addImage).toHaveBeenCalledTimes(16);
+    expect(addImage).toHaveBeenCalledTimes(17);
     for (const category of PIN_ICON_CATEGORY_LIST) {
       expect(addImage).toHaveBeenCalledWith(
         PIN_ICON_IDS[category],
@@ -95,8 +96,21 @@ describe("pinIcons", () => {
         { pixelRatio: 2 },
       );
     }
+    expect(addImage).toHaveBeenCalledWith(
+      "pin-icon-airport",
+      expect.objectContaining({ width: 24, height: 24 }),
+      { pixelRatio: 2 },
+    );
 
     registerCategoryPinIcons(fakeMap);
-    expect(addImage).toHaveBeenCalledTimes(16);
+    expect(addImage).toHaveBeenCalledTimes(17);
+  });
+
+  it("uses the airplane icon for airport transport subcategories", () => {
+    expect(pinIconId("TRANSPORT", "airport")).toBe("pin-icon-airport");
+    expect(pinIconId("TRANSPORT", "aerodrome")).toBe("pin-icon-airport");
+    expect(pinIconId("TRANSPORT", "station")).toBe(PIN_ICON_IDS.TRANSPORT);
+    expect(pinIconId("GROCERIES", "supermarket")).toBe(PIN_ICON_IDS.GROCERIES);
+    expect(pinIconId("UNCATEGORIZED")).toBe("");
   });
 });

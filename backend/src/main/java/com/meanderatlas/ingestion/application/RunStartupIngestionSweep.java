@@ -15,6 +15,7 @@ public class RunStartupIngestionSweep {
 
     private final EnrichmentJobRepository enrichmentJobRepository;
     private final MaterializePendingCoordinateJobs materializePendingCoordinateJobs;
+    private final BackfillHeuristicCategories backfillHeuristicCategories;
     private final RunEnrichmentBatch runEnrichmentBatch;
     private final CurrentUserProvider currentUserProvider;
     private final boolean autoDrain;
@@ -22,11 +23,13 @@ public class RunStartupIngestionSweep {
     public RunStartupIngestionSweep(
             EnrichmentJobRepository enrichmentJobRepository,
             MaterializePendingCoordinateJobs materializePendingCoordinateJobs,
+            BackfillHeuristicCategories backfillHeuristicCategories,
             RunEnrichmentBatch runEnrichmentBatch,
             CurrentUserProvider currentUserProvider,
             @Value("${app.enrichment.auto-drain:true}") boolean autoDrain) {
         this.enrichmentJobRepository = enrichmentJobRepository;
         this.materializePendingCoordinateJobs = materializePendingCoordinateJobs;
+        this.backfillHeuristicCategories = backfillHeuristicCategories;
         this.runEnrichmentBatch = runEnrichmentBatch;
         this.currentUserProvider = currentUserProvider;
         this.autoDrain = autoDrain;
@@ -41,6 +44,7 @@ public class RunStartupIngestionSweep {
                     pendingLookups);
             materializePendingCoordinateJobs.execute();
         }
+        backfillHeuristicCategories.execute();
         boolean started = autoDrain && runEnrichmentBatch.startBackgroundDrainIfEnabled();
         if (started) {
             LOG.info("Startup sweep resumed background open-catalog enrichment");

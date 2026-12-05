@@ -19,7 +19,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
 
-    private static final double MIN_WORD_SIMILARITY = 0.4;
+    private static final String WORD_SIMILARITY_THRESHOLD = "0.4";
+
+    private static final String SET_WORD_SIMILARITY_SQL =
+            "SELECT set_config('pg_trgm.word_similarity_threshold', :threshold, true)";
 
     private static final String PLACE_SEARCH_SQL =
             """
@@ -39,8 +42,8 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
               AND (
                   p.canonical_name ILIKE :containsPattern ESCAPE '\\'
                   OR p.city_name ILIKE :containsPattern ESCAPE '\\'
-                  OR word_similarity(:q, p.canonical_name) >= :minSimilarity
-                  OR COALESCE(word_similarity(:q, p.city_name), 0.0) >= :minSimilarity
+                  OR :q <% p.canonical_name
+                  OR :q <% p.city_name
               )
             ORDER BY prefix_match DESC, score DESC, p.canonical_name ASC
             LIMIT :maxResults
@@ -60,8 +63,8 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
             FROM cities c
             WHERE c.name ILIKE :containsPattern ESCAPE '\\'
                OR c.asciiname ILIKE :containsPattern ESCAPE '\\'
-               OR word_similarity(:q, c.name) >= :minSimilarity
-               OR word_similarity(:q, c.asciiname) >= :minSimilarity
+               OR :q <% c.name
+               OR :q <% c.asciiname
             ORDER BY
                 prefix_match DESC,
                 (c.name ILIKE :containsPattern ESCAPE '\\' OR c.asciiname ILIKE :containsPattern ESCAPE '\\') DESC,
@@ -93,6 +96,7 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
 
     @Override
     public List<PlaceMatch> searchPlaces(UserId userId, String query, int maxResults) {
+        configureWordSimilarityThreshold();
         MapSqlParameterSource params = commonParams(query, maxResults);
         params.addValue("userId", userId.value());
         return jdbcTemplate.query(PLACE_SEARCH_SQL, params, placeMapper());
@@ -100,11 +104,13 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
 
     @Override
     public List<CityMatch> searchCities(String query, int maxResults) {
+        configureWordSimilarityThreshold();
         return jdbcTemplate.query(CITY_SEARCH_SQL, commonParams(query, maxResults), cityMapper());
     }
 
     @Override
     public List<RegionMatch> searchRegions(RegionLevel level, String query, int maxResults) {
+        configureWordSimilarityThreshold();
         String sublabel = level == RegionLevel.ADMIN1 ? ADMIN1_SUBLABEL : COUNTRY_SUBLABEL;
         String sql =
                 """
@@ -124,7 +130,7 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
                 WHERE rb.region_level = :regionLevel
                   AND (
                       rb.name ILIKE :containsPattern ESCAPE '\\'
-                      OR word_similarity(:q, rb.name) >= :minSimilarity
+                      OR :q <%% rb.name
                   )
                 ORDER BY prefix_match DESC, score DESC, rb.name ASC
                 LIMIT :maxResults
@@ -135,10 +141,16 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
         return jdbcTemplate.query(sql, params, regionMapper());
     }
 
+    private void configureWordSimilarityThreshold() {
+        jdbcTemplate.queryForObject(
+                SET_WORD_SIMILARITY_SQL,
+                new MapSqlParameterSource("threshold", WORD_SIMILARITY_THRESHOLD),
+                String.class);
+    }
+
     private static MapSqlParameterSource commonParams(String query, int maxResults) {
         return new MapSqlParameterSource()
                 .addValue("q", query)
-                .addValue("minSimilarity", MIN_WORD_SIMILARITY)
                 .addValue("prefixPattern", likePrefixPattern(query))
                 .addValue("containsPattern", likeSubstringPattern(query))
                 .addValue("maxResults", maxResults);

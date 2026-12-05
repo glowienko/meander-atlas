@@ -3,8 +3,12 @@ package com.meanderatlas.atlas.adapter.web;
 import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.BulkAssignListRequest;
 import com.meanderatlas.atlas.BulkAssignListResultView;
+import com.meanderatlas.atlas.DeleteListRequest;
+import com.meanderatlas.atlas.DeleteListResultView;
 import com.meanderatlas.atlas.ListPreferenceRequest;
 import com.meanderatlas.atlas.ListPreferenceView;
+import com.meanderatlas.atlas.MergeListRequest;
+import com.meanderatlas.atlas.MergeListResultView;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,5 +41,21 @@ class AtlasListsController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     ListPreferenceView updatePreference(@Valid @RequestBody ListPreferenceRequest request) {
         return atlasFacade.updateListPreference(request);
+    }
+
+    @PostMapping(
+            value = "/merge",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    MergeListResultView mergeList(@Valid @RequestBody MergeListRequest request) {
+        return atlasFacade.mergeList(request);
+    }
+
+    @PostMapping(
+            value = "/delete",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    DeleteListResultView deleteList(@Valid @RequestBody DeleteListRequest request) {
+        return atlasFacade.deleteList(request);
     }
 }
