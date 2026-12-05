@@ -98,7 +98,7 @@ function EnrichmentSummaryLine({
       {retryableFailureCount > 0 && (
         <>
           {" · "}
-          <Count value={retryableFailureCount} /> retrying
+          <Count value={retryableFailureCount} /> retry queued
         </>
       )}
     </p>

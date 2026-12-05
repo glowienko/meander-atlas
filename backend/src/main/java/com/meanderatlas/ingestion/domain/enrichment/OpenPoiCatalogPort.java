@@ -23,6 +23,7 @@ public interface OpenPoiCatalogPort {
             String canonicalName,
             GeoPoint coordinates,
             CoordSource coordSource,
+            PlaceCategory category,
             CategorySource categorySource,
             @Nullable String osmId,
             @Nullable String photoUrl,
@@ -86,7 +87,8 @@ public interface OpenPoiCatalogPort {
             permits EnrichmentLookupOutcome.Matched,
                     EnrichmentLookupOutcome.NoMatch,
                     EnrichmentLookupOutcome.TransientFailure,
-                    EnrichmentLookupOutcome.RateLimited {
+                    EnrichmentLookupOutcome.RateLimited,
+                    EnrichmentLookupOutcome.Unavailable {
 
         record Matched(OpenPoiMatch match) implements EnrichmentLookupOutcome {}
 
@@ -98,6 +100,14 @@ public interface OpenPoiCatalogPort {
                 implements EnrichmentLookupOutcome {
 
             public RateLimited(EnrichmentProvider provider) {
+                this(provider, null);
+            }
+        }
+
+        record Unavailable(EnrichmentProvider provider, @Nullable Instant retryAfter)
+                implements EnrichmentLookupOutcome {
+
+            public Unavailable(EnrichmentProvider provider) {
                 this(provider, null);
             }
         }

@@ -334,7 +334,23 @@ public class RunEnrichmentBatch {
                 yield BatchStats.DEFERRED;
             }
             case EnrichmentLookupOutcome.TransientFailure(String error) -> failOrSkip(job, error);
+            case EnrichmentLookupOutcome.Unavailable unavailable ->
+                    deferUnavailable(unavailable.provider(), unavailable.retryAfter(), job);
         };
+    }
+
+    private BatchStats deferUnavailable(
+            EnrichmentProvider provider, @Nullable Instant retryAfter, ClaimedResolutionJob job) {
+        Instant now = clock.instant();
+        Instant nextRunAt =
+                Optional.ofNullable(retryAfter)
+                        .filter(candidate -> candidate.isAfter(now))
+                        .orElseGet(() ->
+                                now.plusSeconds(
+                                        Math.max(1L, properties.providerCooldownSeconds())));
+        enrichmentJobRepository.markJobDeferred(
+                job.jobId(), "Deferred: " + provider.label() + " unavailable", nextRunAt);
+        return BatchStats.DEFERRED;
     }
 
     private BatchStats failOrSkip(ClaimedResolutionJob job, String error) {
@@ -413,6 +429,7 @@ public class RunEnrichmentBatch {
                 view.canonicalName(),
                 new GeoPoint(view.lat(), view.lng()),
                 view.coordSource(),
+                view.category(),
                 view.categorySource(),
                 view.osmId(),
                 view.photoUrl(),

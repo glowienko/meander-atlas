@@ -104,6 +104,38 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
+    void defersUnavailableProviderJobsWithACooldownWithoutBurningAttempts(@TempDir Path tempDir) {
+        SteppingClock clock = new SteppingClock();
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+        PlaceId placeId = insertApproxPlace(placeRepo, "Provider Outage Spot");
+        UUID jobId = jobRepo.addPendingEnrichment(placeId);
+        catalogPort.anchoredOutcomes.put(
+                placeId,
+                new OpenPoiCatalogPort.EnrichmentLookupOutcome.Unavailable(
+                        EnrichmentProvider.OVERPASS, clock.instant().plusSeconds(300)));
+        RunEnrichmentBatch runner =
+                createRunner(
+                        tempDir,
+                        propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100),
+                        placeRepo,
+                        jobRepo,
+                        catalogPort,
+                        clock);
+
+        EnrichmentBatchResultView result = runner.runBatch(10, false);
+
+        assertThat(result.deferredCount()).isEqualTo(1);
+        assertThat(result.failedCount()).isZero();
+        assertThat(jobRepo.statusOf(jobId)).isEqualTo("PENDING");
+        assertThat(jobRepo.attemptsOf(jobId)).isZero();
+        assertThat(jobRepo.outcomeOf(jobId)).isNull();
+        assertThat(jobRepo.lastErrorOf(jobId)).contains("unavailable");
+        assertThat(jobRepo.nextRunAtOf(jobId)).isEqualTo(clock.instant().plusSeconds(300));
+    }
+
+    @Test
     void defersGeoapifyDailyQuotaExhaustionUntilTheNextUtcMidnight(@TempDir Path tempDir) {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
@@ -374,6 +406,51 @@ class RunEnrichmentBatchTest {
         assertThat(runner.isRunning()).isFalse();
         long deferredCount = jobIds.stream().filter(id -> jobRepo.lastErrorOf(id) != null).count();
         assertThat(deferredCount).isEqualTo(2);
+        assertThat(jobRepo.countClaimablePendingJobs(USER_ID)).isEqualTo(3);
+        runner.onShutdown();
+    }
+
+    @Test
+    void startDrainStopsAfterOneBatchWhenEveryProviderIsUnavailable(@TempDir Path tempDir)
+            throws InterruptedException {
+        SteppingClock clock = new SteppingClock();
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
+
+        List<UUID> jobIds =
+                java.util.stream.IntStream.range(0, 5)
+                        .mapToObj(i -> {
+                            PlaceId placeId = insertApproxPlace(placeRepo, "Outage Spot " + i);
+                            catalogPort.anchoredOutcomes.put(
+                                    placeId,
+                                    new OpenPoiCatalogPort.EnrichmentLookupOutcome.Unavailable(
+                                            EnrichmentProvider.OVERPASS,
+                                            clock.instant().plusSeconds(300)));
+                            return jobRepo.addPendingEnrichment(placeId);
+                        })
+                        .toList();
+
+        RunEnrichmentBatch runner =
+                createRunner(
+                        tempDir,
+                        propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100),
+                        placeRepo,
+                        jobRepo,
+                        catalogPort,
+                        clock);
+
+        EnrichmentBatchResultView started = runner.startDrain(2, false);
+        assertThat(started.startedInBackground()).isTrue();
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (runner.isRunning() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+
+        assertThat(runner.isRunning()).isFalse();
+        assertThat(jobIds.stream().filter(id -> jobRepo.lastErrorOf(id) != null).count())
+                .isEqualTo(2);
+        assertThat(jobIds.stream().allMatch(id -> jobRepo.attemptsOf(id) == 0)).isTrue();
         assertThat(jobRepo.countClaimablePendingJobs(USER_ID)).isEqualTo(3);
         runner.onShutdown();
     }

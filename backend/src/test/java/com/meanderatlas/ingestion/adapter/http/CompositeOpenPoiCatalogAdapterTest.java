@@ -3,6 +3,7 @@ package com.meanderatlas.ingestion.adapter.http;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.BARBAKAN_THUMB_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.COMMONS_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.GEOAPIFY_URL;
+import static com.meanderatlas.ingestion.OpenCatalogTestData.NO_FEATURES;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.OVERPASS_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.WAWEL_THUMB_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.anchoredTarget;
@@ -34,6 +35,8 @@ import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.PlaceCategory;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -91,6 +94,8 @@ class CompositeOpenPoiCatalogAdapterTest {
                     + "&filter=circle:19.935400,50.054000,2500"
                     + "&bias=proximity:19.935400,50.054000&limit=5";
 
+    private static final Instant FIXED_NOW = Instant.parse("2026-01-01T00:00:00Z");
+    private static final Clock FIXED_CLOCK = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
     private final RestClient.Builder overpassBuilder = RestClient.builder();
     private final RestClient.Builder photonBuilder = RestClient.builder();
     private final RestClient.Builder geoapifyBuilder = RestClient.builder();
@@ -294,9 +299,46 @@ class CompositeOpenPoiCatalogAdapterTest {
     }
 
     @Test
-    void reportsTransientFailureForTheWholeBatchInsteadOfHammeringPhotonWhenOverpassFails() {
+    void fallsBackToPhotonWhenEveryOverpassMirrorFails() {
         AnchoredEnrichmentTarget wawel =
-                anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, null);
+                anchoredTarget("Wawel Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel%20Castle&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(
+                        withSuccess(
+                                photonResponse(
+                                        photonPoi(
+                                                "W/77",
+                                                "historic=castle",
+                                                "Wawel Castle",
+                                                "Krakow",
+                                                "pl",
+                                                50.0541,
+                                                19.9355)),
+                                MediaType.APPLICATION_JSON));
+
+        Map<?, EnrichmentLookupOutcome> outcomes = adapter.enrichAnchoredBatch(List.of(wawel));
+
+        verifyAll();
+        assertThat(outcomes.get(wawel.placeId()))
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Matched.class,
+                        matched -> {
+                            assertThat(matched.match().category())
+                                    .isEqualTo(PlaceCategory.LANDMARK);
+                            assertThat(matched.match().candidate().osmId()).isEqualTo("way/77");
+                        });
+    }
+
+    @Test
+    void defersTheBatchWhenOverpassAndPhotonAreUnavailable() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         AnchoredEnrichmentTarget eiffel =
                 anchoredTarget("Eiffel Tower", 48.8584, 2.2945, CoordSource.TAKEOUT, "FR");
         overpassServer
@@ -305,6 +347,16 @@ class CompositeOpenPoiCatalogAdapterTest {
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Eiffel%20Tower&lat=48.858400&lon=2.294500&limit=5"))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
 
         Map<?, EnrichmentLookupOutcome> outcomes =
                 adapter.enrichAnchoredBatch(List.of(wawel, eiffel));
@@ -312,10 +364,126 @@ class CompositeOpenPoiCatalogAdapterTest {
         verifyAll();
         assertThat(outcomes.get(wawel.placeId()))
                 .isInstanceOfSatisfying(
-                        EnrichmentLookupOutcome.TransientFailure.class,
-                        failure -> assertThat(failure.error()).contains("overpass"));
+                        EnrichmentLookupOutcome.Unavailable.class,
+                        unavailable -> {
+                            assertThat(unavailable.provider()).isEqualTo(EnrichmentProvider.PHOTON);
+                            assertThat(unavailable.retryAfter())
+                                    .isEqualTo(FIXED_NOW.plusSeconds(300));
+                        });
         assertThat(outcomes.get(eiffel.placeId()))
-                .isInstanceOf(EnrichmentLookupOutcome.TransientFailure.class);
+                .isInstanceOf(EnrichmentLookupOutcome.Unavailable.class);
+    }
+
+    @Test
+    void failsTheBatchWhenOverpassRejectsTheQueryRatherThanDeferring() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(
+                        withSuccess(
+                                "{\"elements\":[],\"remark\":\"runtime error: Query timed out\"}",
+                                MediaType.APPLICATION_JSON));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withSuccess(NO_FEATURES, MediaType.APPLICATION_JSON));
+
+        EnrichmentLookupOutcome outcome =
+                adapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.TransientFailure.class,
+                        failure -> assertThat(failure.error()).contains("remark"));
+    }
+
+    @Test
+    void defersWhenEveryMirrorReturnsHtmlInsteadOfJson() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(
+                        withSuccess(
+                                "<html><body>OSM3S Response</body></html>", MediaType.TEXT_HTML));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withSuccess(NO_FEATURES, MediaType.APPLICATION_JSON));
+
+        EnrichmentLookupOutcome outcome =
+                adapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Unavailable.class,
+                        unavailable -> {
+                            assertThat(unavailable.provider())
+                                    .isEqualTo(EnrichmentProvider.OVERPASS);
+                            assertThat(unavailable.retryAfter())
+                                    .isEqualTo(FIXED_NOW.plusSeconds(300));
+                        });
+    }
+
+    @Test
+    void defersWhenEveryMirrorReturnsABlankBodyOrNotFound() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withSuccess("", MediaType.APPLICATION_JSON));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withSuccess(NO_FEATURES, MediaType.APPLICATION_JSON));
+        EnrichmentLookupOutcome blank =
+                adapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+        verifyAll();
+        assertThat(blank).isInstanceOf(EnrichmentLookupOutcome.Unavailable.class);
+
+        overpassServer.reset();
+        photonServer.reset();
+        overpassServer.expect(requestTo(OVERPASS_URL)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withSuccess(NO_FEATURES, MediaType.APPLICATION_JSON));
+        EnrichmentLookupOutcome notFound =
+                adapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+        verifyAll();
+        assertThat(notFound).isInstanceOf(EnrichmentLookupOutcome.Unavailable.class);
+    }
+
+    @Test
+    void defersWhenPhotonReturnsABlankBodyDuringAnOverpassOutage() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withSuccess("", MediaType.APPLICATION_JSON));
+
+        EnrichmentLookupOutcome outcome =
+                adapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Unavailable.class,
+                        unavailable ->
+                                assertThat(unavailable.provider())
+                                        .isEqualTo(EnrichmentProvider.PHOTON));
     }
 
     @Test
@@ -451,27 +619,7 @@ class CompositeOpenPoiCatalogAdapterTest {
     }
 
     @Test
-    void keepsTheBatchFailureWhenNoGeoapifyKeyIsConfigured() {
-        AnchoredEnrichmentTarget wawel =
-                anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
-        overpassServer
-                .expect(requestTo(OVERPASS_URL))
-                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-
-        EnrichmentLookupOutcome outcome =
-                adapter(properties(), new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO))
-                        .enrichAnchoredBatch(List.of(wawel))
-                        .get(wawel.placeId());
-
-        verifyAll();
-        assertThat(outcome)
-                .isInstanceOfSatisfying(
-                        EnrichmentLookupOutcome.TransientFailure.class,
-                        failure -> assertThat(failure.error()).contains("overpass"));
-    }
-
-    @Test
-    void reportsTransientFailureWhenGeoapifyRejectsTheKeyOrIsUnavailable() {
+    void defersWhenGeoapifyRejectsTheKeyOrIsUnavailableDuringAnOverpassOutage() {
         AnchoredEnrichmentTarget wawel =
                 anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
@@ -499,12 +647,16 @@ class CompositeOpenPoiCatalogAdapterTest {
         verifyAll();
         assertThat(rejectedKey)
                 .isInstanceOfSatisfying(
-                        EnrichmentLookupOutcome.TransientFailure.class,
-                        failure -> assertThat(failure.error()).contains("overpass"));
+                        EnrichmentLookupOutcome.Unavailable.class,
+                        unavailableOutcome ->
+                                assertThat(unavailableOutcome.provider())
+                                        .isEqualTo(EnrichmentProvider.OVERPASS));
         assertThat(unavailable)
                 .isInstanceOfSatisfying(
-                        EnrichmentLookupOutcome.TransientFailure.class,
-                        failure -> assertThat(failure.error()).contains("geoapify"));
+                        EnrichmentLookupOutcome.Unavailable.class,
+                        unavailableOutcome ->
+                                assertThat(unavailableOutcome.provider())
+                                        .isEqualTo(EnrichmentProvider.OVERPASS));
     }
 
     @Test
@@ -525,8 +677,10 @@ class CompositeOpenPoiCatalogAdapterTest {
         verifyAll();
         assertThat(outcome)
                 .isInstanceOfSatisfying(
-                        EnrichmentLookupOutcome.TransientFailure.class,
-                        failure -> assertThat(failure.error()).contains("overpass"));
+                        EnrichmentLookupOutcome.Unavailable.class,
+                        unavailable ->
+                                assertThat(unavailable.provider())
+                                        .isEqualTo(EnrichmentProvider.OVERPASS));
     }
 
     private CompositeOpenPoiCatalogAdapter adapter(
@@ -542,7 +696,8 @@ class CompositeOpenPoiCatalogAdapterTest {
                         props,
                         new GeoapifyCreditBudget(Clock.systemUTC(), Duration.ZERO, 150)),
                 new WikimediaPhotoClient(wikiBuilder, props),
-                props);
+                props,
+                FIXED_CLOCK);
     }
 
     private void verifyAll() {

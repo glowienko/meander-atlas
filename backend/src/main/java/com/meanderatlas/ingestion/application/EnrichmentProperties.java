@@ -26,13 +26,14 @@ public record EnrichmentProperties(
         @DefaultValue("150") int geoapifyDailyRequestLimit,
         @DefaultValue("1100") long geoapifyMinIntervalMs,
         @DefaultValue("false") boolean geoapifyDetailsEnabled,
-        @DefaultValue("30") long requeueCooldownMinutes) {
+        @DefaultValue("30") long requeueCooldownMinutes,
+        @DefaultValue("10") int overpassMaxClausesPerRequest,
+        @DefaultValue("300") long providerCooldownSeconds) {
 
     public static final String DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter";
     public static final String DEFAULT_OVERPASS_MIRRORS =
             "https://overpass-api.de/api/interpreter,"
-                    + "https://overpass.private.coffee/api/interpreter,"
-                    + "https://overpass.kumi.systems/api/interpreter";
+                    + "https://maps.mail.ru/osm/tools/overpass/api/interpreter";
 
     public List<String> resolvedOverpassEndpoints() {
         String override = overpassUrl.trim();

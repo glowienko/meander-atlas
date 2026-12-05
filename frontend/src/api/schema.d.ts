@@ -598,6 +598,7 @@ export interface components {
             completedBatches: number;
             /** Format: int32 */
             enrichedPlaceCount: number;
+            /** @description True when auto-drain is enabled and enrichment is running or has queued work */
             enrichmentRunning: boolean;
             /** Format: int32 */
             failedOrUnresolvableCount: number;
@@ -1367,7 +1368,9 @@ export interface operations {
     };
     retryRetryableEnrichments: {
         parameters: {
-            query?: never;
+            query?: {
+                includeNoMatch?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

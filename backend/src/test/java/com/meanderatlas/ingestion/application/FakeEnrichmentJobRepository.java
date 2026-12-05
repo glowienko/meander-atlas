@@ -267,6 +267,23 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
     }
 
     @Override
+    public int requeueNoMatchJobs(UserId userId, Instant exhaustedBefore) {
+        int requeued = 0;
+        for (JobState state : jobs.values()) {
+            if ("SKIPPED".equals(state.status)
+                    && "NO_MATCH".equals(state.outcome)
+                    && !state.updatedAt.isAfter(exhaustedBefore)) {
+                state.status = "PENDING";
+                state.attempts = 0;
+                state.nextRunAt = Instant.EPOCH;
+                state.updatedAt = clock.instant();
+                requeued++;
+            }
+        }
+        return requeued;
+    }
+
+    @Override
     public void releaseDryRunClaims(List<UUID> jobIds) {
         for (UUID jobId : jobIds) {
             JobState state = jobs.get(jobId);

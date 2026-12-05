@@ -83,6 +83,9 @@ class PhotonPoiClient {
     }
 
     static List<OpenPoiCandidate> parseResponse(JsonNode root) {
+        if (root.isMissingNode()) {
+            throw new OpenDataHttp.MalformedResponseException("Blank Photon response");
+        }
         JsonNode features = root.path("features");
         if (!features.isArray() || features.isEmpty()) {
             return List.of();

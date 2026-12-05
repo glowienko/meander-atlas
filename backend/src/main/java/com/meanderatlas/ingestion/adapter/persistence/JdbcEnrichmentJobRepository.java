@@ -335,6 +335,28 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
     }
 
     @Override
+    public int requeueNoMatchJobs(UserId userId, Instant exhaustedBefore) {
+        return jdbcTemplate.update(
+                """
+                UPDATE resolution_jobs
+                SET status = 'PENDING',
+                    attempts = 0,
+                    next_run_at = now(),
+                    updated_at = now()
+                WHERE user_id = :userId
+                  AND outcome = 'NO_MATCH'
+                  AND status = 'SKIPPED'
+                  AND updated_at <= CAST(:exhaustedBefore AS timestamptz)
+                """,
+                new MapSqlParameterSource()
+                        .addValue("userId", userId.value())
+                        .addValue(
+                                "exhaustedBefore",
+                                OffsetDateTime.ofInstant(exhaustedBefore, ZoneOffset.UTC),
+                                Types.TIMESTAMP_WITH_TIMEZONE));
+    }
+
+    @Override
     public void releaseDryRunClaims(List<UUID> jobIds) {
         if (jobIds.isEmpty()) {
             return;

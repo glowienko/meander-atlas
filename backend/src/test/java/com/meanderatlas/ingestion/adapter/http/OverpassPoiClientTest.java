@@ -47,7 +47,7 @@ class OverpassPoiClientTest {
     private static final String MIRROR_3 = "https://mirror3.example/api/interpreter";
 
     @Test
-    void partitionsIntoSpatialCellsOfAtMostFiveClausesAndParsesNodesAndWayCenters() {
+    void partitionsIntoSpatialCellsAtTheConfiguredClauseLimitAndParsesNodesAndWayCenters() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         OverpassPoiClient client =
@@ -77,9 +77,24 @@ class OverpassPoiClientTest {
                                         "PL"))
                         .toList();
         List<List<AnchoredEnrichmentTarget>> chunked = client.partitionIntoBatches(sixInSameCell);
-        assertThat(chunked).hasSize(2);
-        assertThat(chunked.get(0)).hasSize(5);
-        assertThat(chunked.get(1)).hasSize(1);
+        assertThat(chunked).hasSize(1);
+        assertThat(chunked.getFirst()).hasSize(6);
+
+        List<AnchoredEnrichmentTarget> twentyInSameCell =
+                IntStream.range(0, 20)
+                        .mapToObj(i ->
+                                anchoredTarget(
+                                        "Spot " + i,
+                                        51.05 + i * 0.001,
+                                        20.93,
+                                        CoordSource.TAKEOUT,
+                                        "PL"))
+                        .toList();
+        List<List<AnchoredEnrichmentTarget>> configuredLimit =
+                client.partitionIntoBatches(twentyInSameCell);
+        assertThat(configuredLimit).hasSize(2);
+        assertThat(configuredLimit.get(0)).hasSize(10);
+        assertThat(configuredLimit.get(1)).hasSize(10);
 
         String ql = OverpassPoiClient.buildOverpassQuery(List.of(krakow, warsaw));
         assertThat(ql).contains("around:600,50.054000,19.935400");

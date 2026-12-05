@@ -54,7 +54,8 @@ class ImportController {
     }
 
     @PostMapping(path = "/enrichment/retry", produces = MediaType.APPLICATION_JSON_VALUE)
-    ResolutionRetryView retryRetryableEnrichments() {
-        return importFacade.retryRetryableEnrichments();
+    ResolutionRetryView retryRetryableEnrichments(
+            @RequestParam(defaultValue = "false") boolean includeNoMatch) {
+        return importFacade.retryRetryableEnrichments(includeNoMatch);
     }
 }

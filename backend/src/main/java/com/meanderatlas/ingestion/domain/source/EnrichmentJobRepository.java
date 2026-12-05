@@ -31,6 +31,8 @@ public interface EnrichmentJobRepository {
 
     int requeueRetryableJobs(UserId userId, Instant exhaustedBefore);
 
+    int requeueNoMatchJobs(UserId userId, Instant exhaustedBefore);
+
     void releaseDryRunClaims(List<UUID> jobIds);
 
     int countRemainingPendingJobs(UserId userId);

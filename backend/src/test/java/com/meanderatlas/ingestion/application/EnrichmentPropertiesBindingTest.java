@@ -13,16 +13,17 @@ class EnrichmentPropertiesBindingTest {
             new ApplicationContextRunner().withUserConfiguration(PropertiesConfig.class);
 
     @Test
-    void bindsDefaultThreeMirrorsAndOverpassIntervalWhenUrlOverrideIsBlank() {
+    void bindsDefaultMirrorsAndEnrichmentPacingWhenUrlOverrideIsBlank() {
         runner.run(context -> {
             EnrichmentProperties props = context.getBean(EnrichmentProperties.class);
             assertThat(props.overpassMinIntervalMs()).isEqualTo(2500L);
             assertThat(props.photonMinIntervalMs()).isEqualTo(1100L);
+            assertThat(props.overpassMaxClausesPerRequest()).isEqualTo(10);
+            assertThat(props.providerCooldownSeconds()).isEqualTo(300L);
             assertThat(props.resolvedOverpassEndpoints())
                     .containsExactly(
                             "https://overpass-api.de/api/interpreter",
-                            "https://overpass.private.coffee/api/interpreter",
-                            "https://overpass.kumi.systems/api/interpreter");
+                            "https://maps.mail.ru/osm/tools/overpass/api/interpreter");
         });
     }
 

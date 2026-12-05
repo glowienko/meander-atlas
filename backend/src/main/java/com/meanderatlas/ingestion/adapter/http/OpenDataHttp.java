@@ -61,7 +61,7 @@ final class OpenDataHttp {
         try {
             return JSON_MAPPER.readTree(rawResponse);
         } catch (JacksonException ex) {
-            throw new OpenDataResponseException("Malformed JSON response", ex);
+            throw new MalformedResponseException("Malformed JSON response", ex);
         }
     }
 
@@ -91,7 +91,7 @@ final class OpenDataHttp {
         return String.format(Locale.ROOT, "%.6f", value);
     }
 
-    static final class OpenDataResponseException extends RuntimeException {
+    static class OpenDataResponseException extends RuntimeException {
 
         OpenDataResponseException(String message) {
             super(message);
@@ -99,6 +99,17 @@ final class OpenDataHttp {
 
         OpenDataResponseException(String message, Throwable cause) {
             super(message, cause);
+        }
+    }
+
+    static final class MalformedResponseException extends OpenDataResponseException {
+
+        MalformedResponseException(String message, Throwable cause) {
+            super(message, cause);
+        }
+
+        MalformedResponseException(String message) {
+            super(message);
         }
     }
 

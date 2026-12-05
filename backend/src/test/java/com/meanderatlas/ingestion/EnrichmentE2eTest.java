@@ -220,7 +220,7 @@ class EnrichmentE2eTest implements PostgisContainer {
         assertThat(beforeStatus.pendingEnrichmentCount()).isEqualTo(2);
         assertThat(beforeStatus.approximatePlaceCount()).isEqualTo(1);
         assertThat(beforeStatus.enrichedPlaceCount()).isZero();
-        assertThat(beforeStatus.enrichmentRunning()).isFalse();
+        assertThat(beforeStatus.enrichmentRunning()).isTrue();
 
         EnrichmentBatchResultView dryRun =
                 client.post()
@@ -367,7 +367,7 @@ class EnrichmentE2eTest implements PostgisContainer {
     }
 
     @Test
-    void requeuesOnlyTransportFailedSkipsThroughTheRetryEndpoint() {
+    void requeuesTransportFailuresByDefaultAndNoMatchesOnlyOnRequest() {
         RestClient client =
                 RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
         UUID throttledPlaceId =
@@ -411,6 +411,15 @@ class EnrichmentE2eTest implements PostgisContainer {
         assertThat(after.retryableFailureCount()).isZero();
         assertThat(after.failedOrUnresolvableCount()).isEqualTo(1);
         assertThat(after.pendingEnrichmentCount()).isEqualTo(1);
+
+        ResolutionRetryView rechecked =
+                client.post()
+                        .uri("/api/v1/imports/enrichment/retry?includeNoMatch=true")
+                        .retrieve()
+                        .body(ResolutionRetryView.class);
+        assertThat(rechecked).isNotNull();
+        assertThat(rechecked.requeuedJobCount()).isEqualTo(1);
+        assertThat(jobStates()).containsExactlyInAnyOrder("PENDING:0", "PENDING:0");
     }
 
     @Test

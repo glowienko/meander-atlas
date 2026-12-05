@@ -13,20 +13,26 @@ public class GetImportStatus {
     private final ImportRepository importRepository;
     private final CurrentUserProvider currentUserProvider;
     private final RunEnrichmentBatch runEnrichmentBatch;
+    private final EnrichmentProperties enrichmentProperties;
 
     public GetImportStatus(
             ImportRepository importRepository,
             CurrentUserProvider currentUserProvider,
-            RunEnrichmentBatch runEnrichmentBatch) {
+            RunEnrichmentBatch runEnrichmentBatch,
+            EnrichmentProperties enrichmentProperties) {
         this.importRepository = importRepository;
         this.currentUserProvider = currentUserProvider;
         this.runEnrichmentBatch = runEnrichmentBatch;
+        this.enrichmentProperties = enrichmentProperties;
     }
 
     @Transactional(readOnly = true)
     public ImportStatusView execute() {
         ImportStatusSummary summary =
                 importRepository.fetchStatus(currentUserProvider.currentUserId());
+        boolean enrichmentActive =
+                enrichmentProperties.enabled()
+                        && (runEnrichmentBatch.isRunning() || summary.pendingEnrichmentCount() > 0);
         return new ImportStatusView(
                 summary.pendingResolutionCount(),
                 summary.pendingCoordinateLookupCount(),
@@ -35,7 +41,7 @@ public class GetImportStatus {
                 summary.approximatePlaceCount(),
                 summary.failedOrUnresolvableCount(),
                 summary.retryableFailureCount(),
-                runEnrichmentBatch.isRunning(),
+                enrichmentActive,
                 summary.completedBatches(),
                 summary.accounts(),
                 summary.lastImportedAt());

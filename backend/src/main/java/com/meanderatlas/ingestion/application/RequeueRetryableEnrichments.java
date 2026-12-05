@@ -39,6 +39,18 @@ public class RequeueRetryableEnrichments {
         return execute(Duration.ZERO);
     }
 
+    public int requeueNoMatchNow() {
+        if (!properties.enabled()) {
+            return 0;
+        }
+        UserId userId = currentUserProvider.currentUserId();
+        int requeued = enrichmentJobRepository.requeueNoMatchJobs(userId, clock.instant());
+        if (requeued > 0) {
+            LOG.info("Requeued {} no-match resolution jobs", requeued);
+        }
+        return requeued;
+    }
+
     public int execute(Duration minimumAge) {
         if (!properties.enabled()) {
             return 0;
