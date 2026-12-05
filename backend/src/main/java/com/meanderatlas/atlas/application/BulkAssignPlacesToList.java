@@ -3,6 +3,7 @@ package com.meanderatlas.atlas.application;
 import com.meanderatlas.atlas.BulkAssignListRequest;
 import com.meanderatlas.atlas.BulkAssignListResultView;
 import com.meanderatlas.atlas.ListAssignMode;
+import com.meanderatlas.atlas.domain.lists.ListPreferenceRepository;
 import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.ListKind;
@@ -18,11 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class BulkAssignPlacesToList {
 
     private final AtlasPlaceRepository placeRepository;
+    private final ListPreferenceRepository listPreferenceRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public BulkAssignPlacesToList(
-            AtlasPlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
+            AtlasPlaceRepository placeRepository,
+            ListPreferenceRepository listPreferenceRepository,
+            CurrentUserProvider currentUserProvider) {
         this.placeRepository = placeRepository;
+        this.listPreferenceRepository = listPreferenceRepository;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -45,6 +50,11 @@ public class BulkAssignPlacesToList {
                         : 0;
         placeRepository.bulkUpsertMemberships(userId, distinctPlaceIds, targetListName, targetKind);
         placeRepository.recomputeDerivedRoles(userId, distinctPlaceIds);
+        if (sourceListName != null
+                && request.mode() == ListAssignMode.MOVE
+                && placeRepository.findPlaceIdsInList(userId, sourceListName).isEmpty()) {
+            listPreferenceRepository.ensureDefault(userId, sourceListName);
+        }
 
         return new BulkAssignListResultView(
                 distinctPlaceIds.size(), removedCount, targetListName, targetKind);

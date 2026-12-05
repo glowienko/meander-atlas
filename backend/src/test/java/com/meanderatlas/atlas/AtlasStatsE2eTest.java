@@ -82,7 +82,6 @@ class AtlasStatsE2eTest implements PostgisContainer {
         UUID placeId = UUID.fromString("33333333-3333-4333-8333-333333333333");
         insertPlace(placeId, "Emptied List Place", 19.9354, 50.0540, "PL", null);
         insertListMembership(placeId, "Emptied List A", "CUSTOM");
-        insertListPreference("Emptied List A", "#AA3344");
 
         RestClient client =
                 RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
@@ -103,7 +102,7 @@ class AtlasStatsE2eTest implements PostgisContainer {
 
         assertThat(stats).isNotNull();
         assertThat(stats.lists())
-                .contains(new ListFacetView("Emptied List A", ListKind.CUSTOM, 0, "#AA3344", false))
+                .contains(new ListFacetView("Emptied List A", ListKind.CUSTOM, 0, null, false))
                 .contains(new ListFacetView("Emptied List B", ListKind.CUSTOM, 1, null, false));
     }
 
@@ -119,18 +118,6 @@ class AtlasStatsE2eTest implements PostgisContainer {
                         .addValue("userId", USER_ID)
                         .addValue("listName", listName)
                         .addValue("listKind", listKind));
-    }
-
-    private void insertListPreference(String listName, String colorHex) {
-        jdbc.update(
-                """
-                INSERT INTO list_preferences (user_id, list_name, color_hex, hidden)
-                VALUES (:userId, :listName, :colorHex, FALSE)
-                """,
-                new MapSqlParameterSource()
-                        .addValue("userId", USER_ID)
-                        .addValue("listName", listName)
-                        .addValue("colorHex", colorHex));
     }
 
     private void seedStatsDataset() {

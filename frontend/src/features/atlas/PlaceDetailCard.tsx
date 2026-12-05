@@ -229,7 +229,7 @@ export function PlaceDetailCard({
     <article
       data-testid="place-detail-card"
       aria-label={place.canonicalName}
-      className={`atlas-panel pointer-events-auto fixed bottom-4 left-4 z-20 w-88 max-w-[calc(100vw-2rem)] overflow-hidden transition-[left] motion-reduce:transition-none ${
+      className={`atlas-panel pointer-events-auto fixed bottom-4 left-4 z-20 max-h-[calc(100dvh-var(--atlas-header-offset)-2rem)] w-88 max-w-[calc(100vw-2rem)] overflow-x-hidden overflow-y-auto transition-[left] motion-reduce:transition-none ${
         offsetForStats ? "md:left-(--atlas-stats-offset)" : ""
       }`}
     >

@@ -818,11 +818,6 @@ test.describe
         },
       });
       expect(assignResponse.ok()).toBe(true);
-      const preferenceResponse = await request.put("/api/v1/atlas/lists/preferences", {
-        data: { listName: sourceList, colorHex: "#C2185B", hidden: false },
-      });
-      expect(preferenceResponse.ok()).toBe(true);
-
       await page.goto(`/?list=${encodeURIComponent(sourceList)}`, {
         waitUntil: "domcontentloaded",
       });
@@ -843,17 +838,20 @@ test.describe
         { timeout: 10_000 },
       );
 
-      await page.getByTestId("filter-list").click();
-      await expect(page.getByTestId(`filter-list-option-${sourceList}`)).toHaveCount(0, {
+      await expect(page.getByTestId("filter-list")).toContainText("All lists", {
         timeout: 10_000,
       });
+      await page.getByTestId("filter-list").click();
+      await expect(page.getByTestId("filter-list-popover")).toBeVisible();
+      await expect(page.getByTestId(`filter-list-option-${targetList}`)).toBeVisible();
+      await expect(page.getByTestId(`filter-list-option-${sourceList}`)).toHaveCount(0);
       await page.keyboard.press("Escape");
 
       await page.getByTestId("list-preferences-button").click();
       const panel = page.getByTestId("list-preferences-panel");
       const sourceRow = panel.getByTestId(`preference-row-${sourceList}`);
       await expect(sourceRow).toBeVisible();
-      await expect(sourceRow).toContainText("0");
+      await expect(sourceRow.locator("span.tabular-nums")).toHaveText("0");
       await page.keyboard.press("Escape");
 
       for (const listName of [sourceList, targetList]) {

@@ -1,25 +1,110 @@
-WITH mapping (source_name, canonical_name) AS (
-    VALUES
-        ('zapisane miejsca', 'Ważne miejsca'),
-        ('saved places', 'Ważne miejsca'),
-        ('starred places', 'Ważne miejsca'),
-        ('miejsca oznaczone gwiazdką', 'Ważne miejsca'),
-        ('ważne miejsca', 'Ważne miejsca'),
-        ('chcę odwiedzić', 'Chcę odwiedzić'),
-        ('chce odwiedzic', 'Chcę odwiedzić'),
-        ('want to go', 'Chcę odwiedzić'),
-        ('ulubione miejsca', 'Ulubione miejsca'),
-        ('ulubione', 'Ulubione miejsca'),
-        ('favorite places', 'Ulubione miejsca'),
-        ('favourite places', 'Ulubione miejsca'),
-        ('favorite', 'Ulubione miejsca'),
-        ('favourite', 'Ulubione miejsca'),
-        ('favorites', 'Ulubione miejsca'),
-        ('favourites', 'Ulubione miejsca'),
-        ('google reviews', 'Moje opinie z Google Maps'),
-        ('moje opinie z google maps', 'Moje opinie z Google Maps')
+CREATE TEMP TABLE canonical_list_name_map (
+    source_name TEXT PRIMARY KEY,
+    canonical_name TEXT NOT NULL
+) ON COMMIT DROP;
+
+INSERT INTO canonical_list_name_map (source_name, canonical_name)
+VALUES
+    ('zapisane miejsca', 'Ważne miejsca'),
+    ('saved places', 'Ważne miejsca'),
+    ('starred places', 'Ważne miejsca'),
+    ('miejsca oznaczone gwiazdka', 'Ważne miejsca'),
+    ('wazne miejsca', 'Ważne miejsca'),
+    ('chce odwiedzic', 'Chcę odwiedzić'),
+    ('want to go', 'Chcę odwiedzić'),
+    ('ulubione miejsca', 'Ulubione miejsca'),
+    ('ulubione', 'Ulubione miejsca'),
+    ('favorite places', 'Ulubione miejsca'),
+    ('favourite places', 'Ulubione miejsca'),
+    ('favorite', 'Ulubione miejsca'),
+    ('favourite', 'Ulubione miejsca'),
+    ('favorites', 'Ulubione miejsca'),
+    ('favourites', 'Ulubione miejsca'),
+    ('google reviews', 'Moje opinie z Google Maps'),
+    ('moje opinie z google maps', 'Moje opinie z Google Maps');
+
+WITH canonical AS (
+    SELECT
+        pm.id,
+        pm.place_id,
+        pm.list_kind,
+        pm.note,
+        pm.tags,
+        pm.source_url,
+        pm.saved_at,
+        COALESCE(m.canonical_name, pm.list_name) AS list_name
+    FROM place_memberships pm
+    LEFT JOIN canonical_list_name_map m
+      ON m.source_name = regexp_replace(
+            translate(
+                lower(
+                    btrim(
+                        regexp_replace(
+                            replace(replace(pm.list_name, chr(160), ' '), chr(8239), ' '),
+                            '\s+',
+                            ' ',
+                            'g'
+                        )
+                    )
+                ),
+                'ąćęłńóśźżĄĆĘŁŃÓŚŹŻ',
+                'acelnoszzacelnoszz'
+            ),
+            '\s*\(\d+\)$',
+            ''
+        )
 ),
-canonical AS (
+ranked AS (
+    SELECT
+        id,
+        place_id,
+        list_name,
+        row_number() OVER (
+            PARTITION BY place_id, list_name
+            ORDER BY
+                CASE list_kind
+                    WHEN 'STARRED' THEN 5
+                    WHEN 'FAVORITE' THEN 4
+                    WHEN 'WANT_TO_GO' THEN 3
+                    WHEN 'CUSTOM' THEN 2
+                    ELSE 1
+                END DESC,
+                (note IS NOT NULL) DESC,
+                saved_at DESC NULLS LAST,
+                id
+        ) AS rank
+    FROM canonical
+),
+aggregated AS (
+    SELECT
+        place_id,
+        list_name,
+        MAX(note) AS note,
+        MAX(tags) AS tags,
+        MAX(source_url) AS source_url,
+        MAX(saved_at) AS saved_at
+    FROM canonical
+    GROUP BY place_id, list_name
+)
+UPDATE place_memberships pm
+SET note = COALESCE(pm.note, aggregated.note),
+    tags = COALESCE(pm.tags, aggregated.tags),
+    source_url = COALESCE(pm.source_url, aggregated.source_url),
+    saved_at = COALESCE(pm.saved_at, aggregated.saved_at)
+FROM aggregated
+JOIN ranked winner
+  ON winner.place_id = aggregated.place_id
+ AND winner.list_name = aggregated.list_name
+ AND winner.rank = 1
+WHERE pm.id = winner.id
+  AND (
+      pm.note IS NULL
+      OR pm.tags IS NULL
+      OR pm.source_url IS NULL
+      OR pm.saved_at IS NULL
+  );
+
+WITH canonical AS (
     SELECT
         pm.id,
         pm.place_id,
@@ -28,8 +113,25 @@ canonical AS (
         pm.saved_at,
         COALESCE(m.canonical_name, pm.list_name) AS list_name
     FROM place_memberships pm
-    LEFT JOIN mapping m
-      ON m.source_name = regexp_replace(lower(btrim(pm.list_name)), '\s*\(\d+\)$', '')
+    LEFT JOIN canonical_list_name_map m
+      ON m.source_name = regexp_replace(
+            translate(
+                lower(
+                    btrim(
+                        regexp_replace(
+                            replace(replace(pm.list_name, chr(160), ' '), chr(8239), ' '),
+                            '\s+',
+                            ' ',
+                            'g'
+                        )
+                    )
+                ),
+                'ąćęłńóśźżĄĆĘŁŃÓŚŹŻ',
+                'acelnoszzacelnoszz'
+            ),
+            '\s*\(\d+\)$',
+            ''
+        )
 ),
 ranked AS (
     SELECT
@@ -55,55 +157,30 @@ USING ranked r
 WHERE pm.id = r.id
   AND r.rank > 1;
 
-WITH mapping (source_name, canonical_name) AS (
-    VALUES
-        ('zapisane miejsca', 'Ważne miejsca'),
-        ('saved places', 'Ważne miejsca'),
-        ('starred places', 'Ważne miejsca'),
-        ('miejsca oznaczone gwiazdką', 'Ważne miejsca'),
-        ('ważne miejsca', 'Ważne miejsca'),
-        ('chcę odwiedzić', 'Chcę odwiedzić'),
-        ('chce odwiedzic', 'Chcę odwiedzić'),
-        ('want to go', 'Chcę odwiedzić'),
-        ('ulubione miejsca', 'Ulubione miejsca'),
-        ('ulubione', 'Ulubione miejsca'),
-        ('favorite places', 'Ulubione miejsca'),
-        ('favourite places', 'Ulubione miejsca'),
-        ('favorite', 'Ulubione miejsca'),
-        ('favourite', 'Ulubione miejsca'),
-        ('favorites', 'Ulubione miejsca'),
-        ('favourites', 'Ulubione miejsca'),
-        ('google reviews', 'Moje opinie z Google Maps'),
-        ('moje opinie z google maps', 'Moje opinie z Google Maps')
-)
 UPDATE place_memberships pm
 SET list_name = m.canonical_name
-FROM mapping m
-WHERE m.source_name = regexp_replace(lower(btrim(pm.list_name)), '\s*\(\d+\)$', '')
+FROM canonical_list_name_map m
+WHERE m.source_name = regexp_replace(
+          translate(
+              lower(
+                  btrim(
+                      regexp_replace(
+                          replace(replace(pm.list_name, chr(160), ' '), chr(8239), ' '),
+                          '\s+',
+                          ' ',
+                          'g'
+                      )
+                  )
+              ),
+              'ąćęłńóśźżĄĆĘŁŃÓŚŹŻ',
+              'acelnoszzacelnoszz'
+          ),
+          '\s*\(\d+\)$',
+          ''
+      )
   AND pm.list_name IS DISTINCT FROM m.canonical_name;
 
-WITH mapping (source_name, canonical_name) AS (
-    VALUES
-        ('zapisane miejsca', 'Ważne miejsca'),
-        ('saved places', 'Ważne miejsca'),
-        ('starred places', 'Ważne miejsca'),
-        ('miejsca oznaczone gwiazdką', 'Ważne miejsca'),
-        ('ważne miejsca', 'Ważne miejsca'),
-        ('chcę odwiedzić', 'Chcę odwiedzić'),
-        ('chce odwiedzic', 'Chcę odwiedzić'),
-        ('want to go', 'Chcę odwiedzić'),
-        ('ulubione miejsca', 'Ulubione miejsca'),
-        ('ulubione', 'Ulubione miejsca'),
-        ('favorite places', 'Ulubione miejsca'),
-        ('favourite places', 'Ulubione miejsca'),
-        ('favorite', 'Ulubione miejsca'),
-        ('favourite', 'Ulubione miejsca'),
-        ('favorites', 'Ulubione miejsca'),
-        ('favourites', 'Ulubione miejsca'),
-        ('google reviews', 'Moje opinie z Google Maps'),
-        ('moje opinie z google maps', 'Moje opinie z Google Maps')
-),
-canonical AS (
+WITH canonical AS (
     SELECT
         lp.user_id,
         lp.list_name,
@@ -112,8 +189,25 @@ canonical AS (
         lp.hidden,
         lp.updated_at
     FROM list_preferences lp
-    LEFT JOIN mapping m
-      ON m.source_name = regexp_replace(lower(btrim(lp.list_name)), '\s*\(\d+\)$', '')
+    LEFT JOIN canonical_list_name_map m
+      ON m.source_name = regexp_replace(
+            translate(
+                lower(
+                    btrim(
+                        regexp_replace(
+                            replace(replace(lp.list_name, chr(160), ' '), chr(8239), ' '),
+                            '\s+',
+                            ' ',
+                            'g'
+                        )
+                    )
+                ),
+                'ąćęłńóśźżĄĆĘŁŃÓŚŹŻ',
+                'acelnoszzacelnoszz'
+            ),
+            '\s*\(\d+\)$',
+            ''
+        )
 ),
 ranked AS (
     SELECT
@@ -135,29 +229,25 @@ WHERE lp.user_id = r.user_id
   AND lp.list_name = r.list_name
   AND r.rank > 1;
 
-WITH mapping (source_name, canonical_name) AS (
-    VALUES
-        ('zapisane miejsca', 'Ważne miejsca'),
-        ('saved places', 'Ważne miejsca'),
-        ('starred places', 'Ważne miejsca'),
-        ('miejsca oznaczone gwiazdką', 'Ważne miejsca'),
-        ('ważne miejsca', 'Ważne miejsca'),
-        ('chcę odwiedzić', 'Chcę odwiedzić'),
-        ('chce odwiedzic', 'Chcę odwiedzić'),
-        ('want to go', 'Chcę odwiedzić'),
-        ('ulubione miejsca', 'Ulubione miejsca'),
-        ('ulubione', 'Ulubione miejsca'),
-        ('favorite places', 'Ulubione miejsca'),
-        ('favourite places', 'Ulubione miejsca'),
-        ('favorite', 'Ulubione miejsca'),
-        ('favourite', 'Ulubione miejsca'),
-        ('favorites', 'Ulubione miejsca'),
-        ('favourites', 'Ulubione miejsca'),
-        ('google reviews', 'Moje opinie z Google Maps'),
-        ('moje opinie z google maps', 'Moje opinie z Google Maps')
-)
 UPDATE list_preferences lp
 SET list_name = m.canonical_name
-FROM mapping m
-WHERE m.source_name = regexp_replace(lower(btrim(lp.list_name)), '\s*\(\d+\)$', '')
+FROM canonical_list_name_map m
+WHERE m.source_name = regexp_replace(
+          translate(
+              lower(
+                  btrim(
+                      regexp_replace(
+                          replace(replace(lp.list_name, chr(160), ' '), chr(8239), ' '),
+                          '\s+',
+                          ' ',
+                          'g'
+                      )
+                  )
+              ),
+              'ąćęłńóśźżĄĆĘŁŃÓŚŹŻ',
+              'acelnoszzacelnoszz'
+          ),
+          '\s*\(\d+\)$',
+          ''
+      )
   AND lp.list_name IS DISTINCT FROM m.canonical_name;

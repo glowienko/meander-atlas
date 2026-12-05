@@ -44,6 +44,19 @@ class JdbcListPreferenceRepository implements ListPreferenceRepository {
     }
 
     @Override
+    public void ensureDefault(UserId userId, String listName) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO list_preferences (user_id, list_name, color_hex, hidden, updated_at)
+                VALUES (CAST(:userId AS uuid), :listName, NULL, FALSE, now())
+                ON CONFLICT (user_id, list_name) DO NOTHING
+                """,
+                new MapSqlParameterSource()
+                        .addValue("userId", userId.value())
+                        .addValue("listName", listName));
+    }
+
+    @Override
     public void deleteByListName(UserId userId, String listName) {
         jdbcTemplate.update(
                 """
