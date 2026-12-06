@@ -7,10 +7,8 @@ import com.meanderatlas.atlas.UpdatePlaceListsRequest;
 import com.meanderatlas.atlas.domain.lists.ListPreferenceRepository;
 import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
 import com.meanderatlas.atlas.domain.places.PlaceListMembershipTarget;
-import com.meanderatlas.atlas.domain.places.StoredMembership;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.DerivedRole;
-import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
 import java.util.List;
@@ -59,20 +57,19 @@ public class UpdatePlaceLists {
                         .toList();
 
         List<String> previousListNames =
-                placeRepository.findMembershipsForPlace(userId, placeId).stream()
-                        .filter(membership -> membership.listKind() != ListKind.REVIEW)
-                        .map(StoredMembership::listName)
-                        .toList();
+                placeRepository.findNonReviewListNamesForPlaces(userId, List.of(placeId));
 
         placeRepository.replaceNonReviewMemberships(userId, placeId, deduplicatedTargets);
         Set<String> targetListNames =
                 deduplicatedTargets.stream()
                         .map(PlaceListMembershipTarget::listName)
                         .collect(Collectors.toUnmodifiableSet());
-        previousListNames.stream()
-                .filter(listName -> !targetListNames.contains(listName))
-                .filter(listName -> placeRepository.findPlaceIdsInList(userId, listName).isEmpty())
-                .forEach(listName -> listPreferenceRepository.ensureDefault(userId, listName));
+        BulkAssignPlacesToList.preserveEmptiedLists(
+                placeRepository,
+                listPreferenceRepository,
+                userId,
+                previousListNames,
+                targetListNames);
 
         DerivedRole derivedRole = placeRepository.recomputeDerivedRole(userId, placeId);
         List<PlaceMembershipView> memberships =

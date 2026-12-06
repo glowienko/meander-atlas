@@ -21,7 +21,6 @@ public final class TakeoutCsvParser {
 
     private static final int NOT_FOUND = -1;
     private static final String CSV_EXTENSION = ".csv";
-    private static final Pattern DUPLICATE_SUFFIX_PATTERN = Pattern.compile("\\s*\\(\\d+\\)$");
     private static final Set<String> TITLE_HEADERS = Set.of("title", "tytul");
     private static final Set<String> NOTE_HEADERS = Set.of("note", "notatka");
     private static final Set<String> URL_HEADERS = Set.of("url");
@@ -145,8 +144,7 @@ public final class TakeoutCsvParser {
     }
 
     private static String canonicalBaseName(String fileNameOrListName) {
-        String folded = TextNormalizer.normalizeFolded(extractListName(fileNameOrListName));
-        return DUPLICATE_SUFFIX_PATTERN.matcher(folded).replaceFirst("").trim();
+        return CanonicalListName.foldedKey(extractListName(fileNameOrListName));
     }
 
     private static @Nullable String fieldAt(List<String> row, int index) {

@@ -54,9 +54,10 @@ class CanonicalizeListNamesMigrationTest implements PostgisContainer {
         insertMembership(PLACE_B, "Saved places (2)", "STARRED", null, null, null);
         insertMembership(PLACE_B, "Zapisane miejsca", "CUSTOM", null, "bucket-list", SAVED_AT);
         insertMembership(PLACE_C, "Wazne miejsca", "STARRED", null, null, null);
+        insertMembership(PLACE_C, "Waz\u0307ne miejsca", "CUSTOM", null, null, null);
         insertMembership(PLACE_C, "Miejsca oznaczone gwiazdką", "STARRED", null, null, null);
-        insertPreference("Want to go", "#AA3344", true);
-        insertPreference("Chcę odwiedzić", null, false);
+        insertPreference("Want to go", "#AA3344", false);
+        insertPreference("Chcę odwiedzić", null, true);
         insertPreference("Saved places (2)", null, false);
         PostgisContainer.migrateSchema(dataSource, schema, "latest");
     }
@@ -66,19 +67,22 @@ class CanonicalizeListNamesMigrationTest implements PostgisContainer {
         assertThat(listNames(PLACE_A))
                 .containsExactlyInAnyOrder(CanonicalListName.WANT_TO_GO, CanonicalListName.REVIEWS);
 
-        assertThat(listKind(PLACE_A, CanonicalListName.WANT_TO_GO)).isEqualTo("WANT_TO_GO");
-        assertThat(listKind(PLACE_A, CanonicalListName.REVIEWS)).isEqualTo("REVIEW");
-        assertThat(note(PLACE_A, CanonicalListName.WANT_TO_GO))
-                .isEqualTo("note from the English file");
+        Map<String, @Nullable Object> wantToGo =
+                membershipRow(PLACE_A, CanonicalListName.WANT_TO_GO);
+        assertThat(wantToGo.get("list_kind")).isEqualTo("WANT_TO_GO");
+        assertThat(wantToGo.get("note")).isEqualTo("note from the English file");
+        assertThat(membershipRow(PLACE_A, CanonicalListName.REVIEWS).get("list_kind"))
+                .isEqualTo("REVIEW");
     }
 
     @Test
     void keepsTheStrongestKindAndFillsMissingMetadataFromTheMergedRow() {
         assertThat(listNames(PLACE_B)).containsExactly(CanonicalListName.IMPORTANT_PLACES);
-        assertThat(listKind(PLACE_B, CanonicalListName.IMPORTANT_PLACES)).isEqualTo("STARRED");
-        assertThat(tags(PLACE_B, CanonicalListName.IMPORTANT_PLACES)).isEqualTo("bucket-list");
-        assertThat(savedAt(PLACE_B, CanonicalListName.IMPORTANT_PLACES))
-                .isEqualTo(Timestamp.from(SAVED_AT));
+        Map<String, @Nullable Object> row =
+                membershipRow(PLACE_B, CanonicalListName.IMPORTANT_PLACES);
+        assertThat(row.get("list_kind")).isEqualTo("STARRED");
+        assertThat(row.get("tags")).isEqualTo("bucket-list");
+        assertThat(row.get("saved_at")).isEqualTo(Timestamp.from(SAVED_AT));
     }
 
     @Test
@@ -132,52 +136,15 @@ class CanonicalizeListNamesMigrationTest implements PostgisContainer {
                 String.class);
     }
 
-    private static @Nullable String listKind(UUID placeId, String listName) {
-        return jdbc.queryForObject(
+    private static Map<String, @Nullable Object> membershipRow(UUID placeId, String listName) {
+        return jdbc.queryForMap(
                 """
-                SELECT list_kind
+                SELECT list_kind, note, tags, saved_at
                 FROM place_memberships
                 WHERE place_id = :placeId
                   AND list_name = :listName
                 """,
-                Map.of("placeId", placeId, "listName", listName),
-                String.class);
-    }
-
-    private static @Nullable String note(UUID placeId, String listName) {
-        return jdbc.queryForObject(
-                """
-                SELECT note
-                FROM place_memberships
-                WHERE place_id = :placeId
-                  AND list_name = :listName
-                """,
-                Map.of("placeId", placeId, "listName", listName),
-                String.class);
-    }
-
-    private static @Nullable String tags(UUID placeId, String listName) {
-        return jdbc.queryForObject(
-                """
-                SELECT tags
-                FROM place_memberships
-                WHERE place_id = :placeId
-                  AND list_name = :listName
-                """,
-                Map.of("placeId", placeId, "listName", listName),
-                String.class);
-    }
-
-    private static @Nullable Object savedAt(UUID placeId, String listName) {
-        return jdbc.queryForObject(
-                """
-                SELECT saved_at
-                FROM place_memberships
-                WHERE place_id = :placeId
-                  AND list_name = :listName
-                """,
-                Map.of("placeId", placeId, "listName", listName),
-                Object.class);
+                Map.of("placeId", placeId, "listName", listName));
     }
 
     private static void insertPlace(UUID id, String name) {

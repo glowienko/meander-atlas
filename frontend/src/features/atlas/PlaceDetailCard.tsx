@@ -327,7 +327,7 @@ export function PlaceDetailCard({
                   <span aria-hidden="true" className="text-atlas-accent/60">
                     “
                   </span>
-                  {membership.note ?? "Ten eksport nie zawiera tekstu opinii."}
+                  {membership.note?.trim() || "Ten eksport nie zawiera tekstu opinii."}
                   <span aria-hidden="true" className="text-atlas-accent/60">
                     ”
                   </span>

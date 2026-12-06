@@ -11,6 +11,7 @@ import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,15 +56,28 @@ public class BulkAssignPlacesToList {
         placeRepository.bulkUpsertMemberships(userId, distinctPlaceIds, targetListName, targetKind);
         placeRepository.recomputeDerivedRoles(userId, distinctPlaceIds);
         if (removedCount > 0) {
-            movedListNames.stream()
-                    .filter(listName -> !listName.equals(targetListName))
-                    .filter(listName ->
-                            placeRepository.findPlaceIdsInList(userId, listName).isEmpty())
-                    .forEach(listName -> listPreferenceRepository.ensureDefault(userId, listName));
+            preserveEmptiedLists(
+                    placeRepository,
+                    listPreferenceRepository,
+                    userId,
+                    movedListNames,
+                    Set.of(targetListName));
         }
 
         return new BulkAssignListResultView(
                 distinctPlaceIds.size(), removedCount, targetListName, targetKind);
+    }
+
+    static void preserveEmptiedLists(
+            AtlasPlaceRepository placeRepository,
+            ListPreferenceRepository listPreferenceRepository,
+            UserId userId,
+            List<String> candidateListNames,
+            Set<String> keptListNames) {
+        candidateListNames.stream()
+                .filter(listName -> !keptListNames.contains(listName))
+                .filter(listName -> placeRepository.findPlaceIdsInList(userId, listName).isEmpty())
+                .forEach(listName -> listPreferenceRepository.ensureDefault(userId, listName));
     }
 
     static ListKind resolveEditableListKind(@Nullable ListKind rawKind) {

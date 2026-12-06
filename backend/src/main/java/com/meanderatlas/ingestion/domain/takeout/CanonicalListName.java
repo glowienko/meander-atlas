@@ -58,7 +58,7 @@ public final class CanonicalListName {
         return Optional.ofNullable(KIND_BY_CANONICAL_NAME.get(listName));
     }
 
-    private static String foldedKey(String rawName) {
+    static String foldedKey(String rawName) {
         return DUPLICATE_SUFFIX_PATTERN
                 .matcher(TextNormalizer.normalizeFolded(rawName))
                 .replaceFirst("")
