@@ -28,6 +28,7 @@ import { AtlasOmnibox } from "./features/atlas/AtlasOmnibox";
 import { BrandMarkButton } from "./features/atlas/BrandMarkButton";
 import { CityFocusPill, type FocusedCity } from "./features/atlas/CityFocusPill";
 import { ListAssignActionBar } from "./features/atlas/ListAssignActionBar";
+import { filterableListFacets } from "./features/atlas/listFilters";
 import { MapLegend } from "./features/atlas/MapLegend";
 import {
   boundsOfPlaces,
@@ -139,6 +140,30 @@ function useMeasuredHeaderOffset(headerRef: RefObject<HTMLElement | null>): numb
     };
   }, [headerRef]);
   return offset;
+}
+
+function useListFacetsForFiltering(
+  statsQuery: ReturnType<typeof useAtlasQueriesBundle>["statsQuery"],
+  setViewState: ReturnType<typeof useAtlasViewState>[1],
+): readonly ListFacetView[] {
+  const listFacets = statsQuery.data?.lists ?? NO_LIST_FACETS;
+  const statsLoaded = statsQuery.isSuccess;
+  const filterableListNames = useMemo(
+    () => new Set(filterableListFacets(listFacets).map((facet) => facet.listName)),
+    [listFacets],
+  );
+
+  useEffect(() => {
+    if (!statsLoaded) {
+      return;
+    }
+    setViewState((previous) => {
+      const kept = previous.lists.filter((listName) => filterableListNames.has(listName));
+      return kept.length === previous.lists.length ? previous : { ...previous, lists: kept };
+    });
+  }, [filterableListNames, statsLoaded, setViewState]);
+
+  return listFacets;
 }
 
 function withSelectedPlace(
@@ -589,8 +614,7 @@ function AtlasShell() {
   const visits = useVisitActions(notify);
   const listActions = useListActions(notify);
   const preferences = useUpdateListPreference();
-  const listFacets = statsQuery.data?.lists ?? NO_LIST_FACETS;
-
+  const listFacets = useListFacetsForFiltering(statsQuery, setViewState);
   const places = placesQuery.data?.places ?? NO_PLACES;
   const dossierPlaces = dossierQuery.data?.places ?? NO_PLACES;
   const activePlaceId = selection?.id ?? pendingPlaceId;

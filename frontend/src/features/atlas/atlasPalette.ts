@@ -19,17 +19,21 @@ export const STATUS_TEXT_COLORS: Readonly<Record<VisitStatus, string>> = {
 };
 
 export const LIST_COLORS: readonly string[] = [
-  "#1d5b4c",
-  "#8c3b5a",
-  SLATE_TEAL,
-  "#7a4b12",
-  "#4a4e8c",
-  "#5c6b1f",
-  "#8a5a44",
-  "#2f6b7e",
+  "#2E7D32",
+  "#C2185B",
+  "#0277BD",
+  "#C77700",
+  "#7B1FA2",
+  "#D84315",
+  "#00897B",
+  "#AD1457",
+  "#3949AB",
+  "#6A8E00",
+  "#5D4037",
+  "#455A64",
 ];
 
-export const LIST_FALLBACK_COLOR = "#1d5b4c";
+export const LIST_FALLBACK_COLOR = "#2E7D32";
 
 export const CATEGORY_COLORS: Readonly<Record<PlaceCategory, string>> = {
   RESTAURANT: "#a34a2a",

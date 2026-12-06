@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meanderatlas.PostgisContainer;
+import com.meanderatlas.ingestion.domain.takeout.CanonicalListName;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,7 +41,7 @@ class UnifyListsPerUserMigrationTest implements PostgisContainer {
                 .containsExactlyInAnyOrder(
                         Map.entry("Tie Break", "CUSTOM"),
                         Map.entry("Nulls Last", "CUSTOM"),
-                        Map.entry("Want to go", "STARRED"),
+                        Map.entry(CanonicalListName.WANT_TO_GO, "STARRED"),
                         Map.entry("Starred", "FAVORITE"));
         assertThat(
                         jdbc.queryForObject(
@@ -96,12 +97,17 @@ class UnifyListsPerUserMigrationTest implements PostgisContainer {
                                 INSERT INTO place_memberships
                                     (id, place_id, user_id, list_name, list_kind)
                                 VALUES
-                                    (:id, :placeId, :userId, 'Want to go', 'CUSTOM')
+                                    (:id, :placeId, :userId, :listName, 'CUSTOM')
                                 """,
                                 Map.of(
-                                        "id", UUID.randomUUID(),
-                                        "placeId", PLACE_ID,
-                                        "userId", USER_ID)))
+                                        "id",
+                                        UUID.randomUUID(),
+                                        "placeId",
+                                        PLACE_ID,
+                                        "userId",
+                                        USER_ID,
+                                        "listName",
+                                        CanonicalListName.WANT_TO_GO)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -201,9 +207,9 @@ class UnifyListsPerUserMigrationTest implements PostgisContainer {
                         SELECT color_hex
                         FROM list_preferences
                         WHERE user_id = :userId
-                          AND list_name = 'Want to go'
+                          AND list_name = :listName
                         """,
-                        Map.of("userId", USER_ID),
+                        Map.of("userId", USER_ID, "listName", CanonicalListName.WANT_TO_GO),
                         String.class));
     }
 

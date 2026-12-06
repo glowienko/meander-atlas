@@ -39,7 +39,8 @@ class ManagePlaceListsTest {
         repo.upsertMembership(
                 USER_ID, hotelId, "Want to go", ListKind.WANT_TO_GO, null, null, null, null);
 
-        BulkAssignPlacesToList useCase = new BulkAssignPlacesToList(repo, () -> USER_ID);
+        BulkAssignPlacesToList useCase =
+                new BulkAssignPlacesToList(repo, (userId, preference) -> {}, () -> USER_ID);
 
         BulkAssignListResultView added =
                 useCase.execute(
@@ -97,7 +98,8 @@ class ManagePlaceListsTest {
         repo.upsertMembership(
                 USER_ID, placeId, "Reviews", ListKind.REVIEW, "Nice", null, null, null);
 
-        UpdatePlaceLists useCase = new UpdatePlaceLists(repo, () -> USER_ID);
+        UpdatePlaceLists useCase =
+                new UpdatePlaceLists(repo, (userId, preference) -> {}, () -> USER_ID);
         PlaceListsStateView updated =
                 useCase.execute(
                         placeId.value(),

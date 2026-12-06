@@ -7,6 +7,7 @@ import com.meanderatlas.ingestion.domain.TextNormalizer;
 import com.meanderatlas.ingestion.domain.TitleCoordinateParser;
 import com.meanderatlas.ingestion.domain.classification.PlaceCategoryClassifier;
 import com.meanderatlas.ingestion.domain.classification.PlaceClassification;
+import com.meanderatlas.ingestion.domain.takeout.CanonicalListName;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.ListKind;
@@ -32,7 +33,6 @@ record ImportedPlaceDraft(
         @Nullable Instant visitedAt) {
 
     static final String LIST_NAME_SAVED_DEFAULT = "Saved Places";
-    private static final String LIST_NAME_REVIEWS = "Google Reviews";
     private static final String FALLBACK_REVIEW_NAME = "Reviewed place";
 
     static ImportedPlaceDraft review(
@@ -48,7 +48,7 @@ record ImportedPlaceDraft(
                 canonicalName,
                 url,
                 cid,
-                LIST_NAME_REVIEWS,
+                CanonicalListName.REVIEWS,
                 ListKind.REVIEW,
                 reviewText,
                 null,
@@ -74,7 +74,7 @@ record ImportedPlaceDraft(
                 canonicalTitle,
                 url,
                 cid,
-                listName,
+                CanonicalListName.canonicalize(listName),
                 listKind,
                 note,
                 tags,

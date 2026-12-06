@@ -40,18 +40,20 @@ interface FilterSelectProps {
   testId: string;
   ariaLabel: string;
   emptyLabel: string;
+  hint: string;
   value: string;
   options: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
 }
 
 const FIELD_CLASS =
-  "h-7 cursor-pointer rounded-full border border-atlas-border bg-white/75 px-2.5 text-[12.5px] text-atlas-ink outline-none focus:border-atlas-accent";
+  "h-7 cursor-pointer rounded-full border border-atlas-border bg-white/75 px-2 text-[12.5px] text-atlas-ink outline-none focus:border-atlas-accent";
 
 function FilterSelect({
   testId,
   ariaLabel,
   emptyLabel,
+  hint,
   value,
   options,
   onChange,
@@ -60,6 +62,7 @@ function FilterSelect({
     <select
       data-testid={testId}
       aria-label={ariaLabel}
+      title={hint}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={FIELD_CLASS}
@@ -102,9 +105,9 @@ export function AtlasFilterBar({
   return (
     <div
       data-testid="atlas-filter-bar"
-      className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-atlas-border bg-atlas-surface px-2.5 py-1 text-[12.5px] shadow-sm backdrop-blur-md"
+      className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 rounded-2xl border border-atlas-border bg-atlas-surface px-2 py-1 text-[12.5px] shadow-sm backdrop-blur-md"
     >
-      <span className="hidden items-center gap-1 pr-0.5 text-[11px] font-semibold tracking-wide text-atlas-muted uppercase md:inline-flex">
+      <span className="hidden items-center gap-1 pr-0.5 text-[11px] font-semibold tracking-wide text-atlas-muted uppercase 2xl:inline-flex">
         <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
         Filter pins
       </span>
@@ -121,7 +124,7 @@ export function AtlasFilterBar({
           placeholder="Filter by name or note…"
           value={viewState.q}
           onChange={(e) => onChange({ ...viewState, q: e.target.value })}
-          className={`${FIELD_CLASS} w-40 pl-7 sm:w-44`}
+          className={`${FIELD_CLASS} w-32 pl-7 sm:w-36`}
         />
       </label>
 
@@ -129,6 +132,7 @@ export function AtlasFilterBar({
         testId="filter-status"
         ariaLabel="Filter by visit status"
         emptyLabel="All statuses"
+        hint="Visit state: visited, unvisited, or needs triage"
         value={viewState.visitStatus}
         options={VISIT_STATUS_OPTIONS}
         onChange={(value) => onChange({ ...viewState, visitStatus: value as VisitStatusFilter })}
@@ -138,6 +142,7 @@ export function AtlasFilterBar({
         testId="filter-role"
         ariaLabel="Filter by derived role"
         emptyLabel="All roles"
+        hint="Role: must-see somewhere, favorite, backlog, or visited"
         value={viewState.derivedRole}
         options={DERIVED_ROLE_OPTIONS}
         onChange={(value) => onChange({ ...viewState, derivedRole: value as DerivedRoleFilter })}
@@ -147,6 +152,7 @@ export function AtlasFilterBar({
         testId="filter-category"
         ariaLabel="Filter by category"
         emptyLabel="All categories"
+        hint="Place category filter — pick any number of categories"
         options={categoryOptions(categoryStats)}
         selected={viewState.categories}
         onChange={(values) => onChange({ ...viewState, categories: values as PlaceCategory[] })}
@@ -156,6 +162,7 @@ export function AtlasFilterBar({
         testId="filter-list"
         ariaLabel="Filter by list"
         emptyLabel="All lists"
+        hint="Saved-list membership filter — pick any number of lists"
         options={listFilterOptions(lists)}
         selected={viewState.lists}
         onChange={(values) => onChange({ ...viewState, lists: values })}

@@ -21,7 +21,6 @@ public final class TakeoutCsvParser {
 
     private static final int NOT_FOUND = -1;
     private static final String CSV_EXTENSION = ".csv";
-    private static final Pattern DUPLICATE_SUFFIX_PATTERN = Pattern.compile("\\s*\\(\\d+\\)$");
     private static final Set<String> TITLE_HEADERS = Set.of("title", "tytul");
     private static final Set<String> NOTE_HEADERS = Set.of("note", "notatka");
     private static final Set<String> URL_HEADERS = Set.of("url");
@@ -29,21 +28,6 @@ public final class TakeoutCsvParser {
     private static final Set<String> COMMENT_HEADERS = Set.of("comment", "skomentuj", "komentarz");
     private static final Set<String> NON_MAPS_CSV_BASES =
             Set.of("obrazy", "images", "saved images", "zapisane obrazy", "linki", "links");
-    private static final Set<String> WANT_TO_GO_NAMES = Set.of("want to go", "chce odwiedzic");
-    private static final Set<String> FAVORITE_NAMES =
-            Set.of(
-                    "favorite places",
-                    "favourite places",
-                    "favorites",
-                    "favourites",
-                    "ulubione miejsca",
-                    "ulubione");
-    private static final Set<String> STARRED_NAMES =
-            Set.of(
-                    "starred places",
-                    "miejsca oznaczone gwiazdka",
-                    "zapisane miejsca",
-                    "saved places");
     private static final Pattern GOOGLE_MAPS_URL_PATTERN =
             Pattern.compile(
                     "^https?://(?:(?:www\\.)?google\\.[a-z.]+/maps(?:[/?#].*)?|"
@@ -90,17 +74,8 @@ public final class TakeoutCsvParser {
 
     public static ListKind classifyListKind(String fileNameOrListName) {
         Objects.requireNonNull(fileNameOrListName, "fileNameOrListName must not be null");
-        String canonical = canonicalBaseName(fileNameOrListName);
-        if (WANT_TO_GO_NAMES.contains(canonical)) {
-            return ListKind.WANT_TO_GO;
-        }
-        if (FAVORITE_NAMES.contains(canonical)) {
-            return ListKind.FAVORITE;
-        }
-        if (STARRED_NAMES.contains(canonical)) {
-            return ListKind.STARRED;
-        }
-        return ListKind.CUSTOM;
+        String canonicalName = CanonicalListName.canonicalize(extractListName(fileNameOrListName));
+        return CanonicalListName.kindOf(canonicalName).orElse(ListKind.CUSTOM);
     }
 
     private static Optional<ParsedSavedCsvRow> parseDataRow(
@@ -169,8 +144,7 @@ public final class TakeoutCsvParser {
     }
 
     private static String canonicalBaseName(String fileNameOrListName) {
-        String folded = TextNormalizer.normalizeFolded(extractListName(fileNameOrListName));
-        return DUPLICATE_SUFFIX_PATTERN.matcher(folded).replaceFirst("").trim();
+        return CanonicalListName.foldedKey(extractListName(fileNameOrListName));
     }
 
     private static @Nullable String fieldAt(List<String> row, int index) {

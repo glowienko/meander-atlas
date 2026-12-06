@@ -88,7 +88,10 @@ describe("AtlasFilterBar multi-select popovers", () => {
         onClear={vi.fn()}
       />,
     );
-    expect(screen.getByTestId("filter-category")).toHaveTextContent("2 selected");
+    const categoryTrigger = screen.getByTestId("filter-category");
+    expect(categoryTrigger).toHaveTextContent("Landmarks +1");
+    expect(categoryTrigger).toHaveAttribute("aria-label", "Filter by category: Landmarks, Museums");
+    expect(categoryTrigger).toHaveAttribute("title", "Landmarks, Museums");
   });
 
   it("toggles the color-by mode", () => {
@@ -109,11 +112,11 @@ describe("AtlasFilterBar multi-select popovers", () => {
     const panel = screen.getByTestId("list-preferences-panel");
     expect(within(panel).getByTestId("preference-row-Secret Plans")).toBeVisible();
 
-    fireEvent.click(within(panel).getByTestId("preference-color-Starred-8c3b5a"));
+    fireEvent.click(within(panel).getByTestId("preference-color-Starred-C2185B"));
     expect(onUpdatePreference).toHaveBeenCalledWith(
       expect.objectContaining({
         listName: "Starred",
-        colorHex: "#8c3b5a",
+        colorHex: "#C2185B",
         hidden: false,
       }),
     );

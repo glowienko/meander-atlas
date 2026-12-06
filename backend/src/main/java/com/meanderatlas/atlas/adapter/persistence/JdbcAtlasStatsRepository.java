@@ -279,22 +279,31 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
         List<AtlasStats.ListCount> lists =
                 jdbcTemplate.query(
                         """
+                        WITH mapped_counts AS (
+                            SELECT
+                                pm.list_name,
+                                (ARRAY_AGG(pm.list_kind ORDER BY %s DESC))[1] AS list_kind,
+                                COUNT(pm.place_id)::int AS place_count
+                            FROM place_memberships pm
+                            JOIN places p ON p.id = pm.place_id
+                            WHERE pm.user_id = :userId
+                              AND p.user_id = :userId
+                              AND p.geom IS NOT NULL
+                            GROUP BY pm.list_name
+                        )
                         SELECT
-                            pm.list_name,
-                            (ARRAY_AGG(pm.list_kind ORDER BY %s DESC))[1] AS list_kind,
-                            COUNT(*)::int AS place_count,
+                            COALESCE(mc.list_name, lp.list_name) AS list_name,
+                            COALESCE(mc.list_kind, 'CUSTOM') AS list_kind,
+                            COALESCE(mc.place_count, 0) AS place_count,
                             lp.color_hex,
                             COALESCE(lp.hidden, FALSE) AS hidden
-                        FROM place_memberships pm
-                        JOIN places p ON p.id = pm.place_id
-                        LEFT JOIN list_preferences lp
-                          ON lp.user_id = pm.user_id
-                         AND lp.list_name = pm.list_name
-                        WHERE pm.user_id = :userId
-                          AND p.user_id = :userId
-                          AND p.geom IS NOT NULL
-                        GROUP BY pm.list_name, lp.color_hex, lp.hidden
-                        ORDER BY place_count DESC, pm.list_name ASC
+                        FROM mapped_counts mc
+                        FULL OUTER JOIN (
+                            SELECT list_name, color_hex, hidden
+                            FROM list_preferences
+                            WHERE user_id = :userId
+                        ) lp ON lp.list_name = mc.list_name
+                        ORDER BY place_count DESC, list_name ASC
                         """
                                 .formatted(ListKindRankSql.rankOf("pm.list_kind")),
                         Map.of("userId", userId.value()),

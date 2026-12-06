@@ -4,6 +4,7 @@ import com.meanderatlas.atlas.PlaceListEntryRequest;
 import com.meanderatlas.atlas.PlaceListsStateView;
 import com.meanderatlas.atlas.PlaceMembershipView;
 import com.meanderatlas.atlas.UpdatePlaceListsRequest;
+import com.meanderatlas.atlas.domain.lists.ListPreferenceRepository;
 import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
 import com.meanderatlas.atlas.domain.places.PlaceListMembershipTarget;
 import com.meanderatlas.shared.CurrentUserProvider;
@@ -12,6 +13,7 @@ import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -22,11 +24,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class UpdatePlaceLists {
 
     private final AtlasPlaceRepository placeRepository;
+    private final ListPreferenceRepository listPreferenceRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public UpdatePlaceLists(
-            AtlasPlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
+            AtlasPlaceRepository placeRepository,
+            ListPreferenceRepository listPreferenceRepository,
+            CurrentUserProvider currentUserProvider) {
         this.placeRepository = placeRepository;
+        this.listPreferenceRepository = listPreferenceRepository;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -50,7 +56,21 @@ public class UpdatePlaceLists {
                         .stream()
                         .toList();
 
+        List<String> previousListNames =
+                placeRepository.findNonReviewListNamesForPlaces(userId, List.of(placeId));
+
         placeRepository.replaceNonReviewMemberships(userId, placeId, deduplicatedTargets);
+        Set<String> targetListNames =
+                deduplicatedTargets.stream()
+                        .map(PlaceListMembershipTarget::listName)
+                        .collect(Collectors.toUnmodifiableSet());
+        BulkAssignPlacesToList.preserveEmptiedLists(
+                placeRepository,
+                listPreferenceRepository,
+                userId,
+                previousListNames,
+                targetListNames);
+
         DerivedRole derivedRole = placeRepository.recomputeDerivedRole(userId, placeId);
         List<PlaceMembershipView> memberships =
                 placeRepository.findMembershipsForPlace(userId, placeId).stream()

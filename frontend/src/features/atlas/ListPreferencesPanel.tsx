@@ -190,7 +190,7 @@ function ListPreferenceRow({
         />
         <span className="min-w-0 flex-1 truncate font-medium text-atlas-ink">{facet.listName}</span>
         <span className="shrink-0 text-[11px] tabular-nums text-atlas-muted">
-          {facet.placeCount}
+          <span data-testid={`preference-count-${rowId}`}>{facet.placeCount}</span>
         </span>
         <button
           type="button"

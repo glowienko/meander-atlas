@@ -20,6 +20,7 @@ import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
 import com.meanderatlas.ingestion.domain.FixtureArchiveSupport;
 import com.meanderatlas.ingestion.domain.TakeoutTestData;
 import com.meanderatlas.ingestion.domain.TakeoutTestData.SavedPlaceFixture;
+import com.meanderatlas.ingestion.domain.takeout.CanonicalListName;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.DerivedRole;
@@ -500,7 +501,10 @@ class LocalImportE2eTest implements PostgisContainer {
         assertThat(summary.totalCsvCidMatched()).isEqualTo(4);
 
         assertThat(fetchAllPlaces(client)).hasSize(3);
-        assertSingleListFacet(client, "Want to go", ListKind.WANT_TO_GO, 3);
+        assertSingleListFacet(client, CanonicalListName.WANT_TO_GO, ListKind.WANT_TO_GO, 3);
+        assertThat(storedListNames())
+                .containsExactlyInAnyOrder(
+                        CanonicalListName.WANT_TO_GO, CanonicalListName.IMPORTANT_PLACES);
 
         Integer duplicateMemberships =
                 jdbc.queryForObject(
@@ -524,9 +528,9 @@ class LocalImportE2eTest implements PostgisContainer {
                         SELECT COUNT(*)::int
                         FROM place_memberships
                         WHERE user_id = :userId
-                          AND list_name = 'Want to go'
+                          AND list_name = :listName
                         """,
-                        Map.of("userId", USER_ID),
+                        Map.of("userId", USER_ID, "listName", CanonicalListName.WANT_TO_GO),
                         Integer.class);
         assertThat(wantToGoMemberships).isEqualTo(3);
 
@@ -561,9 +565,12 @@ class LocalImportE2eTest implements PostgisContainer {
                 SET list_kind = 'STARRED'
                 WHERE user_id = :userId
                   AND place_id = :placeId
-                  AND list_name = 'Want to go'
+                  AND list_name = :listName
                 """,
-                Map.of("userId", USER_ID, "placeId", sharedPlaceId));
+                Map.of(
+                        "userId", USER_ID,
+                        "placeId", sharedPlaceId,
+                        "listName", CanonicalListName.WANT_TO_GO));
 
         LocalImportSummaryView forcedRun =
                 client.post()
@@ -571,7 +578,7 @@ class LocalImportE2eTest implements PostgisContainer {
                         .retrieve()
                         .body(LocalImportSummaryView.class);
         assertThat(forcedRun).isNotNull();
-        assertSingleListFacet(client, "Want to go", ListKind.STARRED, 3);
+        assertSingleListFacet(client, CanonicalListName.WANT_TO_GO, ListKind.STARRED, 3);
 
         PlaceListsStateView downgraded =
                 client.put()
@@ -580,11 +587,12 @@ class LocalImportE2eTest implements PostgisContainer {
                                 new UpdatePlaceListsRequest(
                                         List.of(
                                                 new PlaceListEntryRequest(
-                                                        "Want to go", ListKind.CUSTOM))))
+                                                        CanonicalListName.WANT_TO_GO,
+                                                        ListKind.CUSTOM))))
                         .retrieve()
                         .body(PlaceListsStateView.class);
         assertThat(downgraded).isNotNull();
-        assertThat(membershipKind(sharedPlaceId, "Want to go")).isEqualTo("CUSTOM");
+        assertThat(membershipKind(sharedPlaceId, CanonicalListName.WANT_TO_GO)).isEqualTo("CUSTOM");
 
         LocalImportSummaryView reimportAfterDowngrade =
                 client.post()
@@ -592,8 +600,21 @@ class LocalImportE2eTest implements PostgisContainer {
                         .retrieve()
                         .body(LocalImportSummaryView.class);
         assertThat(reimportAfterDowngrade).isNotNull();
-        assertThat(membershipKind(sharedPlaceId, "Want to go")).isEqualTo("WANT_TO_GO");
-        assertSingleListFacet(client, "Want to go", ListKind.WANT_TO_GO, 3);
+        assertThat(membershipKind(sharedPlaceId, CanonicalListName.WANT_TO_GO))
+                .isEqualTo("WANT_TO_GO");
+        assertSingleListFacet(client, CanonicalListName.WANT_TO_GO, ListKind.WANT_TO_GO, 3);
+    }
+
+    private List<@Nullable String> storedListNames() {
+        return jdbc.queryForList(
+                """
+                SELECT DISTINCT list_name
+                FROM place_memberships
+                WHERE user_id = :userId
+                ORDER BY list_name
+                """,
+                Map.of("userId", USER_ID),
+                String.class);
     }
 
     private @Nullable String membershipKind(UUID placeId, String listName) {
@@ -689,7 +710,7 @@ class LocalImportE2eTest implements PostgisContainer {
         assertThat(seeded.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
-    private static void verifyPersonalInitialImport(RestClient client) {
+    private void verifyPersonalInitialImport(RestClient client) {
         LocalImportSummaryView summary =
                 client.post()
                         .uri("/api/v1/imports/local")
@@ -710,6 +731,12 @@ class LocalImportE2eTest implements PostgisContainer {
         assertThat(personal.timelineMarkedTriage()).isZero();
         assertThat(personal.timelineUnmatched()).isEqualTo(5);
         assertThat(personal.timelineSkippedVisits()).isZero();
+        assertThat(storedListNames())
+                .isSubsetOf(
+                        CanonicalListName.IMPORTANT_PLACES,
+                        CanonicalListName.WANT_TO_GO,
+                        CanonicalListName.FAVORITES,
+                        CanonicalListName.REVIEWS);
     }
 
     private void verifyImportStatusEndpoint(RestClient client) {

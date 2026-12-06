@@ -6,6 +6,25 @@ interface ErrorMonitor {
   assertClean: () => void;
 }
 
+async function assertOverlaysFitViewport(page: Page, width: number) {
+  const headerBox = await page.locator("header").boundingBox();
+  expect(headerBox).not.toBeNull();
+  expect(headerBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((headerBox?.x ?? 0) + (headerBox?.width ?? 0)).toBeLessThanOrEqual(width + 1);
+  const filterBarBox = await page.getByTestId("atlas-filter-bar").boundingBox();
+  expect(filterBarBox).not.toBeNull();
+  expect(filterBarBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((filterBarBox?.x ?? 0) + (filterBarBox?.width ?? 0)).toBeLessThanOrEqual(width + 1);
+  if (width >= 1280) {
+    expect(filterBarBox?.height ?? Number.POSITIVE_INFINITY).toBeLessThan(48);
+  }
+  await expect(page.getByTestId("filter-list")).toBeVisible();
+  await expect(page.getByTestId("color-by-toggle")).toContainText("Color pins by");
+  if (width < 640) {
+    await expect(page.getByTestId("brand-logo-button")).not.toBeVisible();
+  }
+}
+
 function attachErrorMonitor(page: Page): ErrorMonitor {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
@@ -247,13 +266,9 @@ test.describe
         })
         .toBeLessThan(2.5);
 
-      for (const width of [375, 320]) {
+      for (const width of [375, 320, 1280]) {
         await page.setViewportSize({ width, height: 800 });
-        await expect(page.getByTestId("brand-logo-button")).not.toBeVisible();
-        const headerBox = await page.locator("header").boundingBox();
-        expect(headerBox).not.toBeNull();
-        expect(headerBox?.x ?? -1).toBeGreaterThanOrEqual(0);
-        expect((headerBox?.x ?? 0) + (headerBox?.width ?? 0)).toBeLessThanOrEqual(width + 1);
+        await assertOverlaysFitViewport(page, width);
       }
       await page.setViewportSize({ width: 1280, height: 800 });
 
@@ -306,7 +321,11 @@ test.describe
       expect(groceriesPins).toBeGreaterThan(0);
       expect(landmarkPins).toBeGreaterThan(0);
       await page.getByTestId("filter-category-option-LANDMARK").click();
-      await expect(categoryFilter).toHaveText("2 selected");
+      await expect(categoryFilter).toHaveText("Groceries & Markets +1");
+      await expect(categoryFilter).toHaveAttribute(
+        "aria-label",
+        "Filter by category: Groceries & Markets, Landmarks",
+      );
       await expect(page).toHaveURL(/category=GROCERIES/);
       await expect(page).toHaveURL(/category=LANDMARK/);
       await expect(page.getByTestId("places-count-badge")).toHaveText(
@@ -364,6 +383,19 @@ test.describe
       const detailCard = page.getByTestId("place-detail-card");
       await expect(detailCard).toBeVisible();
       await expect(detailCard.getByTestId("place-visit-status")).toContainText("Visited · Review");
+
+      const reviewBlock = detailCard.getByTestId("place-review-block");
+      await expect(reviewBlock).toBeVisible();
+      await expect(reviewBlock).toContainText("Moje opinie z Google Maps o tym miejscu");
+      await expect(reviewBlock.getByTestId("place-review-quote")).toContainText(
+        "Synthetic public landmark review.",
+      );
+      await expect(
+        detailCard.getByRole("button", { name: "Remove from Moje opinie z Google Maps" }),
+      ).toHaveCount(0);
+      const listsCleanupProof = path.join(proofDir, "v016-lists-cleanup.png");
+      await page.screenshot({ path: listsCleanupProof, fullPage: false });
+      expect(fs.statSync(listsCleanupProof).size).toBeGreaterThan(5_000);
 
       const noteText = "Return for the courtyard at dusk.";
       await detailCard.getByTestId("place-note-input").fill(noteText);
@@ -466,7 +498,11 @@ test.describe
       const polishList = page.getByTestId("filter-list-option-Chcę odwiedzić");
       const polishCount = Number(await polishList.locator("span.tabular-nums").textContent());
       await polishList.click();
-      await expect(page.getByTestId("filter-list")).toHaveText("2 selected");
+      await expect(page.getByTestId("filter-list")).toHaveText("E2E Roadtrip +1");
+      await expect(page.getByTestId("filter-list")).toHaveAttribute(
+        "aria-label",
+        "Filter by list: E2E Roadtrip, Chcę odwiedzić",
+      );
       await expect
         .poll(async () => new URL(page.url()).searchParams.getAll("list").sort())
         .toEqual(["Chcę odwiedzić", "E2E Roadtrip"]);
@@ -575,8 +611,8 @@ test.describe
       await page.getByTestId("list-preferences-button").click();
       const preferences = page.getByTestId("list-preferences-panel");
       await expect(preferences).toBeVisible();
-      await page.getByLabel("Set E2E Moved List to #214C5A").click();
-      await expect(page.getByLabel("Set E2E Moved List to #214C5A")).toHaveAttribute(
+      await page.getByLabel("Set E2E Moved List to #2E7D32").click();
+      await expect(page.getByLabel("Set E2E Moved List to #2E7D32")).toHaveAttribute(
         "aria-pressed",
         "true",
       );
@@ -588,7 +624,7 @@ test.describe
       const listOption = page.getByTestId("filter-list-option-E2E Moved List");
       await expect(listOption.locator("span[aria-hidden='true']")).toHaveCSS(
         "background-color",
-        "rgb(33, 76, 90)",
+        "rgb(46, 125, 50)",
       );
       await page.keyboard.press("Escape");
 
@@ -755,6 +791,76 @@ test.describe
       await expect(page.getByTestId("places-count-badge")).toContainText("4 pins", {
         timeout: 10_000,
       });
+
+      monitor.assertClean();
+    });
+
+    test("drops a list emptied by a bulk MOVE from the filter while keeping it restorable in the Lists panel", async ({
+      page,
+      request,
+    }) => {
+      const monitor = attachErrorMonitor(page);
+      const sourceList = "E2E Moved Out";
+      const targetList = "E2E Moved In";
+
+      const placesResponse = await request.get("/api/v1/atlas/places");
+      expect(placesResponse.ok()).toBe(true);
+      const { places } = (await placesResponse.json()) as { places: { id: string }[] };
+      const placeIds = places.map((place) => place.id);
+      expect(placeIds.length).toBeGreaterThan(0);
+
+      const assignResponse = await request.post("/api/v1/atlas/lists/bulk-assign", {
+        data: {
+          placeIds,
+          targetListName: sourceList,
+          listKind: "CUSTOM",
+          mode: "ADD",
+        },
+      });
+      expect(assignResponse.ok()).toBe(true);
+      await page.goto(`/?list=${encodeURIComponent(sourceList)}`, {
+        waitUntil: "domcontentloaded",
+      });
+      await waitForMapReady(page);
+      await expect(page.getByTestId("filter-list")).toContainText(sourceList);
+      await expect(page.getByTestId("places-count-badge")).toHaveText(`${placeIds.length} pins`, {
+        timeout: 15_000,
+      });
+
+      await page.getByTestId("bulk-filtered-button").click();
+      const dialog = page.getByTestId("bulk-visit-dialog");
+      await expect(dialog).toBeVisible();
+      await dialog.getByTestId("bulk-list-mode-move").click();
+      await dialog.getByTestId("bulk-list-new-name").fill(targetList);
+      await dialog.getByTestId("bulk-list-apply-button").click();
+      await expect(page.getByTestId("atlas-undo-toast")).toContainText(
+        `Moved ${placeIds.length} places to ${targetList}`,
+        { timeout: 10_000 },
+      );
+
+      await expect(page.getByTestId("filter-list")).toContainText("All lists", {
+        timeout: 10_000,
+      });
+      await expect.poll(async () => new URL(page.url()).searchParams.getAll("list")).toEqual([]);
+      await page.getByTestId("filter-list").click();
+      await expect(page.getByTestId("filter-list-popover")).toBeVisible();
+      await expect(page.getByTestId(`filter-list-option-${targetList}`)).toBeVisible();
+      await expect(page.getByTestId(`filter-list-option-${sourceList}`)).toHaveCount(0);
+      await page.keyboard.press("Escape");
+
+      await page.getByTestId("list-preferences-button").click();
+      const panel = page.getByTestId("list-preferences-panel");
+      const sourceRow = panel.getByTestId(`preference-row-${sourceList}`);
+      await expect(sourceRow).toBeVisible();
+      await expect(panel.getByTestId(`preference-count-${sourceList}`)).toHaveText("0");
+      await page.keyboard.press("Escape");
+
+      for (const listName of [sourceList, targetList]) {
+        const deleteResponse = await request.post("/api/v1/atlas/lists/delete", {
+          data: { listName, mode: "REMOVE_LIST_ONLY" },
+        });
+        expect(deleteResponse.ok()).toBe(true);
+      }
 
       monitor.assertClean();
     });

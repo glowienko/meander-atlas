@@ -3,16 +3,48 @@ import {
   fallbackListColor,
   LIST_COLORS,
   LIST_FALLBACK_COLOR,
+  PAPER,
   resolveListColor,
   SLATE_TEAL,
 } from "./atlasPalette";
 
+const MINIMUM_PAPER_CONTRAST = 3;
+
+function relativeLuminance(hex: string): number {
+  const channels = [1, 3, 5].map((offset) => {
+    const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  const [red = 0, green = 0, blue = 0] = channels;
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrastOnPaper(hex: string): number {
+  const paper = relativeLuminance(PAPER);
+  const color = relativeLuminance(hex);
+  const [lighter, darker] = paper > color ? [paper, color] : [color, paper];
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 describe("atlas list palette", () => {
-  it("pins the brand slate-teal and a unique accessible palette", () => {
+  it("keeps the brand slate-teal as the cluster color", () => {
     expect(SLATE_TEAL).toBe("#214C5A");
-    expect(LIST_COLORS).toContain(SLATE_TEAL);
+  });
+
+  it("offers twelve unique vivid list colors", () => {
+    expect(LIST_COLORS).toHaveLength(12);
     expect(new Set(LIST_COLORS).size).toBe(LIST_COLORS.length);
-    expect(LIST_COLORS.length).toBeGreaterThanOrEqual(8);
+    for (const hex of LIST_COLORS) {
+      expect(hex).toMatch(/^#[0-9A-F]{6}$/);
+    }
+  });
+
+  it("keeps every list color readable on warm paper", () => {
+    for (const hex of LIST_COLORS) {
+      expect(contrastOnPaper(hex), `contrast of ${hex}`).toBeGreaterThanOrEqual(
+        MINIMUM_PAPER_CONTRAST,
+      );
+    }
   });
 
   it("assigns a stable fallback color per list name across reloads", () => {

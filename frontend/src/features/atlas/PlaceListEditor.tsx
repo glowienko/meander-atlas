@@ -50,9 +50,9 @@ export function PlaceListEditor({ place, lists, isMutating, onUpdateLists }: Pla
 
   return (
     <div className="mt-3 border-t border-atlas-border pt-2.5">
-      {place.memberships.length > 0 && (
+      {currentEditable.length > 0 && (
         <ul className="divide-y divide-atlas-border">
-          {place.memberships.map((m) => (
+          {currentEditable.map((m) => (
             <li key={m.listName} className="flex items-start justify-between gap-2 py-1.5 text-sm">
               <div className="min-w-0">
                 <div className="truncate font-medium">{m.listName}</div>
@@ -60,18 +60,16 @@ export function PlaceListEditor({ place, lists, isMutating, onUpdateLists }: Pla
                   <div className="mt-0.5 text-[13px] italic text-atlas-muted">{m.note}</div>
                 )}
               </div>
-              {m.listKind !== "REVIEW" && (
-                <button
-                  type="button"
-                  data-testid="remove-place-list-button"
-                  aria-label={`Remove from ${m.listName}`}
-                  disabled={isMutating}
-                  onClick={() => handleRemove(m.listName)}
-                  className="atlas-icon-button h-6 w-6 shrink-0"
-                >
-                  <X className="h-3 w-3" aria-hidden="true" />
-                </button>
-              )}
+              <button
+                type="button"
+                data-testid="remove-place-list-button"
+                aria-label={`Remove from ${m.listName}`}
+                disabled={isMutating}
+                onClick={() => handleRemove(m.listName)}
+                className="atlas-icon-button h-6 w-6 shrink-0"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
             </li>
           ))}
         </ul>
