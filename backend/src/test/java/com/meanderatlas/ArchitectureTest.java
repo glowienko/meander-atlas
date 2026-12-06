@@ -21,11 +21,15 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import java.io.IOException;
+import java.lang.annotation.Annotation;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -42,8 +46,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Bean;
+import org.springframework.modulith.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.docs.Documenter;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -70,8 +76,14 @@ class ArchitectureTest {
         "org.springframework.data..",
         "org.springframework.jdbc.core.simple..",
         "org.locationtech.jts..",
-        "org.springframework.web.reactive.."
+        "org.springframework.web.reactive..",
+        "io.github.resilience4j.."
     };
+    private static final String[] FORBIDDEN_TEST_PACKAGES = {
+        "com.fasterxml.jackson..", "org.springframework.lang..", "io.github.resilience4j.."
+    };
+    private static final String JAVA_TIME_PACKAGE = "java.time";
+    private static final String PACKAGE_INFO_SIMPLE_NAME = "package-info";
     private static final Class<?>[] MUTABLE_COLLECTION_CLASSES = {
         ArrayList.class,
         LinkedList.class,
@@ -116,7 +128,7 @@ class ArchitectureTest {
                     "Thread.sleep/TimeUnit.sleep/Object.wait, raw Thread creation, Executors"
                             + " factories, or Clock-less now()",
                     call -> isBlockingThreadingOrSystemClock(call.getTarget()));
-    private static final int EXPECTED_BLOCKING_VIOLATIONS = 10;
+    private static final int EXPECTED_BLOCKING_VIOLATIONS = 13;
     private static final int EXPECTED_SYNTHETIC_VIOLATIONS = 2;
     private static final int EXPECTED_MUTABLE_VIOLATIONS = 3;
     private static final int EXPECTED_DEAD_METHOD_VIOLATIONS = 1;
@@ -207,6 +219,41 @@ class ArchitectureTest {
                 .dependOnClassesThat()
                 .resideInAnyPackage(FORBIDDEN_STACK_PACKAGES)
                 .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void testsUsePinnedJacksonJSpecifyAndNoResilience4j() {
+        noClasses()
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(FORBIDDEN_TEST_PACKAGES)
+                .check(TEST_CLASSES);
+    }
+
+    @Test
+    void everyProductionPackageDeclaresNullMarked() {
+        assertThat(packagesMissingAnnotation(PRODUCTION_CLASSES, NullMarked.class)).isEmpty();
+    }
+
+    @Test
+    void nullMarkedPackageRuleRejectsUnannotatedPackage() {
+        JavaClasses syntheticClasses =
+                new ClassFileImporter().importClasses(SyntheticLeakyFacade.class);
+        assertThat(packagesMissingAnnotation(syntheticClasses, NullMarked.class))
+                .containsExactly(BASE_PACKAGE);
+    }
+
+    @Test
+    void everyTopLevelModuleDeclaresApplicationModule() {
+        assertThat(topLevelModulesMissingAnnotation(PRODUCTION_CLASSES)).isEmpty();
+    }
+
+    @Test
+    void applicationModuleRuleRejectsUnannotatedModule() {
+        JavaClasses syntheticClasses =
+                new ClassFileImporter().importClasses(AtlasHealthRepository.class);
+        assertThat(topLevelModulesMissingAnnotation(syntheticClasses))
+                .containsExactly(BASE_PACKAGE_PREFIX + "atlas");
     }
 
     @Test
@@ -313,16 +360,59 @@ class ArchitectureTest {
         assertThat(result.hasViolation()).isFalse();
     }
 
+    private static List<String> packagesMissingAnnotation(
+            JavaClasses classes, Class<? extends Annotation> annotation) {
+        return classes.stream()
+                .filter(cls -> !cls.getSimpleName().equals(PACKAGE_INFO_SIMPLE_NAME))
+                .map(JavaClass::getPackageName)
+                .distinct()
+                .sorted()
+                .filter(pkg -> !packageInfoAnnotatedWith(classes, pkg, annotation))
+                .toList();
+    }
+
+    private static List<String> topLevelModulesMissingAnnotation(JavaClasses classes) {
+        return classes.stream()
+                .map(JavaClass::getPackageName)
+                .filter(pkg -> pkg.startsWith(BASE_PACKAGE_PREFIX))
+                .map(ArchitectureTest::topLevelModulePackage)
+                .distinct()
+                .sorted()
+                .filter(pkg -> !packageInfoAnnotatedWith(classes, pkg, ApplicationModule.class))
+                .toList();
+    }
+
+    private static String topLevelModulePackage(String packageName) {
+        String remainder = packageName.substring(BASE_PACKAGE_PREFIX.length());
+        int dot = remainder.indexOf('.');
+        String moduleName = dot < 0 ? remainder : remainder.substring(0, dot);
+        return BASE_PACKAGE_PREFIX + moduleName;
+    }
+
+    private static boolean packageInfoAnnotatedWith(
+            JavaClasses classes, String packageName, Class<? extends Annotation> annotation) {
+        String packageInfoClass = packageName + "." + PACKAGE_INFO_SIMPLE_NAME;
+        return classes.contain(packageInfoClass)
+                && classes.get(packageInfoClass).isAnnotatedWith(annotation);
+    }
+
     private static boolean isBlockingThreadingOrSystemClock(CodeUnitCallTarget target) {
         String name = target.getName();
-        return switch (target.getOwner().getName()) {
+        JavaClass owner = target.getOwner();
+        if (owner.getPackageName().equals(JAVA_TIME_PACKAGE) && name.equals("now")) {
+            return !isSingleClockParameter(target.getRawParameterTypes());
+        }
+        return switch (owner.getName()) {
             case "java.lang.Thread" -> FORBIDDEN_THREAD_MEMBERS.contains(name);
             case "java.util.concurrent.TimeUnit" -> name.equals("sleep");
             case "java.util.concurrent.Executors" -> true;
-            case "java.time.Instant" ->
-                    name.equals("now") && target.getRawParameterTypes().isEmpty();
             default -> name.equals("wait") && target.getRawParameterTypes().size() <= 2;
         };
+    }
+
+    private static boolean isSingleClockParameter(List<JavaClass> parameterTypes) {
+        return parameterTypes.size() == 1
+                && parameterTypes.getFirst().getName().equals(Clock.class.getName());
     }
 
     private static ArchCondition<JavaMethod> beCalledInProductionOrBeEntryPoint() {
@@ -553,12 +643,17 @@ class ArchitectureTest {
             return Executors.newVirtualThreadPerTaskExecutor();
         }
 
+        @SuppressWarnings("JavaTimeDefaultTimeZone")
         List<Object> clocklessNow() {
-            return List.of(Instant.now());
+            return List.of(
+                    Instant.now(),
+                    LocalDate.now(),
+                    LocalDate.now(ZoneId.of("UTC")),
+                    LocalDateTime.now());
         }
 
         List<Object> allowedClockAwareCalls(Clock clock) {
-            return List.of(Instant.now(clock), Thread.currentThread());
+            return List.of(Instant.now(clock), LocalDate.now(clock), Thread.currentThread());
         }
     }
 
