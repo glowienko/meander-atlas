@@ -27,7 +27,7 @@ class ReconcileTimelineVisitTest {
     @Test
     void handlesExactMatchIdempotencyTriageUnmatchedAndManualOverrideOutcome() {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        ReconcileTimelineVisit useCase = new ReconcileTimelineVisit(repo, () -> USER_ID);
+        ReconcileTimelineVisit useCase = new ReconcileTimelineVisit(repo, repo, () -> USER_ID);
 
         PlaceId exactPlace =
                 repo.insertImportedPlace(
@@ -127,7 +127,7 @@ class ReconcileTimelineVisitTest {
     @Test
     void triageCandidateIsNotMaskedByCloserVisitedPlaceWithinTriageRadius() {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        ReconcileTimelineVisit useCase = new ReconcileTimelineVisit(repo, () -> USER_ID);
+        ReconcileTimelineVisit useCase = new ReconcileTimelineVisit(repo, repo, () -> USER_ID);
 
         PlaceId visitedCloser =
                 repo.insertImportedPlace(

@@ -5,13 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.application.AtlasFacadeTestSupport;
 import com.meanderatlas.atlas.application.FakeAtlasPlaceRepository;
-import com.meanderatlas.atlas.domain.RegionLevel;
-import com.meanderatlas.atlas.domain.boundaries.BoundaryFeature;
-import com.meanderatlas.atlas.domain.boundaries.RegionBoundaryRepository;
-import com.meanderatlas.atlas.domain.stats.AtlasStats;
-import com.meanderatlas.atlas.domain.stats.AtlasStatsRepository;
-import com.meanderatlas.atlas.domain.stats.RegionSummary;
-import com.meanderatlas.atlas.domain.stats.RegionSummaryFilter;
 import com.meanderatlas.ingestion.AccountImportSummaryView;
 import com.meanderatlas.ingestion.LocalImportSummaryView;
 import com.meanderatlas.ingestion.OpenCatalogTestData;
@@ -43,10 +36,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.task.TaskExecutor;
@@ -144,7 +135,7 @@ class ImportLocalDirectoryTest {
         FakeImportRepository importRepo = new FakeImportRepository();
         FakeEnrichmentJobRepository enrichmentJobRepo = new FakeEnrichmentJobRepository();
         ImportLocalDirectory useCase =
-                createUseCase(tempDir, sources, placeRepo, importRepo, enrichmentJobRepo);
+                createUseCase(sources, placeRepo, importRepo, enrichmentJobRepo);
 
         LocalImportSummaryView firstRun = useCase.execute(null, false);
 
@@ -220,7 +211,7 @@ class ImportLocalDirectoryTest {
         FakeImportRepository importRepo = new FakeImportRepository();
         FakeEnrichmentJobRepository enrichmentJobRepo = new FakeEnrichmentJobRepository();
         ImportLocalDirectory useCase =
-                createUseCase(tempDir, sources, placeRepo, importRepo, enrichmentJobRepo);
+                createUseCase(sources, placeRepo, importRepo, enrichmentJobRepo);
 
         LocalImportSummaryView summary = useCase.execute(null, false);
 
@@ -276,7 +267,7 @@ class ImportLocalDirectoryTest {
         FakeImportRepository importRepo = new FakeImportRepository();
         FakeEnrichmentJobRepository enrichmentJobRepo = new FakeEnrichmentJobRepository();
         ImportLocalDirectory useCase =
-                createUseCase(tempDir, sources, placeRepo, importRepo, enrichmentJobRepo);
+                createUseCase(sources, placeRepo, importRepo, enrichmentJobRepo);
 
         LocalImportSummaryView summary = useCase.execute(null, false);
 
@@ -331,7 +322,6 @@ class ImportLocalDirectoryTest {
         FakeEnrichmentJobRepository enrichmentJobRepo = new FakeEnrichmentJobRepository();
         ImportLocalDirectory enabledUseCase =
                 createUseCase(
-                        tempDir,
                         sources,
                         placeRepo,
                         importRepo,
@@ -350,17 +340,15 @@ class ImportLocalDirectoryTest {
     }
 
     private static ImportLocalDirectory createUseCase(
-            Path tempDir,
             List<GoogleAccountImportSource> sources,
             FakeAtlasPlaceRepository placeRepo,
             FakeImportRepository importRepo,
             FakeEnrichmentJobRepository enrichmentJobRepo) {
         return createUseCase(
-                tempDir, sources, placeRepo, importRepo, enrichmentJobRepo, false, Runnable::run);
+                sources, placeRepo, importRepo, enrichmentJobRepo, false, Runnable::run);
     }
 
     private static ImportLocalDirectory createUseCase(
-            Path tempDir,
             List<GoogleAccountImportSource> sources,
             FakeAtlasPlaceRepository placeRepo,
             FakeImportRepository importRepo,
@@ -375,11 +363,7 @@ class ImportLocalDirectoryTest {
                                 : sources.stream()
                                         .filter(s -> s.googleAccount().equals(filter))
                                         .toList();
-        RegionBoundaryRepository boundaryRepo = new NoOpRegionBoundaryRepository();
-        AtlasStatsRepository statsRepo = new NoOpAtlasStatsRepository();
-        AtlasFacade atlasFacade =
-                AtlasFacadeTestSupport.create(
-                        placeRepo, boundaryRepo, statsRepo, tempDir, userProvider);
+        AtlasFacade atlasFacade = AtlasFacadeTestSupport.create(placeRepo, userProvider);
         RunEnrichmentBatch runEnrichmentBatch =
                 new RunEnrichmentBatch(
                         OpenCatalogTestData.properties(enrichmentEnabled, 10, 2),
@@ -457,64 +441,6 @@ class ImportLocalDirectoryTest {
                     completedBatches.size(),
                     List.of(),
                     null);
-        }
-    }
-
-    private static final class NoOpRegionBoundaryRepository implements RegionBoundaryRepository {
-        @Override
-        public int upsertBoundaries(List<BoundaryFeature> features, double simplifyTolerance) {
-            return 0;
-        }
-
-        @Override
-        public long countByLevel(RegionLevel level) {
-            return 0;
-        }
-
-        @Override
-        public int assignRegionsToUntaggedPlaces() {
-            return 0;
-        }
-
-        @Override
-        public byte[] fetchRegionMvtTile(
-                RegionLevel level, int z, int x, int y, @Nullable String countryCode) {
-            return new byte[0];
-        }
-    }
-
-    private static final class NoOpAtlasStatsRepository implements AtlasStatsRepository {
-        @Override
-        public List<RegionSummary> findRegionSummaries(
-                UserId userId,
-                RegionLevel level,
-                @Nullable String countryCode,
-                RegionSummaryFilter filter) {
-            return List.of();
-        }
-
-        @Override
-        public Optional<RegionSummary> findRegionSummary(
-                UserId userId, RegionLevel level, String code) {
-            return Optional.empty();
-        }
-
-        @Override
-        public AtlasStats fetchStats(UserId userId) {
-            return new AtlasStats(
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    List.of(),
-                    new AtlasStats.EarthLandCoverage(0.0, 0.0),
-                    List.of(),
-                    List.of(),
-                    List.of());
         }
     }
 }

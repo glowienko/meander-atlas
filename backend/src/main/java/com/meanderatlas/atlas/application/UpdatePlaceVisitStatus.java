@@ -4,7 +4,8 @@ import com.meanderatlas.atlas.PlaceVisitStateView;
 import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
 import com.meanderatlas.atlas.VisitStateSnapshotView;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceVisitStateRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
@@ -19,15 +20,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UpdatePlaceVisitStatus {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceRepository placeRepository;
+    private final PlaceVisitStateRepository visitStateRepository;
     private final CurrentUserProvider currentUserProvider;
     private final Clock clock;
 
     public UpdatePlaceVisitStatus(
-            AtlasPlaceRepository placeRepository,
+            PlaceRepository placeRepository,
+            PlaceVisitStateRepository visitStateRepository,
             CurrentUserProvider currentUserProvider,
             Clock clock) {
         this.placeRepository = placeRepository;
+        this.visitStateRepository = visitStateRepository;
         this.currentUserProvider = currentUserProvider;
         this.clock = clock;
     }
@@ -41,14 +45,14 @@ public class UpdatePlaceVisitStatus {
         placeRepository.requireOwned(userId, placeId);
 
         PlaceVisitState current =
-                placeRepository
+                visitStateRepository
                         .findVisitState(userId, placeId)
                         .orElseGet(() -> PlaceVisitState.unvisited(placeId, userId));
         VisitStateSnapshotView previousSnapshot = AtlasViewMapper.toVisitStateSnapshot(current);
         PlaceVisitState updated =
                 current.apply(request.status(), VisitSource.MANUAL_SINGLE, clock.instant());
         if (!updated.equals(current)) {
-            placeRepository.upsertVisitStates(List.of(updated));
+            visitStateRepository.upsertVisitStates(List.of(updated));
         }
 
         return new PlaceVisitStateView(

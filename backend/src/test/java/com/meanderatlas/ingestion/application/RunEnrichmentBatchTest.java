@@ -9,13 +9,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.application.AtlasFacadeTestSupport;
 import com.meanderatlas.atlas.application.FakeAtlasPlaceRepository;
-import com.meanderatlas.atlas.domain.RegionLevel;
-import com.meanderatlas.atlas.domain.boundaries.BoundaryFeature;
-import com.meanderatlas.atlas.domain.boundaries.RegionBoundaryRepository;
-import com.meanderatlas.atlas.domain.stats.AtlasStats;
-import com.meanderatlas.atlas.domain.stats.AtlasStatsRepository;
-import com.meanderatlas.atlas.domain.stats.RegionSummary;
-import com.meanderatlas.atlas.domain.stats.RegionSummaryFilter;
 import com.meanderatlas.ingestion.EnrichmentBatchResultView;
 import com.meanderatlas.ingestion.SteppingClock;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort;
@@ -30,20 +23,16 @@ import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.transaction.support.TransactionOperations;
 
@@ -53,12 +42,12 @@ class RunEnrichmentBatchTest {
             new UserId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
 
     @Test
-    void returnsEarlyWhenDisabled(@TempDir Path tempDir) {
+    void returnsEarlyWhenDisabled() {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
         FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
         RunEnrichmentBatch disabledRunner =
-                createRunner(tempDir, properties(false, 2, 2), placeRepo, jobRepo, catalogPort);
+                createRunner(properties(false, 2, 2), placeRepo, jobRepo, catalogPort);
 
         PlaceId placeId = insertApproxPlace(placeRepo, "Wawel Castle");
         jobRepo.addPendingEnrichment(placeId);
@@ -71,7 +60,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void defersGeoapifyRateLimitedJobsWithoutBurningAttempts(@TempDir Path tempDir) {
+    void defersGeoapifyRateLimitedJobsWithoutBurningAttempts() {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
@@ -84,7 +73,6 @@ class RunEnrichmentBatchTest {
                         EnrichmentProvider.GEOAPIFY));
         RunEnrichmentBatch runner =
                 createRunner(
-                        tempDir,
                         propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100, 1750),
                         placeRepo,
                         jobRepo,
@@ -104,7 +92,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void defersUnavailableProviderJobsWithACooldownWithoutBurningAttempts(@TempDir Path tempDir) {
+    void defersUnavailableProviderJobsWithACooldownWithoutBurningAttempts() {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
@@ -117,7 +105,6 @@ class RunEnrichmentBatchTest {
                         EnrichmentProvider.OVERPASS, clock.instant().plusSeconds(300)));
         RunEnrichmentBatch runner =
                 createRunner(
-                        tempDir,
                         propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100),
                         placeRepo,
                         jobRepo,
@@ -136,7 +123,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void defersGeoapifyDailyQuotaExhaustionUntilTheNextUtcMidnight(@TempDir Path tempDir) {
+    void defersGeoapifyDailyQuotaExhaustionUntilTheNextUtcMidnight() {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
@@ -150,7 +137,6 @@ class RunEnrichmentBatchTest {
                         EnrichmentProvider.GEOAPIFY, nextMidnight));
         RunEnrichmentBatch runner =
                 createRunner(
-                        tempDir,
                         propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100, 1750),
                         placeRepo,
                         jobRepo,
@@ -173,8 +159,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void geoapifyRateLimitsStopTheDrainInsteadOfSweepingTheBacklog(@TempDir Path tempDir)
-            throws InterruptedException {
+    void geoapifyRateLimitsStopTheDrainInsteadOfSweepingTheBacklog() throws InterruptedException {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
@@ -194,7 +179,6 @@ class RunEnrichmentBatchTest {
 
         RunEnrichmentBatch runner =
                 createRunner(
-                        tempDir,
                         propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100, 1750),
                         placeRepo,
                         jobRepo,
@@ -217,12 +201,12 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void startBackgroundDrainIfEnabledSkipsEmptyQueueAndStartsWhenPending(@TempDir Path tempDir) {
+    void startBackgroundDrainIfEnabledSkipsEmptyQueueAndStartsWhenPending() {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
         FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
         RunEnrichmentBatch enabledRunner =
-                createRunner(tempDir, properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
+                createRunner(properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
 
         assertThat(enabledRunner.startBackgroundDrainIfEnabled()).isFalse();
 
@@ -234,7 +218,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void appliesMatchesSkipsMissesAndSchedulesRetryForTransientFailures(@TempDir Path tempDir) {
+    void appliesMatchesSkipsMissesAndSchedulesRetryForTransientFailures() {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
         FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
@@ -300,7 +284,7 @@ class RunEnrichmentBatchTest {
                                 null)));
 
         RunEnrichmentBatch runner =
-                createRunner(tempDir, properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
+                createRunner(properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
 
         EnrichmentBatchResultView live = runner.runBatch(10, false);
         assertThat(live.dryRun()).isFalse();
@@ -325,7 +309,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void returnsRateLimitedJobsToTheQueueWithProviderAwareDeferralDelay(@TempDir Path tempDir) {
+    void returnsRateLimitedJobsToTheQueueWithProviderAwareDeferralDelay() {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
@@ -345,7 +329,6 @@ class RunEnrichmentBatchTest {
 
         RunEnrichmentBatch runner =
                 createRunner(
-                        tempDir,
                         propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100),
                         placeRepo,
                         jobRepo,
@@ -368,8 +351,8 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void startDrainStopsImmediatelyWhenABatchHasDeferredJobsInsteadOfSweepingBacklog(
-            @TempDir Path tempDir) throws InterruptedException {
+    void startDrainStopsImmediatelyWhenABatchHasDeferredJobsInsteadOfSweepingBacklog()
+            throws InterruptedException {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
@@ -389,7 +372,6 @@ class RunEnrichmentBatchTest {
 
         RunEnrichmentBatch runner =
                 createRunner(
-                        tempDir,
                         propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100),
                         placeRepo,
                         jobRepo,
@@ -411,8 +393,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void startDrainStopsAfterOneBatchWhenEveryProviderIsUnavailable(@TempDir Path tempDir)
-            throws InterruptedException {
+    void startDrainStopsAfterOneBatchWhenEveryProviderIsUnavailable() throws InterruptedException {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
@@ -433,7 +414,6 @@ class RunEnrichmentBatchTest {
 
         RunEnrichmentBatch runner =
                 createRunner(
-                        tempDir,
                         propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100),
                         placeRepo,
                         jobRepo,
@@ -456,7 +436,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void startBackgroundDrainIfEnabledWaitsForBackoffInsteadOfSpinning(@TempDir Path tempDir) {
+    void startBackgroundDrainIfEnabledWaitsForBackoffInsteadOfSpinning() {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
@@ -468,7 +448,6 @@ class RunEnrichmentBatchTest {
                 new OpenPoiCatalogPort.EnrichmentLookupOutcome.TransientFailure("Overpass 504"));
         RunEnrichmentBatch runner =
                 createRunner(
-                        tempDir,
                         propertiesWithOverpass(OVERPASS_URL, OVERPASS_URL, 2500, 1100),
                         placeRepo,
                         jobRepo,
@@ -489,7 +468,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void marksExhaustedTransportFailuresAsRetryableSkips(@TempDir Path tempDir) {
+    void marksExhaustedTransportFailuresAsRetryableSkips() {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
@@ -500,8 +479,7 @@ class RunEnrichmentBatchTest {
                 placeId,
                 new OpenPoiCatalogPort.EnrichmentLookupOutcome.TransientFailure("overpass: 503"));
         RunEnrichmentBatch runner =
-                createRunner(
-                        tempDir, properties(true, 2, 1), placeRepo, jobRepo, catalogPort, clock);
+                createRunner(properties(true, 2, 1), placeRepo, jobRepo, catalogPort, clock);
 
         runner.runBatch(5, false);
 
@@ -510,14 +488,14 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void marksUnmatchedPlacesWithANoMatchOutcome(@TempDir Path tempDir) {
+    void marksUnmatchedPlacesWithANoMatchOutcome() {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
         FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
         PlaceId placeId = insertApproxPlace(placeRepo, "Nowhere Spot");
         UUID jobId = jobRepo.addPendingEnrichment(placeId);
         RunEnrichmentBatch runner =
-                createRunner(tempDir, properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
+                createRunner(properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
 
         runner.runBatch(5, false);
 
@@ -526,7 +504,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void enforcesSingleFlightGuardAndDrainsBackgroundAcrossMultipleBatches(@TempDir Path tempDir)
+    void enforcesSingleFlightGuardAndDrainsBackgroundAcrossMultipleBatches()
             throws InterruptedException {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
@@ -568,7 +546,7 @@ class RunEnrichmentBatchTest {
                 };
 
         RunEnrichmentBatch runner =
-                createRunner(tempDir, properties(true, 2, 1), placeRepo, jobRepo, blockingPort);
+                createRunner(properties(true, 2, 1), placeRepo, jobRepo, blockingPort);
 
         EnrichmentBatchResultView started = runner.startDrain(10, false);
         assertThat(started.startedInBackground()).isTrue();
@@ -594,15 +572,14 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void failsClaimedJobsWithoutRefundingAttemptsAndClearsRunningFlagWhenCatalogPortThrows(
-            @TempDir Path tempDir) {
+    void failsClaimedJobsWithoutRefundingAttemptsAndClearsRunningFlagWhenCatalogPortThrows() {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
         PlaceId placeId = insertApproxPlace(placeRepo, "Boom Spot");
         UUID jobId = jobRepo.addPendingEnrichment(placeId);
 
         RunEnrichmentBatch runner =
-                createRunner(tempDir, properties(true, 2, 2), placeRepo, jobRepo, crashingPort());
+                createRunner(properties(true, 2, 2), placeRepo, jobRepo, crashingPort());
 
         assertThatThrownBy(() -> runner.runBatch(5, false))
                 .isInstanceOf(IllegalStateException.class)
@@ -614,14 +591,13 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void skipsPoisonJobOnceRetriesAreExhausted(@TempDir Path tempDir) {
+    void skipsPoisonJobOnceRetriesAreExhausted() {
         SteppingClock clock = new SteppingClock();
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
         UUID jobId = jobRepo.addPendingEnrichment(insertApproxPlace(placeRepo, "Poison Spot"));
         RunEnrichmentBatch runner =
-                createRunner(
-                        tempDir, properties(true, 2, 2), placeRepo, jobRepo, crashingPort(), clock);
+                createRunner(properties(true, 2, 2), placeRepo, jobRepo, crashingPort(), clock);
 
         assertThatThrownBy(() -> runner.runBatch(5, false))
                 .isInstanceOf(IllegalStateException.class);
@@ -636,7 +612,7 @@ class RunEnrichmentBatchTest {
     }
 
     @Test
-    void failsClaimedJobsWhenThePersistTransactionThrows(@TempDir Path tempDir) {
+    void failsClaimedJobsWhenThePersistTransactionThrows() {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
         FakeOpenPoiCatalogPort catalogPort = new FakeOpenPoiCatalogPort();
@@ -645,7 +621,7 @@ class RunEnrichmentBatchTest {
         catalogPort.anchoredOutcomes.put(placeId, wawelMatch());
         jobRepo.failCompletions();
         RunEnrichmentBatch runner =
-                createRunner(tempDir, properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
+                createRunner(properties(true, 2, 2), placeRepo, jobRepo, catalogPort);
 
         assertThatThrownBy(() -> runner.runBatch(5, false)).hasMessage("persist failed");
         assertThat(runner.isRunning()).isFalse();
@@ -705,30 +681,21 @@ class RunEnrichmentBatchTest {
     }
 
     private static RunEnrichmentBatch createRunner(
-            Path tempDir,
             EnrichmentProperties properties,
             FakeAtlasPlaceRepository placeRepo,
             FakeEnrichmentJobRepository jobRepo,
             OpenPoiCatalogPort catalogPort) {
-        return createRunner(
-                tempDir, properties, placeRepo, jobRepo, catalogPort, Clock.systemUTC());
+        return createRunner(properties, placeRepo, jobRepo, catalogPort, Clock.systemUTC());
     }
 
     private static RunEnrichmentBatch createRunner(
-            Path tempDir,
             EnrichmentProperties properties,
             FakeAtlasPlaceRepository placeRepo,
             FakeEnrichmentJobRepository jobRepo,
             OpenPoiCatalogPort catalogPort,
             Clock clock) {
         CurrentUserProvider userProvider = () -> USER_ID;
-        AtlasFacade atlasFacade =
-                AtlasFacadeTestSupport.create(
-                        placeRepo,
-                        new NoOpBoundaryRepo(),
-                        new NoOpStatsRepo(),
-                        tempDir,
-                        userProvider);
+        AtlasFacade atlasFacade = AtlasFacadeTestSupport.create(placeRepo, userProvider);
         return new RunEnrichmentBatch(
                 properties,
                 jobRepo,
@@ -761,64 +728,6 @@ class RunEnrichmentBatchTest {
         public EnrichmentLookupOutcome resolveUnanchored(UnanchoredLookupTarget target) {
             return unanchoredOutcomes.getOrDefault(
                     target.jobId(), new EnrichmentLookupOutcome.NoMatch("miss"));
-        }
-    }
-
-    private static final class NoOpBoundaryRepo implements RegionBoundaryRepository {
-        @Override
-        public int upsertBoundaries(List<BoundaryFeature> features, double simplifyTolerance) {
-            return 0;
-        }
-
-        @Override
-        public long countByLevel(RegionLevel level) {
-            return 0;
-        }
-
-        @Override
-        public int assignRegionsToUntaggedPlaces() {
-            return 0;
-        }
-
-        @Override
-        public byte[] fetchRegionMvtTile(
-                RegionLevel level, int z, int x, int y, @Nullable String countryCode) {
-            return new byte[0];
-        }
-    }
-
-    private static final class NoOpStatsRepo implements AtlasStatsRepository {
-        @Override
-        public List<RegionSummary> findRegionSummaries(
-                UserId userId,
-                RegionLevel level,
-                @Nullable String countryCode,
-                RegionSummaryFilter filter) {
-            return List.of();
-        }
-
-        @Override
-        public Optional<RegionSummary> findRegionSummary(
-                UserId userId, RegionLevel level, String code) {
-            return Optional.empty();
-        }
-
-        @Override
-        public AtlasStats fetchStats(UserId userId) {
-            return new AtlasStats(
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    List.of(),
-                    new AtlasStats.EarthLandCoverage(0.0, 0.0),
-                    List.of(),
-                    List.of(),
-                    List.of());
         }
     }
 }

@@ -1,20 +1,21 @@
 package com.meanderatlas.atlas.adapter.web;
 
-import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.AtlasPlaceFilterQuery;
 import com.meanderatlas.atlas.AtlasPlacesResponse;
-import com.meanderatlas.atlas.BulkVisitStatusRequest;
-import com.meanderatlas.atlas.BulkVisitStatusResultView;
 import com.meanderatlas.atlas.PlaceCategoryStateView;
 import com.meanderatlas.atlas.PlaceListsStateView;
 import com.meanderatlas.atlas.PlaceNoteStateView;
 import com.meanderatlas.atlas.PlaceVisitStateView;
-import com.meanderatlas.atlas.RestoreVisitStatesRequest;
-import com.meanderatlas.atlas.RestoreVisitStatesResultView;
 import com.meanderatlas.atlas.UpdatePlaceCategoryRequest;
 import com.meanderatlas.atlas.UpdatePlaceListsRequest;
 import com.meanderatlas.atlas.UpdatePlaceNoteRequest;
 import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
+import com.meanderatlas.atlas.application.DeletePlace;
+import com.meanderatlas.atlas.application.QueryAtlasPlaces;
+import com.meanderatlas.atlas.application.UpdatePlaceCategory;
+import com.meanderatlas.atlas.application.UpdatePlaceLists;
+import com.meanderatlas.atlas.application.UpdatePlaceNote;
+import com.meanderatlas.atlas.application.UpdatePlaceVisitStatus;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.VisitStatus;
@@ -28,7 +29,6 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,10 +40,26 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/atlas/places")
 class AtlasPlacesController {
 
-    private final AtlasFacade atlasFacade;
+    private final QueryAtlasPlaces queryAtlasPlaces;
+    private final UpdatePlaceVisitStatus updatePlaceVisitStatus;
+    private final UpdatePlaceCategory updatePlaceCategory;
+    private final UpdatePlaceNote updatePlaceNote;
+    private final UpdatePlaceLists updatePlaceLists;
+    private final DeletePlace deletePlace;
 
-    AtlasPlacesController(AtlasFacade atlasFacade) {
-        this.atlasFacade = atlasFacade;
+    AtlasPlacesController(
+            QueryAtlasPlaces queryAtlasPlaces,
+            UpdatePlaceVisitStatus updatePlaceVisitStatus,
+            UpdatePlaceCategory updatePlaceCategory,
+            UpdatePlaceNote updatePlaceNote,
+            UpdatePlaceLists updatePlaceLists,
+            DeletePlace deletePlace) {
+        this.queryAtlasPlaces = queryAtlasPlaces;
+        this.updatePlaceVisitStatus = updatePlaceVisitStatus;
+        this.updatePlaceCategory = updatePlaceCategory;
+        this.updatePlaceNote = updatePlaceNote;
+        this.updatePlaceLists = updatePlaceLists;
+        this.deletePlace = deletePlace;
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
@@ -60,7 +76,7 @@ class AtlasPlacesController {
             @RequestParam(required = false) @Nullable Double minLat,
             @RequestParam(required = false) @Nullable Double maxLng,
             @RequestParam(required = false) @Nullable Double maxLat) {
-        return atlasFacade.places(
+        return queryAtlasPlaces.execute(
                 new AtlasPlaceFilterQuery(
                         q,
                         visitStatus,
@@ -81,7 +97,7 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceVisitStateView updateVisitStatus(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceVisitStatusRequest request) {
-        return atlasFacade.updatePlaceVisitStatus(id, request);
+        return updatePlaceVisitStatus.execute(id, request);
     }
 
     @PatchMapping(
@@ -90,7 +106,7 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceCategoryStateView updateCategory(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceCategoryRequest request) {
-        return atlasFacade.updatePlaceCategory(id, request);
+        return updatePlaceCategory.execute(id, request);
     }
 
     @PatchMapping(
@@ -99,7 +115,7 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceNoteStateView updateNote(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceNoteRequest request) {
-        return atlasFacade.updatePlaceNote(id, request);
+        return updatePlaceNote.execute(id, request);
     }
 
     @PutMapping(
@@ -108,30 +124,12 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceListsStateView updateLists(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceListsRequest request) {
-        return atlasFacade.updatePlaceLists(id, request);
+        return updatePlaceLists.execute(id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deletePlace(@PathVariable UUID id) {
-        atlasFacade.deletePlace(id);
-    }
-
-    @PatchMapping(
-            value = "/bulk-visit-status",
-            consumes = MediaType.APPLICATION_JSON_VALUE,
-            produces = MediaType.APPLICATION_JSON_VALUE)
-    BulkVisitStatusResultView bulkUpdateVisitStatus(
-            @Valid @RequestBody BulkVisitStatusRequest request) {
-        return atlasFacade.bulkUpdatePlaceVisitStatus(request);
-    }
-
-    @PostMapping(
-            value = "/bulk-visit-status/restore",
-            consumes = MediaType.APPLICATION_JSON_VALUE,
-            produces = MediaType.APPLICATION_JSON_VALUE)
-    RestoreVisitStatesResultView restoreVisitStates(
-            @Valid @RequestBody RestoreVisitStatesRequest request) {
-        return atlasFacade.restorePlaceVisitStates(request);
+        deletePlace.execute(id);
     }
 }

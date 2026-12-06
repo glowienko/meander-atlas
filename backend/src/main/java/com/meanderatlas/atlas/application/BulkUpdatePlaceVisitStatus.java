@@ -4,7 +4,8 @@ import com.meanderatlas.atlas.BulkVisitStatusRequest;
 import com.meanderatlas.atlas.BulkVisitStatusResultView;
 import com.meanderatlas.atlas.VisitStateSnapshotView;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceVisitStateRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
@@ -22,15 +23,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class BulkUpdatePlaceVisitStatus {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceRepository placeRepository;
+    private final PlaceVisitStateRepository visitStateRepository;
     private final CurrentUserProvider currentUserProvider;
     private final Clock clock;
 
     public BulkUpdatePlaceVisitStatus(
-            AtlasPlaceRepository placeRepository,
+            PlaceRepository placeRepository,
+            PlaceVisitStateRepository visitStateRepository,
             CurrentUserProvider currentUserProvider,
             Clock clock) {
         this.placeRepository = placeRepository;
+        this.visitStateRepository = visitStateRepository;
         this.currentUserProvider = currentUserProvider;
         this.clock = clock;
     }
@@ -43,7 +47,7 @@ public class BulkUpdatePlaceVisitStatus {
         placeRepository.requireAllOwned(userId, placeIds);
 
         Map<PlaceId, PlaceVisitState> existingByPlaceId =
-                placeRepository.findVisitStates(userId, placeIds).stream()
+                visitStateRepository.findVisitStates(userId, placeIds).stream()
                         .collect(
                                 Collectors.toUnmodifiableMap(
                                         PlaceVisitState::placeId, Function.identity()));
@@ -67,7 +71,7 @@ public class BulkUpdatePlaceVisitStatus {
         List<PlaceVisitState> updatedStates =
                 changedTransitions.stream().map(StateTransition::updated).toList();
         if (!updatedStates.isEmpty()) {
-            placeRepository.upsertVisitStates(updatedStates);
+            visitStateRepository.upsertVisitStates(updatedStates);
         }
         List<VisitStateSnapshotView> previousStates =
                 changedTransitions.stream()

@@ -4,7 +4,8 @@ import com.meanderatlas.atlas.BulkAssignListRequest;
 import com.meanderatlas.atlas.BulkAssignListResultView;
 import com.meanderatlas.atlas.ListAssignMode;
 import com.meanderatlas.atlas.domain.lists.ListPreferenceRepository;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipRepository;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.PlaceId;
@@ -19,15 +20,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class BulkAssignPlacesToList {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceRepository placeRepository;
+    private final PlaceMembershipRepository membershipRepository;
     private final ListPreferenceRepository listPreferenceRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public BulkAssignPlacesToList(
-            AtlasPlaceRepository placeRepository,
+            PlaceRepository placeRepository,
+            PlaceMembershipRepository membershipRepository,
             ListPreferenceRepository listPreferenceRepository,
             CurrentUserProvider currentUserProvider) {
         this.placeRepository = placeRepository;
+        this.membershipRepository = membershipRepository;
         this.listPreferenceRepository = listPreferenceRepository;
         this.currentUserProvider = currentUserProvider;
     }
@@ -46,18 +50,20 @@ public class BulkAssignPlacesToList {
 
         List<String> movedListNames =
                 request.mode() == ListAssignMode.MOVE
-                        ? placeRepository.findNonReviewListNamesForPlaces(userId, distinctPlaceIds)
+                        ? membershipRepository.findNonReviewListNamesForPlaces(
+                                userId, distinctPlaceIds)
                         : List.of();
         int removedCount =
                 request.mode() == ListAssignMode.MOVE
-                        ? placeRepository.deleteNonReviewMemberships(
+                        ? membershipRepository.deleteNonReviewMemberships(
                                 userId, distinctPlaceIds, sourceListName, targetListName)
                         : 0;
-        placeRepository.bulkUpsertMemberships(userId, distinctPlaceIds, targetListName, targetKind);
-        placeRepository.recomputeDerivedRoles(userId, distinctPlaceIds);
+        membershipRepository.bulkUpsertMemberships(
+                userId, distinctPlaceIds, targetListName, targetKind);
+        membershipRepository.recomputeDerivedRoles(userId, distinctPlaceIds);
         if (removedCount > 0) {
             preserveEmptiedLists(
-                    placeRepository,
+                    membershipRepository,
                     listPreferenceRepository,
                     userId,
                     movedListNames,
@@ -69,14 +75,15 @@ public class BulkAssignPlacesToList {
     }
 
     static void preserveEmptiedLists(
-            AtlasPlaceRepository placeRepository,
+            PlaceMembershipRepository membershipRepository,
             ListPreferenceRepository listPreferenceRepository,
             UserId userId,
             List<String> candidateListNames,
             Set<String> keptListNames) {
         candidateListNames.stream()
                 .filter(listName -> !keptListNames.contains(listName))
-                .filter(listName -> placeRepository.findPlaceIdsInList(userId, listName).isEmpty())
+                .filter(listName ->
+                        membershipRepository.findPlaceIdsInList(userId, listName).isEmpty())
                 .forEach(listName -> listPreferenceRepository.ensureDefault(userId, listName));
     }
 

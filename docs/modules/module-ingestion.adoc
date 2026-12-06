@@ -2,10 +2,6 @@
 |===
 |Base package
 |`com.meanderatlas.ingestion`
-|Spring components
-|_Services_
-
-* `c.m.i.ImportFacade`
 |Bean references
 |* `c.m.a.AtlasFacade` (in Atlas)
 * `c.m.s.CurrentUserProvider` (in Shared)

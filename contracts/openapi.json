@@ -300,7 +300,7 @@
             "description" : "OK"
           }
         },
-        "tags" : [ "atlas-places-controller" ]
+        "tags" : [ "atlas-bulk-visit-controller" ]
       }
     },
     "/api/v1/atlas/places/bulk-visit-status/restore" : {
@@ -328,7 +328,7 @@
             "description" : "OK"
           }
         },
-        "tags" : [ "atlas-places-controller" ]
+        "tags" : [ "atlas-bulk-visit-controller" ]
       }
     },
     "/api/v1/atlas/places/{id}" : {

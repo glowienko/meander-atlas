@@ -6,8 +6,8 @@ import com.meanderatlas.atlas.RegionScope;
 import com.meanderatlas.atlas.RegionSummaryView;
 import com.meanderatlas.atlas.domain.RegionCodeNormalizer;
 import com.meanderatlas.atlas.domain.RegionLevel;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
 import com.meanderatlas.atlas.domain.places.PlaceQueryFilter;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
 import com.meanderatlas.atlas.domain.stats.AtlasStatsRepository;
 import com.meanderatlas.atlas.domain.stats.RegionSummary;
 import com.meanderatlas.atlas.domain.stats.RegionSummaryFilter;
@@ -23,12 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class GetRegionDossier {
 
     private final AtlasStatsRepository statsRepository;
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceRepository placeRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public GetRegionDossier(
             AtlasStatsRepository statsRepository,
-            AtlasPlaceRepository placeRepository,
+            PlaceRepository placeRepository,
             CurrentUserProvider currentUserProvider) {
         this.statsRepository = statsRepository;
         this.placeRepository = placeRepository;

@@ -1,6 +1,6 @@
 package com.meanderatlas.atlas.adapter.persistence;
 
-import com.meanderatlas.atlas.AtlasFacade;
+import com.meanderatlas.atlas.application.SeedRegionBoundaries;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -13,14 +13,14 @@ import org.springframework.stereotype.Component;
         matchIfMissing = true)
 class BoundaryAutoSeeder implements ApplicationRunner {
 
-    private final AtlasFacade atlasFacade;
+    private final SeedRegionBoundaries seedRegionBoundaries;
 
-    BoundaryAutoSeeder(AtlasFacade atlasFacade) {
-        this.atlasFacade = atlasFacade;
+    BoundaryAutoSeeder(SeedRegionBoundaries seedRegionBoundaries) {
+        this.seedRegionBoundaries = seedRegionBoundaries;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        atlasFacade.seedBoundaries(false);
+        seedRegionBoundaries.execute(false);
     }
 }

@@ -12,7 +12,8 @@
 ## Architecture & Module Map (`com.meanderatlas`)
 - Active modules: `shared` (open primitives/enums), `atlas`, `ingestion`. Scheduled: `memories` (v0.2), `planning` (v0.3–v0.4). Direction: `ingestion`/`memories`/`planning` → `atlas` → `shared`.
 - Add a module only with its first real use case (no empty placeholder facades).
-- Layout: `com.meanderatlas.<module>/{<Module>Facade, *View, domain/, application/, adapter/{web, persistence, http, fs}}` (split growing `..domain..` into cohesive subpackages); mirror modules under `frontend/src/features/<module>/`.
+- Layout: `com.meanderatlas.<module>/{*Facade, *View, domain/, application/, adapter/{web, persistence, http, fs}}` (split growing `..domain..` into cohesive subpackages); mirror modules under `frontend/src/features/<module>/`.
+- Keep root `*Facade` classes strictly for cross-module calls — within a module, adapters invoke `application/` use cases directly (add a facade only when another module calls in).
 - Write one use case per class named verb + noun (e.g., `GetAtlasHealth`, `MarkPlacesVisited`).
 - Keep geometry in PostGIS SQL via `NamedParameterJdbcTemplate`.
 - Surface external failures as `resolution_jobs` outcomes (no in-process retries or circuit breakers); see `docs/adr/0006-enrichment-provider-resilience.md` for enrichment fallback and cooldown rules.
