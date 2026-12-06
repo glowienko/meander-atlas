@@ -211,17 +211,13 @@ class OpenPoiMatcherTest {
     @Test
     void matchesLocalizedNamesThroughAnyNameTag() {
         AnchoredEnrichmentTarget target =
-                new AnchoredEnrichmentTarget(
-                        PlaceId.random(),
+                target(
                         "Zamek Królewski na Wawelu",
-                        new GeoPoint(50.0540, 19.9354),
+                        50.0540,
+                        19.9354,
                         CoordSource.TAKEOUT,
                         PlaceCategory.LANDMARK,
-                        CategorySource.HEURISTIC,
-                        null,
-                        null,
-                        "PL",
-                        null);
+                        "PL");
         OpenPoiCandidate bilingual =
                 new OpenPoiCandidate(
                         "way/401",
@@ -254,17 +250,13 @@ class OpenPoiMatcherTest {
     @Test
     void widensApproximateRadiusForAreaCategoriesOnlyWhenTheCategoryAgrees() {
         AnchoredEnrichmentTarget park =
-                new AnchoredEnrichmentTarget(
-                        PlaceId.random(),
+                target(
                         "Namib-Naukluft National Park",
-                        new GeoPoint(-24.66, 15.45),
+                        -24.66,
+                        15.45,
                         CoordSource.TAKEOUT_S2_APPROX,
                         PlaceCategory.NATURE_PARK,
-                        CategorySource.HEURISTIC,
-                        null,
-                        null,
-                        "NA",
-                        null);
+                        "NA");
         OpenPoiCandidate protectedArea =
                 new OpenPoiCandidate(
                         "relation/501",
@@ -284,6 +276,24 @@ class OpenPoiMatcherTest {
                         "Namib-Naukluft National Park",
                         new GeoPoint(-24.55, 15.45),
                         Map.of("place", "hamlet", "name", "Namib-Naukluft National Park"),
+                        null,
+                        "NA",
+                        null);
+        OpenPoiCandidate nearbySameNameHamlet =
+                new OpenPoiCandidate(
+                        "node/505",
+                        "Namib-Naukluft National Park",
+                        new GeoPoint(-24.659, 15.45),
+                        Map.of("place", "hamlet", "name", "Namib-Naukluft National Park"),
+                        null,
+                        "NA",
+                        null);
+        OpenPoiCandidate nearbyViewpoint =
+                new OpenPoiCandidate(
+                        "node/506",
+                        "Namib-Naukluft National Park",
+                        new GeoPoint(-24.659, 15.45),
+                        Map.of("tourism", "viewpoint", "name", "Namib-Naukluft National Park"),
                         null,
                         "NA",
                         null);
@@ -309,52 +319,33 @@ class OpenPoiMatcherTest {
 
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(protectedArea))).isPresent();
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(containmentName))).isPresent();
+        assertThat(OpenPoiMatcher.matchAnchored(park, List.of(nearbyViewpoint))).isPresent();
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(sameNameHotel))).isEmpty();
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(sameNameHamlet))).isEmpty();
+        assertThat(OpenPoiMatcher.matchAnchored(park, List.of(nearbySameNameHamlet))).isEmpty();
         AnchoredEnrichmentTarget exactPark =
-                new AnchoredEnrichmentTarget(
-                        PlaceId.random(),
+                target(
                         "Namib-Naukluft National Park",
-                        new GeoPoint(-24.66, 15.45),
+                        -24.66,
+                        15.45,
                         CoordSource.TAKEOUT,
                         PlaceCategory.NATURE_PARK,
-                        CategorySource.HEURISTIC,
-                        null,
-                        null,
-                        "NA",
-                        null);
-        assertThat(OpenPoiMatcher.matchAnchored(exactPark, List.of(sameNameHamlet))).isEmpty();
-        assertThat(
-                        OpenPoiMatcher.matchAnchored(
-                                new AnchoredEnrichmentTarget(
-                                        PlaceId.random(),
-                                        "Namib-Naukluft National Park",
-                                        new GeoPoint(-24.66, 15.45),
-                                        CoordSource.TAKEOUT,
-                                        PlaceCategory.NATURE_PARK,
-                                        CategorySource.HEURISTIC,
-                                        null,
-                                        null,
-                                        "NA",
-                                        null),
-                                List.of(protectedArea)))
+                        "NA");
+        assertThat(OpenPoiMatcher.matchAnchored(exactPark, List.of(nearbySameNameHamlet)))
                 .isEmpty();
+        assertThat(OpenPoiMatcher.matchAnchored(exactPark, List.of(protectedArea))).isEmpty();
     }
 
     @Test
     void matchesLocalitiesForUncategorizedApproximateTargetsAndRejectsNonLocalities() {
         AnchoredEnrichmentTarget town =
-                new AnchoredEnrichmentTarget(
-                        PlaceId.random(),
+                target(
                         "Malcesine",
-                        new GeoPoint(45.70, 10.86),
+                        45.70,
+                        10.86,
                         CoordSource.TAKEOUT_S2_APPROX,
                         PlaceCategory.UNCATEGORIZED,
-                        CategorySource.HEURISTIC,
-                        null,
-                        null,
-                        "IT",
-                        null);
+                        "IT");
         OpenPoiCandidate locality =
                 new OpenPoiCandidate(
                         "node/601",
@@ -376,20 +367,34 @@ class OpenPoiMatcherTest {
 
         assertThat(OpenPoiMatcher.matchAnchored(town, List.of(locality))).isPresent();
         assertThat(OpenPoiMatcher.matchAnchored(town, List.of(restaurantWithSameName))).isEmpty();
-        assertThat(
-                        OpenPoiMatcher.matchAnchored(
-                                new AnchoredEnrichmentTarget(
-                                        PlaceId.random(),
-                                        "Malcesine",
-                                        new GeoPoint(45.70, 10.86),
-                                        CoordSource.TAKEOUT_S2_APPROX,
-                                        PlaceCategory.RESTAURANT,
-                                        CategorySource.HEURISTIC,
-                                        null,
-                                        null,
-                                        "IT",
-                                        null),
-                                List.of(locality)))
-                .isEmpty();
+        AnchoredEnrichmentTarget restaurant =
+                target(
+                        "Malcesine",
+                        45.70,
+                        10.86,
+                        CoordSource.TAKEOUT_S2_APPROX,
+                        PlaceCategory.RESTAURANT,
+                        "IT");
+        assertThat(OpenPoiMatcher.matchAnchored(restaurant, List.of(locality))).isEmpty();
+    }
+
+    private static AnchoredEnrichmentTarget target(
+            String name,
+            double lat,
+            double lng,
+            CoordSource coordSource,
+            PlaceCategory category,
+            String countryCode) {
+        return new AnchoredEnrichmentTarget(
+                PlaceId.random(),
+                name,
+                new GeoPoint(lat, lng),
+                coordSource,
+                category,
+                CategorySource.HEURISTIC,
+                null,
+                null,
+                countryCode,
+                null);
     }
 }

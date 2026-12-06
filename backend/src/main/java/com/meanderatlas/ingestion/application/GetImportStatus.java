@@ -35,7 +35,7 @@ public class GetImportStatus {
                         enrichmentProperties.enabled(),
                         enrichmentProperties.autoDrain(),
                         runEnrichmentBatch.isRunning(),
-                        summary.pendingEnrichmentCount());
+                        summary.pendingEnrichmentCount() + summary.pendingCoordinateLookupCount());
         return new ImportStatusView(
                 summary.pendingResolutionCount(),
                 summary.pendingCoordinateLookupCount(),
@@ -52,6 +52,6 @@ public class GetImportStatus {
 
     static boolean isEnrichmentActive(
             boolean enabled, boolean autoDrain, boolean running, int pendingCount) {
-        return enabled && autoDrain && (running || pendingCount > 0);
+        return enabled && (running || (autoDrain && pendingCount > 0));
     }
 }

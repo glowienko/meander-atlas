@@ -195,6 +195,13 @@ public final class OpenPoiMatcher {
             return scoreLocality(candidate, nameScore, distanceMeters);
         }
         if (AREA_CATEGORIES.contains(target.category())) {
+            if (distanceMeters <= APPROX_RADIUS_METERS && !locality) {
+                return scoreApprox(
+                        candidate,
+                        nameScore,
+                        1.0 - (distanceMeters / APPROX_RADIUS_METERS),
+                        distanceMeters);
+            }
             return scoreArea(
                     candidate, target.category(), nameScore, distanceScore, distanceMeters);
         }
@@ -363,33 +370,23 @@ public final class OpenPoiMatcher {
         if (tokensA.isEmpty() || tokensB.isEmpty()) {
             return 0.0;
         }
-        long matchesA =
-                tokensA.stream()
-                        .filter(ta ->
-                                tokensB.stream()
-                                        .anyMatch(tb ->
-                                                computeLevenshteinSimilarity(ta, tb)
-                                                        >= TOKEN_FUZZY_THRESHOLD))
-                        .count();
-        long matchesB =
-                tokensB.stream()
-                        .filter(tb ->
-                                tokensA.stream()
-                                        .anyMatch(ta ->
-                                                computeLevenshteinSimilarity(tb, ta)
-                                                        >= TOKEN_FUZZY_THRESHOLD))
-                        .count();
-        double overlap = 0.5 * (matchesA + matchesB);
-        return (2.0 * overlap) / (tokensA.size() + tokensB.size());
+        long overlapSum = countFuzzyMatches(tokensA, tokensB) + countFuzzyMatches(tokensB, tokensA);
+        return (double) overlapSum / (tokensA.size() + tokensB.size());
+    }
+
+    private static long countFuzzyMatches(List<String> source, List<String> target) {
+        return source.stream()
+                .filter(s ->
+                        target.stream()
+                                .anyMatch(t ->
+                                        computeLevenshteinSimilarity(s, t)
+                                                >= TOKEN_FUZZY_THRESHOLD))
+                .count();
     }
 
     private static double computeLevenshteinSimilarity(String a, String b) {
         int maxLen = Math.max(a.length(), b.length());
-        if (maxLen == 0) {
-            return 1.0;
-        }
-        int distance = levenshteinDistance(a, b);
-        return 1.0 - ((double) distance / maxLen);
+        return maxLen == 0 ? 1.0 : 1.0 - ((double) levenshteinDistance(a, b) / maxLen);
     }
 
     private static int levenshteinDistance(String a, String b) {

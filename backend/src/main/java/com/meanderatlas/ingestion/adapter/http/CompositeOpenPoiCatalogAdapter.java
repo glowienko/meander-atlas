@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -120,24 +121,29 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                             ? providerUnavailable(
                                     EnrichmentProvider.OVERPASS, OUTAGE_MISS_COOLDOWN_MULTIPLIER)
                             : whenUnavailable;
-            if (geoapifyEnabled) {
-                LOG.warn(
-                        "Overpass batch failed for {} targets ({}); trying Geoapify",
-                        batch.size(),
-                        whenUnavailable);
-                return batch.stream()
-                        .map(target ->
-                                Map.entry(
-                                        target.placeId(),
-                                        resolveViaGeoapify(target, whenUnmatched)));
-            }
             LOG.warn(
-                    "Overpass batch failed for {} targets ({}); trying Photon",
+                    "Overpass batch failed for {} targets ({}); trying {}",
                     batch.size(),
-                    whenUnavailable);
+                    whenUnavailable,
+                    geoapifyEnabled ? "Geoapify" : "Photon");
+            AtomicReference<Optional<EnrichmentLookupOutcome>> photonOutage =
+                    new AtomicReference<>(Optional.empty());
             return batch.stream()
-                    .map(target ->
-                            Map.entry(target.placeId(), resolveViaPhoton(target, whenUnmatched)));
+                    .map(target -> {
+                        Optional<EnrichmentLookupOutcome> aborted = photonOutage.get();
+                        if (aborted.isPresent()) {
+                            return Map.entry(target.placeId(), aborted.orElseThrow());
+                        }
+                        EnrichmentLookupOutcome outcome =
+                                geoapifyEnabled
+                                        ? resolveViaGeoapify(target, whenUnmatched)
+                                        : resolveViaPhoton(target, whenUnmatched);
+                        if (outcome instanceof EnrichmentLookupOutcome.Unavailable unavailable
+                                && unavailable.provider() == EnrichmentProvider.PHOTON) {
+                            photonOutage.set(Optional.of(unavailable));
+                        }
+                        return Map.entry(target.placeId(), outcome);
+                    });
         }
         return batch.stream()
                 .map(target ->
@@ -186,11 +192,6 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                     target,
                     new EnrichmentLookupOutcome.RateLimited(ex.provider(), ex.retryAfter()));
         } catch (HttpClientErrorException ex) {
-            if (ex.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
-                return resolveViaPhoton(
-                        target,
-                        new EnrichmentLookupOutcome.RateLimited(EnrichmentProvider.GEOAPIFY));
-            }
             if (isAuthFailure(ex)) {
                 LOG.warn(
                         "Geoapify rejected the configured API key (HTTP {}); trying Photon",
@@ -237,26 +238,17 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
         } catch (OpenDataHttp.RateLimitedException ex) {
             LOG.info("Enrichment lookup deferred for {} request budget", ex.provider().label());
             return new EnrichmentLookupOutcome.RateLimited(ex.provider(), ex.retryAfter());
-        } catch (HttpServerErrorException
-                | ResourceAccessException
-                | MalformedResponseException ex) {
-            LOG.warn("Enrichment lookup failed: {}", describe(source, ex));
-            return providerUnavailable(provider);
-        } catch (HttpClientErrorException ex) {
-            int status = ex.getStatusCode().value();
-            if (status == HttpStatus.TOO_MANY_REQUESTS.value()) {
+        } catch (RestClientException | OpenDataResponseException ex) {
+            if (ex instanceof HttpClientErrorException clientError
+                    && clientError.getStatusCode().value()
+                            == HttpStatus.TOO_MANY_REQUESTS.value()) {
                 return new EnrichmentLookupOutcome.RateLimited(provider);
             }
-            if (OpenDataHttp.isEndpointClientFailure(status)) {
-                return providerUnavailable(provider);
-            }
             String error = describe(source, ex);
             LOG.warn("Enrichment lookup failed: {}", error);
-            return new EnrichmentLookupOutcome.TransientFailure(error);
-        } catch (RestClientException | OpenDataResponseException ex) {
-            String error = describe(source, ex);
-            LOG.warn("Enrichment lookup failed: {}", error);
-            return new EnrichmentLookupOutcome.TransientFailure(error);
+            return isProviderUnavailable(ex)
+                    ? providerUnavailable(provider)
+                    : new EnrichmentLookupOutcome.TransientFailure(error);
         }
     }
 

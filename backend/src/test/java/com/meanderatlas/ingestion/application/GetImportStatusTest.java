@@ -7,8 +7,9 @@ import org.junit.jupiter.api.Test;
 class GetImportStatusTest {
 
     @Test
-    void reportsActiveOnlyWhenEnabledAutoDrainAndWorkRunningOrQueued() {
+    void reportsActiveWhenEnabledAndEitherRunningOrAutoDrainingPendingWork() {
         assertThat(GetImportStatus.isEnrichmentActive(true, true, true, 0)).isTrue();
+        assertThat(GetImportStatus.isEnrichmentActive(true, false, true, 0)).isTrue();
         assertThat(GetImportStatus.isEnrichmentActive(true, true, false, 3)).isTrue();
         assertThat(GetImportStatus.isEnrichmentActive(true, true, false, 0)).isFalse();
         assertThat(GetImportStatus.isEnrichmentActive(false, true, true, 9)).isFalse();

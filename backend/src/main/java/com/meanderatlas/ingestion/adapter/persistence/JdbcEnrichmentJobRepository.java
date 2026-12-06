@@ -313,7 +313,8 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
     }
 
     @Override
-    public int requeueRetryableJobs(UserId userId, Instant exhaustedBefore) {
+    public int requeueSkippedJobs(
+            UserId userId, ResolutionOutcome outcome, Instant exhaustedBefore) {
         return jdbcTemplate.update(
                 """
                 UPDATE resolution_jobs
@@ -322,34 +323,13 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                     next_run_at = now(),
                     updated_at = now()
                 WHERE user_id = :userId
-                  AND outcome = 'TRANSPORT_FAILURE'
+                  AND outcome = :outcome
                   AND status = 'SKIPPED'
                   AND updated_at <= CAST(:exhaustedBefore AS timestamptz)
                 """,
                 new MapSqlParameterSource()
                         .addValue("userId", userId.value())
-                        .addValue(
-                                "exhaustedBefore",
-                                OffsetDateTime.ofInstant(exhaustedBefore, ZoneOffset.UTC),
-                                Types.TIMESTAMP_WITH_TIMEZONE));
-    }
-
-    @Override
-    public int requeueNoMatchJobs(UserId userId, Instant exhaustedBefore) {
-        return jdbcTemplate.update(
-                """
-                UPDATE resolution_jobs
-                SET status = 'PENDING',
-                    attempts = 0,
-                    next_run_at = now(),
-                    updated_at = now()
-                WHERE user_id = :userId
-                  AND outcome = 'NO_MATCH'
-                  AND status = 'SKIPPED'
-                  AND updated_at <= CAST(:exhaustedBefore AS timestamptz)
-                """,
-                new MapSqlParameterSource()
-                        .addValue("userId", userId.value())
+                        .addValue("outcome", outcome.name())
                         .addValue(
                                 "exhaustedBefore",
                                 OffsetDateTime.ofInstant(exhaustedBefore, ZoneOffset.UTC),

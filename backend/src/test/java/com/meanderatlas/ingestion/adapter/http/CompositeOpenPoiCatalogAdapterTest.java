@@ -33,6 +33,7 @@ import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.Enrichmen
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.UnanchoredLookupTarget;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.PlaceCategory;
+import com.meanderatlas.shared.PlaceId;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -792,6 +793,57 @@ class CompositeOpenPoiCatalogAdapterTest {
                         unavailable ->
                                 assertThat(unavailable.provider())
                                         .isEqualTo(EnrichmentProvider.OVERPASS));
+    }
+
+    @Test
+    void shortCircuitsRemainingBatchTargetsToPhotonOutageCooldownInsteadOfRateLimitStorm() {
+        AnchoredEnrichmentTarget first =
+                anchoredTarget("Wawel Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        AnchoredEnrichmentTarget second =
+                anchoredTarget("Main Square", 50.0619, 19.9368, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel%20Castle&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        EnrichmentProperties props = propertiesWithGeoapify("");
+        CompositeOpenPoiCatalogAdapter pacedAdapter =
+                new CompositeOpenPoiCatalogAdapter(
+                        new OverpassPoiClient(
+                                overpassBuilder,
+                                props,
+                                new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO)),
+                        new PhotonPoiClient(
+                                photonBuilder,
+                                props,
+                                new PhotonRequestBudget(FIXED_CLOCK, Duration.ofSeconds(1))),
+                        new GeoapifyPoiClient(
+                                geoapifyBuilder,
+                                props,
+                                new GeoapifyCreditBudget(Clock.systemUTC(), Duration.ZERO, 150)),
+                        new WikimediaPhotoClient(wikiBuilder, props),
+                        props,
+                        FIXED_CLOCK);
+
+        Map<PlaceId, EnrichmentLookupOutcome> outcomes =
+                pacedAdapter.enrichAnchoredBatch(List.of(first, second));
+
+        verifyAll();
+        for (AnchoredEnrichmentTarget target : List.of(first, second)) {
+            assertThat(outcomes.get(target.placeId()))
+                    .isInstanceOfSatisfying(
+                            EnrichmentLookupOutcome.Unavailable.class,
+                            unavailable -> {
+                                assertThat(unavailable.provider())
+                                        .isEqualTo(EnrichmentProvider.PHOTON);
+                                assertThat(unavailable.retryAfter())
+                                        .isEqualTo(FIXED_NOW.plusSeconds(300));
+                            });
+        }
     }
 
     private CompositeOpenPoiCatalogAdapter adapter(
