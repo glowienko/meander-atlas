@@ -4,7 +4,7 @@ import com.meanderatlas.atlas.AttachCsvMembershipCommand;
 import com.meanderatlas.atlas.application.ImportedPlaceMerger.ExistingPlaceMerge;
 import com.meanderatlas.atlas.application.ImportedPlaceMerger.InitialVisitDetails;
 import com.meanderatlas.atlas.application.ImportedPlaceMerger.MembershipDetails;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceImportRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
@@ -16,15 +16,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AttachCsvMembershipByCid {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceImportRepository importRepository;
     private final CurrentUserProvider currentUserProvider;
     private final ImportedPlaceMerger placeMerger;
 
     public AttachCsvMembershipByCid(
-            AtlasPlaceRepository placeRepository,
+            PlaceImportRepository importRepository,
             CurrentUserProvider currentUserProvider,
             ImportedPlaceMerger placeMerger) {
-        this.placeRepository = placeRepository;
+        this.importRepository = importRepository;
         this.currentUserProvider = currentUserProvider;
         this.placeMerger = placeMerger;
     }
@@ -36,7 +36,7 @@ public class AttachCsvMembershipByCid {
         MembershipDetails membership = MembershipDetails.from(command);
         InitialVisitDetails initialVisit = InitialVisitDetails.from(command);
 
-        return placeRepository
+        return importRepository
                 .findByGoogleCid(userId, command.googleCid())
                 .map(matched -> {
                     placeMerger.mergeIntoExisting(

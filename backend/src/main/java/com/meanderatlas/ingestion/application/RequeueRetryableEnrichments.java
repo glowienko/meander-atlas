@@ -1,5 +1,6 @@
 package com.meanderatlas.ingestion.application;
 
+import com.meanderatlas.ingestion.ResolutionRetryView;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository;
 import com.meanderatlas.ingestion.domain.source.ResolutionOutcome;
 import com.meanderatlas.shared.CurrentUserProvider;
@@ -34,6 +35,12 @@ public class RequeueRetryableEnrichments {
 
     public int execute() {
         return execute(Duration.ofMinutes(properties.requeueCooldownMinutes()));
+    }
+
+    public ResolutionRetryView retry(boolean includeNoMatch) {
+        int requeued = executeNow();
+        int noMatch = includeNoMatch ? requeueNoMatchNow() : 0;
+        return new ResolutionRetryView(requeued + noMatch);
     }
 
     public int executeNow() {

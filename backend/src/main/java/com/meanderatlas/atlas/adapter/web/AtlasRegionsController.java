@@ -1,10 +1,11 @@
 package com.meanderatlas.atlas.adapter.web;
 
-import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.RegionDossierView;
 import com.meanderatlas.atlas.RegionFilterQuery;
 import com.meanderatlas.atlas.RegionScope;
 import com.meanderatlas.atlas.RegionSummaryView;
+import com.meanderatlas.atlas.application.GetRegionDossier;
+import com.meanderatlas.atlas.application.GetRegionSummaries;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
 import java.util.List;
@@ -20,10 +21,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/atlas/regions")
 class AtlasRegionsController {
 
-    private final AtlasFacade atlasFacade;
+    private final GetRegionSummaries getRegionSummaries;
+    private final GetRegionDossier getRegionDossier;
 
-    AtlasRegionsController(AtlasFacade atlasFacade) {
-        this.atlasFacade = atlasFacade;
+    AtlasRegionsController(
+            GetRegionSummaries getRegionSummaries, GetRegionDossier getRegionDossier) {
+        this.getRegionSummaries = getRegionSummaries;
+        this.getRegionDossier = getRegionDossier;
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
@@ -35,7 +39,7 @@ class AtlasRegionsController {
             @RequestParam(name = "category", required = false)
                     @Nullable List<PlaceCategory> categories,
             @RequestParam(name = "list", required = false) @Nullable List<String> lists) {
-        return atlasFacade.regionSummaries(
+        return getRegionSummaries.execute(
                 level,
                 countryCode,
                 new RegionFilterQuery(
@@ -47,6 +51,6 @@ class AtlasRegionsController {
 
     @GetMapping(value = "/{level}/{code}", produces = MediaType.APPLICATION_JSON_VALUE)
     RegionDossierView regionDossier(@PathVariable RegionScope level, @PathVariable String code) {
-        return atlasFacade.regionDossier(level, code);
+        return getRegionDossier.execute(level, code);
     }
 }

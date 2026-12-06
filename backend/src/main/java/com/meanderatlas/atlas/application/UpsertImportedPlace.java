@@ -7,8 +7,15 @@ import com.meanderatlas.atlas.application.ImportedPlaceMerger.InitialVisitDetail
 import com.meanderatlas.atlas.application.ImportedPlaceMerger.MembershipDetails;
 import com.meanderatlas.atlas.domain.DerivedRoleResolver;
 import com.meanderatlas.atlas.domain.RegionCodeNormalizer;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.CanonicalPlaceMatchQuery;
+import com.meanderatlas.atlas.domain.places.ExternalPlaceIds;
+import com.meanderatlas.atlas.domain.places.ImportedPlaceInsert;
 import com.meanderatlas.atlas.domain.places.MatchedPlace;
+import com.meanderatlas.atlas.domain.places.PlaceClassificationData;
+import com.meanderatlas.atlas.domain.places.PlaceImportRepository;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipRepository;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipUpsert;
+import com.meanderatlas.atlas.domain.places.PlaceOrigin;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceId;
@@ -25,15 +32,18 @@ public class UpsertImportedPlace {
     private static final double DEDUPE_RADIUS_METERS = 50.0;
     private static final double MIN_TRIGRAM_SIMILARITY = 0.45;
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceImportRepository importRepository;
+    private final PlaceMembershipRepository membershipRepository;
     private final CurrentUserProvider currentUserProvider;
     private final ImportedPlaceMerger placeMerger;
 
     public UpsertImportedPlace(
-            AtlasPlaceRepository placeRepository,
+            PlaceImportRepository importRepository,
+            PlaceMembershipRepository membershipRepository,
             CurrentUserProvider currentUserProvider,
             ImportedPlaceMerger placeMerger) {
-        this.placeRepository = placeRepository;
+        this.importRepository = importRepository;
+        this.membershipRepository = membershipRepository;
         this.currentUserProvider = currentUserProvider;
         this.placeMerger = placeMerger;
     }
@@ -47,15 +57,16 @@ public class UpsertImportedPlace {
         MembershipDetails membership = MembershipDetails.from(command);
         InitialVisitDetails initialVisit = InitialVisitDetails.from(command);
 
-        return placeRepository
+        return importRepository
                 .findCanonicalMatch(
                         userId,
-                        command.googlePlaceId(),
-                        command.googleCid(),
-                        command.coordinates(),
-                        command.canonicalName(),
-                        DEDUPE_RADIUS_METERS,
-                        MIN_TRIGRAM_SIMILARITY)
+                        new CanonicalPlaceMatchQuery(
+                                command.googlePlaceId(),
+                                command.googleCid(),
+                                command.coordinates(),
+                                command.canonicalName(),
+                                DEDUPE_RADIUS_METERS,
+                                MIN_TRIGRAM_SIMILARITY))
                 .map(matched ->
                         mergeExisting(
                                 userId,
@@ -77,28 +88,31 @@ public class UpsertImportedPlace {
         DerivedRole initialRole =
                 DerivedRoleResolver.resolve(command.category(), List.of(command.listKind()));
         PlaceId placeId =
-                placeRepository.insertImportedPlace(
+                importRepository.insertImportedPlace(
                         userId,
-                        command.canonicalName(),
-                        command.coordinates(),
-                        command.coordSource(),
-                        command.googlePlaceId(),
-                        command.googleCid(),
-                        command.category(),
-                        command.subcategory(),
-                        command.categorySource(),
-                        initialRole,
-                        fallbackCountryCode,
-                        command.cityName());
-        placeRepository.upsertMembership(
+                        new ImportedPlaceInsert(
+                                command.canonicalName(),
+                                new PlaceOrigin(
+                                        command.coordinates(),
+                                        command.coordSource(),
+                                        fallbackCountryCode,
+                                        command.cityName()),
+                                new ExternalPlaceIds(command.googlePlaceId(), command.googleCid()),
+                                new PlaceClassificationData(
+                                        command.category(),
+                                        command.subcategory(),
+                                        command.categorySource()),
+                                initialRole));
+        membershipRepository.upsertMembership(
                 userId,
-                placeId,
-                membership.listName(),
-                membership.listKind(),
-                membership.note(),
-                membership.tags(),
-                membership.sourceUrl(),
-                membership.savedAt());
+                new PlaceMembershipUpsert(
+                        placeId,
+                        membership.listName(),
+                        membership.listKind(),
+                        membership.note(),
+                        membership.tags(),
+                        membership.sourceUrl(),
+                        membership.savedAt()));
         placeMerger.initializeVisitState(userId, placeId, initialVisit);
         return new UpsertedPlaceView(placeId, true);
     }

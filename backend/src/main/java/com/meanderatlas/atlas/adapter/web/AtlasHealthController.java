@@ -1,7 +1,7 @@
 package com.meanderatlas.atlas.adapter.web;
 
-import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.AtlasHealthView;
+import com.meanderatlas.atlas.application.GetAtlasHealth;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -14,14 +14,14 @@ class AtlasHealthController {
     static final String BASE_PATH = "/api/v1/atlas";
     static final String HEALTH_PATH = "/health";
 
-    private final AtlasFacade atlasFacade;
+    private final GetAtlasHealth getAtlasHealth;
 
-    AtlasHealthController(AtlasFacade atlasFacade) {
-        this.atlasFacade = atlasFacade;
+    AtlasHealthController(GetAtlasHealth getAtlasHealth) {
+        this.getAtlasHealth = getAtlasHealth;
     }
 
     @GetMapping(value = HEALTH_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
     AtlasHealthView health() {
-        return atlasFacade.health();
+        return getAtlasHealth.execute();
     }
 }

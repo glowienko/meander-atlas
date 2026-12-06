@@ -3,8 +3,8 @@ package com.meanderatlas.atlas.application;
 import com.meanderatlas.atlas.AtlasPlaceFilterQuery;
 import com.meanderatlas.atlas.AtlasPlaceView;
 import com.meanderatlas.atlas.AtlasPlacesResponse;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
 import com.meanderatlas.atlas.domain.places.PlaceQueryFilter;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import java.util.List;
 import java.util.Objects;
@@ -14,11 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class QueryAtlasPlaces {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceRepository placeRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public QueryAtlasPlaces(
-            AtlasPlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
+            PlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
         this.placeRepository = placeRepository;
         this.currentUserProvider = currentUserProvider;
     }

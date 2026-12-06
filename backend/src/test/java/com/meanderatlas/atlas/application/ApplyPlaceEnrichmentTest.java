@@ -7,30 +7,18 @@ import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.PlaceEnrichmentCommand;
 import com.meanderatlas.atlas.PlaceEnrichmentResultView;
 import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
-import com.meanderatlas.atlas.domain.RegionLevel;
-import com.meanderatlas.atlas.domain.boundaries.BoundaryFeature;
-import com.meanderatlas.atlas.domain.boundaries.RegionBoundaryRepository;
-import com.meanderatlas.atlas.domain.stats.AtlasStats;
-import com.meanderatlas.atlas.domain.stats.AtlasStatsRepository;
-import com.meanderatlas.atlas.domain.stats.RegionSummary;
-import com.meanderatlas.atlas.domain.stats.RegionSummaryFilter;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
-import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -40,10 +28,9 @@ class ApplyPlaceEnrichmentTest {
             new UserId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
 
     @Test
-    void upgradesApproximateCoordsAndHeuristicCategoryWhileRecomputingDerivedRole(
-            @TempDir Path tempDir) {
+    void upgradesApproximateCoordsAndHeuristicCategoryWhileRecomputingDerivedRole() {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
-        AtlasFacade facade = createFacade(tempDir, placeRepo);
+        AtlasFacade facade = createFacade(placeRepo);
 
         PlaceId approxId =
                 placeRepo.insertImportedPlace(
@@ -102,9 +89,9 @@ class ApplyPlaceEnrichmentTest {
             value = CoordSource.class,
             names = {"TAKEOUT", "TIMELINE"})
     void preservesExactCoordinatesManualCategoryExistingPhotoAndExistingCity(
-            CoordSource exactSource, @TempDir Path tempDir) {
+            CoordSource exactSource) {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
-        AtlasFacade facade = createFacade(tempDir, placeRepo);
+        AtlasFacade facade = createFacade(placeRepo);
 
         PlaceId exactManualId =
                 placeRepo.insertImportedPlace(
@@ -153,9 +140,9 @@ class ApplyPlaceEnrichmentTest {
     }
 
     @Test
-    void upgradesCoordinateOnlyCanonicalNameWithoutOverwritingNormalNames(@TempDir Path tempDir) {
+    void upgradesCoordinateOnlyCanonicalNameWithoutOverwritingNormalNames() {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
-        AtlasFacade facade = createFacade(tempDir, placeRepo);
+        AtlasFacade facade = createFacade(placeRepo);
 
         PlaceId decimalId =
                 placeRepo.insertImportedPlace(
@@ -214,9 +201,9 @@ class ApplyPlaceEnrichmentTest {
     }
 
     @Test
-    void throwsWhenPlaceDoesNotExist(@TempDir Path tempDir) {
+    void throwsWhenPlaceDoesNotExist() {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
-        AtlasFacade facade = createFacade(tempDir, placeRepo);
+        AtlasFacade facade = createFacade(placeRepo);
         assertThat(facade.findEnrichmentTargets(List.of())).isEmpty();
         assertThatThrownBy(() ->
                         facade.applyPlaceEnrichment(
@@ -233,67 +220,7 @@ class ApplyPlaceEnrichmentTest {
                 .isInstanceOf(NoSuchElementException.class);
     }
 
-    private static AtlasFacade createFacade(Path tempDir, FakeAtlasPlaceRepository placeRepo) {
-        CurrentUserProvider userProvider = () -> USER_ID;
-        return AtlasFacadeTestSupport.create(
-                placeRepo, new NoOpBoundaryRepo(), new NoOpStatsRepo(), tempDir, userProvider);
-    }
-
-    private static final class NoOpBoundaryRepo implements RegionBoundaryRepository {
-        @Override
-        public int upsertBoundaries(List<BoundaryFeature> features, double simplifyTolerance) {
-            return 0;
-        }
-
-        @Override
-        public long countByLevel(RegionLevel level) {
-            return 0;
-        }
-
-        @Override
-        public int assignRegionsToUntaggedPlaces() {
-            return 0;
-        }
-
-        @Override
-        public byte[] fetchRegionMvtTile(
-                RegionLevel level, int z, int x, int y, @Nullable String countryCode) {
-            return new byte[0];
-        }
-    }
-
-    private static final class NoOpStatsRepo implements AtlasStatsRepository {
-        @Override
-        public List<RegionSummary> findRegionSummaries(
-                UserId userId,
-                RegionLevel level,
-                @Nullable String countryCode,
-                RegionSummaryFilter filter) {
-            return List.of();
-        }
-
-        @Override
-        public Optional<RegionSummary> findRegionSummary(
-                UserId userId, RegionLevel level, String code) {
-            return Optional.empty();
-        }
-
-        @Override
-        public AtlasStats fetchStats(UserId userId) {
-            return new AtlasStats(
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    List.of(),
-                    new AtlasStats.EarthLandCoverage(0.0, 0.0),
-                    List.of(),
-                    List.of(),
-                    List.of());
-        }
+    private static AtlasFacade createFacade(FakeAtlasPlaceRepository placeRepo) {
+        return AtlasFacadeTestSupport.create(placeRepo, () -> USER_ID);
     }
 }

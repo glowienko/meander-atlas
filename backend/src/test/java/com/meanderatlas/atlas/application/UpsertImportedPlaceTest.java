@@ -28,7 +28,8 @@ class UpsertImportedPlaceTest {
     void createsPlaceMergesByCidUpgradesUncategorizedAndPreservesManualEdits() {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
         UpsertImportedPlace useCase =
-                new UpsertImportedPlace(repo, () -> USER_ID, new ImportedPlaceMerger(repo));
+                new UpsertImportedPlace(
+                        repo, repo, () -> USER_ID, new ImportedPlaceMerger(repo, repo, repo));
         Instant savedAt = Instant.parse("2026-05-01T10:00:00Z");
 
         UpsertedPlaceView created =
@@ -159,7 +160,8 @@ class UpsertImportedPlaceTest {
     void upgradesTakeoutS2ApproxCoordinatesToExactTakeoutOnMergeAndNeverDowngrades() {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
         UpsertImportedPlace useCase =
-                new UpsertImportedPlace(repo, () -> USER_ID, new ImportedPlaceMerger(repo));
+                new UpsertImportedPlace(
+                        repo, repo, () -> USER_ID, new ImportedPlaceMerger(repo, repo, repo));
 
         GeoPoint approxCoords = new GeoPoint(50.0500, 19.9300);
         GeoPoint exactCoords = new GeoPoint(50.0540, 19.9354);

@@ -2,17 +2,29 @@ package com.meanderatlas.atlas.application;
 
 import com.meanderatlas.atlas.domain.DerivedRoleResolver;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.CanonicalPlaceMatchQuery;
+import com.meanderatlas.atlas.domain.places.ExternalPlaceIds;
 import com.meanderatlas.atlas.domain.places.HeuristicCategoryUpdate;
+import com.meanderatlas.atlas.domain.places.ImportedPlaceInsert;
 import com.meanderatlas.atlas.domain.places.MatchedPlace;
+import com.meanderatlas.atlas.domain.places.PlaceClassificationData;
+import com.meanderatlas.atlas.domain.places.PlaceEnrichmentRepository;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentTarget;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentUpdate;
+import com.meanderatlas.atlas.domain.places.PlaceImportRepository;
 import com.meanderatlas.atlas.domain.places.PlaceListMembershipTarget;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipRepository;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipUpsert;
+import com.meanderatlas.atlas.domain.places.PlaceMergeUpdate;
+import com.meanderatlas.atlas.domain.places.PlaceOrigin;
 import com.meanderatlas.atlas.domain.places.PlaceQueryFilter;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceVisitStateRepository;
 import com.meanderatlas.atlas.domain.places.StoredMembership;
 import com.meanderatlas.atlas.domain.places.StoredPlace;
 import com.meanderatlas.atlas.domain.places.TimelineMatchCandidate;
 import com.meanderatlas.atlas.domain.places.TimelineMatchCandidate.MatchConfidence;
+import com.meanderatlas.atlas.domain.places.TimelineMatchRepository;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.DerivedRole;
@@ -35,7 +47,13 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
-public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
+public final class FakeAtlasPlaceRepository
+        implements PlaceRepository,
+                PlaceVisitStateRepository,
+                PlaceMembershipRepository,
+                PlaceImportRepository,
+                TimelineMatchRepository,
+                PlaceEnrichmentRepository {
 
     private static final double EARTH_RADIUS_METERS = 6_371_000.0;
 
@@ -94,13 +112,9 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
 
     @Override
     public Optional<MatchedPlace> findCanonicalMatch(
-            UserId userId,
-            @Nullable String googlePlaceId,
-            @Nullable Long googleCid,
-            GeoPoint coordinates,
-            String canonicalName,
-            double radiusMeters,
-            double minTrigramSimilarity) {
+            UserId userId, CanonicalPlaceMatchQuery query) {
+        String googlePlaceId = query.googlePlaceId();
+        Long googleCid = query.googleCid();
         if (googlePlaceId != null) {
             Optional<MatchedPlace> byPlaceId =
                     places.values().stream()
@@ -120,8 +134,9 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
         }
         return places.values().stream()
                 .filter(p -> p.userId.equals(userId))
-                .filter(p -> distanceMeters(p.coordinates, coordinates) <= radiusMeters)
-                .filter(p -> p.canonicalName.equalsIgnoreCase(canonicalName))
+                .filter(p ->
+                        distanceMeters(p.coordinates, query.coordinates()) <= query.radiusMeters())
+                .filter(p -> p.canonicalName.equalsIgnoreCase(query.canonicalName()))
                 .map(MutablePlaceRecord::toMatchedPlace)
                 .findFirst();
     }
@@ -136,6 +151,34 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
     }
 
     @Override
+    public PlaceId insertImportedPlace(UserId userId, ImportedPlaceInsert insert) {
+        PlaceOrigin origin = insert.origin();
+        if (origin.coordSource() == CoordSource.GOOGLE_TEMP) {
+            throw new IllegalArgumentException(
+                    "GOOGLE_TEMP coordinates require explicit expiration TTL");
+        }
+        PlaceId id = PlaceId.random();
+        ExternalPlaceIds externalIds = insert.externalIds();
+        PlaceClassificationData classification = insert.classification();
+        places.put(
+                id,
+                new MutablePlaceRecord(
+                        id,
+                        userId,
+                        insert.canonicalName(),
+                        origin.coordinates(),
+                        origin.coordSource(),
+                        externalIds.googlePlaceId(),
+                        externalIds.googleCid(),
+                        classification.category(),
+                        classification.subcategory(),
+                        classification.categorySource(),
+                        insert.derivedRole(),
+                        origin.fallbackCountryCode(),
+                        origin.cityName()));
+        return id;
+    }
+
     public PlaceId insertImportedPlace(
             UserId userId,
             String canonicalName,
@@ -149,40 +192,21 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
             DerivedRole derivedRole,
             @Nullable String fallbackCountryCode,
             @Nullable String cityName) {
-        if (coordSource == CoordSource.GOOGLE_TEMP) {
-            throw new IllegalArgumentException(
-                    "GOOGLE_TEMP coordinates require explicit expiration TTL");
-        }
-        PlaceId id = PlaceId.random();
-        places.put(
-                id,
-                new MutablePlaceRecord(
-                        id,
-                        userId,
+        return insertImportedPlace(
+                userId,
+                new ImportedPlaceInsert(
                         canonicalName,
-                        coordinates,
-                        coordSource,
-                        googlePlaceId,
-                        googleCid,
-                        category,
-                        subcategory,
-                        categorySource,
-                        derivedRole,
-                        fallbackCountryCode,
-                        cityName));
-        return id;
+                        new PlaceOrigin(coordinates, coordSource, fallbackCountryCode, cityName),
+                        new ExternalPlaceIds(googlePlaceId, googleCid),
+                        new PlaceClassificationData(category, subcategory, categorySource),
+                        derivedRole));
     }
 
     @Override
-    public void upsertMembership(
-            UserId userId,
-            PlaceId placeId,
-            String listName,
-            ListKind listKind,
-            @Nullable String note,
-            @Nullable String tags,
-            @Nullable String sourceUrl,
-            @Nullable Instant savedAt) {
+    public void upsertMembership(UserId userId, PlaceMembershipUpsert upsert) {
+        PlaceId placeId = upsert.placeId();
+        String listName = upsert.listName();
+        ListKind listKind = upsert.listKind();
         List<StoredMembership> current =
                 memberships.computeIfAbsent(placeId, _ -> new ArrayList<>());
         ListKind existingKind =
@@ -197,10 +221,25 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
                         placeId,
                         listName,
                         strongestKind(existingKind, listKind),
-                        note,
-                        tags,
-                        sourceUrl,
-                        savedAt));
+                        upsert.note(),
+                        upsert.tags(),
+                        upsert.sourceUrl(),
+                        upsert.savedAt()));
+    }
+
+    public void upsertMembership(
+            UserId userId,
+            PlaceId placeId,
+            String listName,
+            ListKind listKind,
+            @Nullable String note,
+            @Nullable String tags,
+            @Nullable String sourceUrl,
+            @Nullable Instant savedAt) {
+        upsertMembership(
+                userId,
+                new PlaceMembershipUpsert(
+                        placeId, listName, listKind, note, tags, sourceUrl, savedAt));
     }
 
     private static ListKind strongestKind(ListKind existing, ListKind incoming) {
@@ -226,42 +265,31 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
     }
 
     @Override
-    public void updatePlaceAfterMerge(
-            UserId userId,
-            PlaceId placeId,
-            DerivedRole derivedRole,
-            @Nullable GeoPoint upgradedCoordinates,
-            @Nullable CoordSource upgradedCoordSource,
-            @Nullable PlaceCategory upgradedCategory,
-            @Nullable String upgradedSubcategory,
-            @Nullable CategorySource upgradedCategorySource,
-            @Nullable String googlePlaceIdToBackfill,
-            @Nullable Long googleCidToBackfill,
-            @Nullable String fallbackCountryCode) {
-        MutablePlaceRecord record = place(placeId);
-        record.derivedRole = derivedRole;
-        if (upgradedCoordinates != null && upgradedCoordSource != null) {
-            record.coordinates = upgradedCoordinates;
-            record.coordSource = upgradedCoordSource;
-            if (fallbackCountryCode != null) {
-                record.countryCode = fallbackCountryCode;
+    public void updatePlaceAfterMerge(UserId userId, PlaceMergeUpdate update) {
+        MutablePlaceRecord record = place(update.placeId());
+        record.derivedRole = update.derivedRole();
+        if (update.upgradedCoordinates() != null && update.upgradedCoordSource() != null) {
+            record.coordinates = update.upgradedCoordinates();
+            record.coordSource = update.upgradedCoordSource();
+            if (update.fallbackCountryCode() != null) {
+                record.countryCode = update.fallbackCountryCode();
             }
         }
-        if (upgradedCategory != null) {
-            record.category = upgradedCategory;
-            record.subcategory = upgradedSubcategory;
-            if (upgradedCategorySource != null) {
-                record.categorySource = upgradedCategorySource;
-            }
+        PlaceClassificationData classification = update.upgradedClassification();
+        if (classification != null) {
+            record.category = classification.category();
+            record.subcategory = classification.subcategory();
+            record.categorySource = classification.categorySource();
         }
-        if (record.googlePlaceId == null && googlePlaceIdToBackfill != null) {
-            record.googlePlaceId = googlePlaceIdToBackfill;
+        ExternalPlaceIds backfillIds = update.backfillIds();
+        if (record.googlePlaceId == null && backfillIds.googlePlaceId() != null) {
+            record.googlePlaceId = backfillIds.googlePlaceId();
         }
-        if (record.googleCid == null && googleCidToBackfill != null) {
-            record.googleCid = googleCidToBackfill;
+        if (record.googleCid == null && backfillIds.googleCid() != null) {
+            record.googleCid = backfillIds.googleCid();
         }
-        if (record.countryCode == null && fallbackCountryCode != null) {
-            record.countryCode = fallbackCountryCode;
+        if (record.countryCode == null && update.fallbackCountryCode() != null) {
+            record.countryCode = update.fallbackCountryCode();
         }
     }
 

@@ -2,7 +2,7 @@ package com.meanderatlas.atlas.application;
 
 import com.meanderatlas.atlas.PlaceNoteStateView;
 import com.meanderatlas.atlas.UpdatePlaceNoteRequest;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
@@ -15,11 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UpdatePlaceNote {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceRepository placeRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public UpdatePlaceNote(
-            AtlasPlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
+            PlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
         this.placeRepository = placeRepository;
         this.currentUserProvider = currentUserProvider;
     }
