@@ -52,6 +52,23 @@ class RequeueRetryableEnrichmentsTest {
     }
 
     @Test
+    void requeuesNoMatchJobsOnlyWhenAskedExplicitly() {
+        SteppingClock clock = new SteppingClock();
+        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
+        UUID noMatchJob = skippedJob(jobRepo, ResolutionOutcome.NO_MATCH);
+        RequeueRetryableEnrichments requeue =
+                new RequeueRetryableEnrichments(
+                        properties(true, 25, 2), jobRepo, () -> USER_ID, clock);
+
+        assertThat(requeue.executeNow()).isZero();
+        assertThat(jobRepo.statusOf(noMatchJob)).isEqualTo("SKIPPED");
+
+        assertThat(requeue.requeueNoMatchNow()).isEqualTo(1);
+        assertThat(jobRepo.statusOf(noMatchJob)).isEqualTo("PENDING");
+        assertThat(jobRepo.attemptsOf(noMatchJob)).isZero();
+    }
+
+    @Test
     void doesNothingWhenEnrichmentIsDisabled() {
         SteppingClock clock = new SteppingClock();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
@@ -61,6 +78,7 @@ class RequeueRetryableEnrichmentsTest {
                         properties(false, 25, 2), jobRepo, () -> USER_ID, clock);
 
         assertThat(requeue.executeNow()).isZero();
+        assertThat(requeue.requeueNoMatchNow()).isZero();
     }
 
     private static UUID skippedJob(FakeEnrichmentJobRepository jobRepo, ResolutionOutcome outcome) {

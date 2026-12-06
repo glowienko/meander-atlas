@@ -314,27 +314,44 @@ public class RunEnrichmentBatch {
                 enrichmentJobRepository.markJobSkipped(job.jobId(), reason, entry.noMatchOutcome());
                 yield BatchStats.SKIPPED;
             }
-            case EnrichmentLookupOutcome.RateLimited rateLimited -> {
-                EnrichmentProvider provider = rateLimited.provider();
-                long delayMs =
-                        switch (provider) {
-                            case OVERPASS -> properties.overpassMinIntervalMs();
-                            case PHOTON -> properties.photonMinIntervalMs();
-                            case GEOAPIFY -> properties.geoapifyMinIntervalMs();
-                        };
-                Instant now = clock.instant();
-                Instant nextRunAt =
-                        Optional.ofNullable(rateLimited.retryAfter())
-                                .filter(retryAfter -> retryAfter.isAfter(now))
-                                .orElseGet(() -> now.plusMillis(delayMs));
-                enrichmentJobRepository.markJobDeferred(
-                        job.jobId(),
-                        "Deferred: " + provider.label() + " request budget exhausted",
-                        nextRunAt);
-                yield BatchStats.DEFERRED;
-            }
+            case EnrichmentLookupOutcome.RateLimited rateLimited ->
+                    deferJob(
+                            job,
+                            rateLimited.retryAfter(),
+                            Duration.ofMillis(providerIntervalMs(rateLimited.provider())),
+                            "Deferred: "
+                                    + rateLimited.provider().label()
+                                    + " request budget exhausted");
             case EnrichmentLookupOutcome.TransientFailure(String error) -> failOrSkip(job, error);
+            case EnrichmentLookupOutcome.Unavailable unavailable ->
+                    deferJob(
+                            job,
+                            unavailable.retryAfter(),
+                            Duration.ofSeconds(Math.max(1L, properties.providerCooldownSeconds())),
+                            "Deferred: " + unavailable.provider().label() + " unavailable");
         };
+    }
+
+    private long providerIntervalMs(EnrichmentProvider provider) {
+        return switch (provider) {
+            case OVERPASS -> properties.overpassMinIntervalMs();
+            case PHOTON -> properties.photonMinIntervalMs();
+            case GEOAPIFY -> properties.geoapifyMinIntervalMs();
+        };
+    }
+
+    private BatchStats deferJob(
+            ClaimedResolutionJob job,
+            @Nullable Instant retryAfter,
+            Duration fallbackDelay,
+            String reason) {
+        Instant now = clock.instant();
+        Instant nextRunAt =
+                Optional.ofNullable(retryAfter)
+                        .filter(candidate -> candidate.isAfter(now))
+                        .orElseGet(() -> now.plus(fallbackDelay));
+        enrichmentJobRepository.markJobDeferred(job.jobId(), reason, nextRunAt);
+        return BatchStats.DEFERRED;
     }
 
     private BatchStats failOrSkip(ClaimedResolutionJob job, String error) {
@@ -413,6 +430,7 @@ public class RunEnrichmentBatch {
                 view.canonicalName(),
                 new GeoPoint(view.lat(), view.lng()),
                 view.coordSource(),
+                view.category(),
                 view.categorySource(),
                 view.osmId(),
                 view.photoUrl(),

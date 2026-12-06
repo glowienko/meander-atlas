@@ -83,7 +83,7 @@ app:
     connect-timeout-ms: ${APP_ENRICHMENT_CONNECT_TIMEOUT_MS:5000}
     read-timeout-ms: ${APP_ENRICHMENT_READ_TIMEOUT_MS:30000}
     overpass-url: ${APP_ENRICHMENT_OVERPASS_URL:}
-    overpass-mirrors: ${APP_ENRICHMENT_OVERPASS_MIRRORS:https://overpass-api.de/api/interpreter,https://overpass.private.coffee/api/interpreter,https://overpass.kumi.systems/api/interpreter}
+    overpass-mirrors: ${APP_ENRICHMENT_OVERPASS_MIRRORS:https://overpass-api.de/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter}
     photon-url: ${APP_ENRICHMENT_PHOTON_URL:https://photon.komoot.io/api}
     wikimedia-commons-api-url: ${APP_ENRICHMENT_WIKIMEDIA_COMMONS_URL:https://commons.wikimedia.org/w/api.php}
     wikipedia-rest-url-template: ${APP_ENRICHMENT_WIKIPEDIA_REST_URL_TEMPLATE:https://{lang}.wikipedia.org/api/rest_v1}
@@ -97,6 +97,8 @@ app:
     geoapify-min-interval-ms: ${APP_ENRICHMENT_GEOAPIFY_MIN_INTERVAL_MS:1100}
     geoapify-details-enabled: ${APP_ENRICHMENT_GEOAPIFY_DETAILS_ENABLED:false}
     requeue-cooldown-minutes: ${APP_ENRICHMENT_REQUEUE_COOLDOWN_MINUTES:30}
+    overpass-max-clauses-per-request: ${APP_ENRICHMENT_OVERPASS_MAX_CLAUSES_PER_REQUEST:10}
+    provider-cooldown-seconds: ${APP_ENRICHMENT_PROVIDER_COOLDOWN_SECONDS:300}
     auto-drain: ${APP_ENRICHMENT_AUTO_DRAIN:true}
-    drain-poll-interval-ms: ${APP_ENRICHMENT_DRAIN_POLL_INTERVAL_MS:5000}
+    drain-poll-interval-ms: ${APP_ENRICHMENT_DRAIN_POLL_INTERVAL_MS:1500}
     requeue-poll-interval-ms: ${APP_ENRICHMENT_REQUEUE_POLL_INTERVAL_MS:900000}

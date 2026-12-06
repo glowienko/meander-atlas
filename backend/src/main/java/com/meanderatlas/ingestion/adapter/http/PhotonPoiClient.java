@@ -4,13 +4,13 @@ import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
+import com.meanderatlas.ingestion.domain.enrichment.OsmTagCategoryMapper;
 import com.meanderatlas.shared.GeoPoint;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.client.RestClient;
@@ -21,8 +21,6 @@ class PhotonPoiClient {
 
     private static final int DEFAULT_LIMIT = 5;
     private static final int REVERSE_LIMIT = 3;
-    private static final Set<String> WEAK_CATEGORY_TAGS = Set.of("leisure", "boundary");
-
     private final OpenDataHttp http;
     private final EnrichmentProperties properties;
     private final PhotonRequestBudget budget;
@@ -83,8 +81,15 @@ class PhotonPoiClient {
     }
 
     static List<OpenPoiCandidate> parseResponse(JsonNode root) {
+        if (root.isMissingNode() || root.isNull()) {
+            throw new OpenDataHttp.MalformedResponseException("Blank Photon response");
+        }
         JsonNode features = root.path("features");
-        if (!features.isArray() || features.isEmpty()) {
+        if (!features.isArray()) {
+            throw new OpenDataHttp.MalformedResponseException(
+                    "Missing features array in Photon response");
+        }
+        if (features.isEmpty()) {
             return List.of();
         }
         return StreamSupport.stream(features.spliterator(), false)
@@ -128,12 +133,20 @@ class PhotonPoiClient {
                 osmKey == null
                                 || osmValue == null
                                 || osmKey.equals("name")
-                                || WEAK_CATEGORY_TAGS.contains(osmKey)
+                                || isWeakCategoryTag(osmKey, osmValue)
                         ? Map.of("name", name)
                         : Map.of("name", name, osmKey, osmValue);
         return Optional.of(
                 new OpenPoiCandidate(
                         osmId, name, coordinates.get(), tags, cityName, countryCode, null));
+    }
+
+    private static boolean isWeakCategoryTag(String key, String value) {
+        return switch (key) {
+            case "leisure" -> !OsmTagCategoryMapper.isNatureParkLeisure(value);
+            case "boundary" -> !OsmTagCategoryMapper.isProtectedArea(value);
+            default -> false;
+        };
     }
 
     private static @Nullable String formatOsmId(

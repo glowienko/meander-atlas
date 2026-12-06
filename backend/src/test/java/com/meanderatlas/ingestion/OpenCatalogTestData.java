@@ -5,6 +5,7 @@ import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredE
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.GeoPoint;
+import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.PlaceId;
 import java.util.List;
 import java.util.Map;
@@ -79,7 +80,10 @@ public final class OpenCatalogTestData {
                 150,
                 geoapifyMinIntervalMs,
                 false,
-                30);
+                30,
+                10,
+                300,
+                true);
     }
 
     private static EnrichmentProperties properties(
@@ -104,7 +108,10 @@ public final class OpenCatalogTestData {
                 150,
                 0,
                 false,
-                30);
+                30,
+                10,
+                300,
+                true);
     }
 
     public static AnchoredEnrichmentTarget anchoredTarget(
@@ -113,11 +120,23 @@ public final class OpenCatalogTestData {
             double lng,
             CoordSource coordSource,
             @Nullable String countryCode) {
+        return anchoredTarget(
+                name, lat, lng, coordSource, PlaceCategory.UNCATEGORIZED, countryCode);
+    }
+
+    public static AnchoredEnrichmentTarget anchoredTarget(
+            String name,
+            double lat,
+            double lng,
+            CoordSource coordSource,
+            PlaceCategory category,
+            @Nullable String countryCode) {
         return new AnchoredEnrichmentTarget(
                 PlaceId.random(),
                 name,
                 new GeoPoint(lat, lng),
                 coordSource,
+                category,
                 CategorySource.HEURISTIC,
                 null,
                 null,

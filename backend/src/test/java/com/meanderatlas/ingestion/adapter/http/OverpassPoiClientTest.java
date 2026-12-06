@@ -36,7 +36,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 
@@ -47,7 +46,7 @@ class OverpassPoiClientTest {
     private static final String MIRROR_3 = "https://mirror3.example/api/interpreter";
 
     @Test
-    void partitionsIntoSpatialCellsOfAtMostFiveClausesAndParsesNodesAndWayCenters() {
+    void partitionsIntoSpatialCellsAtTheConfiguredClauseLimitAndParsesNodesAndWayCenters() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         OverpassPoiClient client =
@@ -77,9 +76,24 @@ class OverpassPoiClientTest {
                                         "PL"))
                         .toList();
         List<List<AnchoredEnrichmentTarget>> chunked = client.partitionIntoBatches(sixInSameCell);
-        assertThat(chunked).hasSize(2);
-        assertThat(chunked.get(0)).hasSize(5);
-        assertThat(chunked.get(1)).hasSize(1);
+        assertThat(chunked).hasSize(1);
+        assertThat(chunked.getFirst()).hasSize(6);
+
+        List<AnchoredEnrichmentTarget> twentyInSameCell =
+                IntStream.range(0, 20)
+                        .mapToObj(i ->
+                                anchoredTarget(
+                                        "Spot " + i,
+                                        51.05 + i * 0.001,
+                                        20.93,
+                                        CoordSource.TAKEOUT,
+                                        "PL"))
+                        .toList();
+        List<List<AnchoredEnrichmentTarget>> configuredLimit =
+                client.partitionIntoBatches(twentyInSameCell);
+        assertThat(configuredLimit).hasSize(2);
+        assertThat(configuredLimit.get(0)).hasSize(10);
+        assertThat(configuredLimit.get(1)).hasSize(10);
 
         String ql = OverpassPoiClient.buildOverpassQuery(List.of(krakow, warsaw));
         assertThat(ql).contains("around:600,50.054000,19.935400");
@@ -152,7 +166,7 @@ class OverpassPoiClientTest {
     }
 
     @Test
-    void rotatesAtMostOncePerMirrorOnFailoverErrorsStopsOn400AndDefersWhenAllReturn429() {
+    void rotatesAtMostOncePerMirrorOnFailoverErrorsAndDefersWhenAllReturn429() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         EnrichmentProperties mirrorProps =
@@ -199,9 +213,33 @@ class OverpassPoiClientTest {
         server.verify();
         server.reset();
 
+        server.expect(requestTo(MIRROR_1)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+        server.expect(requestTo(MIRROR_2))
+                .andRespond(
+                        withSuccess(
+                                overpassResponse(
+                                        overpassNode(
+                                                8,
+                                                50.0540,
+                                                19.9354,
+                                                Map.of("name", "Wawel", "historic", "castle"))),
+                                MediaType.APPLICATION_JSON));
+        assertThat(client.fetchBatch(List.of(target))).hasSize(1);
+        server.verify();
+        server.reset();
+
         server.expect(requestTo(MIRROR_1)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> client.fetchBatch(List.of(target)))
-                .isInstanceOf(HttpClientErrorException.BadRequest.class);
+        server.expect(requestTo(MIRROR_2))
+                .andRespond(
+                        withSuccess(
+                                overpassResponse(
+                                        overpassNode(
+                                                9,
+                                                50.0540,
+                                                19.9354,
+                                                Map.of("name", "Wawel", "historic", "castle"))),
+                                MediaType.APPLICATION_JSON));
+        assertThat(client.fetchBatch(List.of(target))).hasSize(1);
         server.verify();
         server.reset();
 

@@ -14,7 +14,11 @@ public record ImportStatusView(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int approximatePlaceCount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int failedOrUnresolvableCount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int retryableFailureCount,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean enrichmentRunning,
+        @Schema(
+                        requiredMode = Schema.RequiredMode.REQUIRED,
+                        description =
+                                "True when auto-drain is enabled and enrichment is running or has queued work")
+                boolean enrichmentRunning,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int completedBatches,
         @NotNull List<String> accounts,
         @Nullable Instant lastImportedAt) {}

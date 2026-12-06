@@ -43,7 +43,7 @@ describe("Ingestion components", () => {
     const badge = screen.getByTestId("import-status-badge");
     expect(badge).toHaveTextContent("1284 mapped");
     expect(badge).toHaveTextContent("15 awaiting coordinates");
-    expect(badge).toHaveTextContent("85 enriched · 540 approximate · 3 skipped · 7 retrying");
+    expect(badge).toHaveTextContent("85 enriched · 540 approximate · 3 skipped · 7 retry queued");
     expect(badge).toHaveTextContent("2 batches");
     expect(badge).toHaveTextContent("Accounts: personal · work");
 

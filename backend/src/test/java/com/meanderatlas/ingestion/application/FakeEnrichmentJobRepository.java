@@ -250,11 +250,12 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
     }
 
     @Override
-    public int requeueRetryableJobs(UserId userId, Instant exhaustedBefore) {
+    public int requeueSkippedJobs(
+            UserId userId, ResolutionOutcome outcome, Instant exhaustedBefore) {
         int requeued = 0;
         for (JobState state : jobs.values()) {
             if ("SKIPPED".equals(state.status)
-                    && "TRANSPORT_FAILURE".equals(state.outcome)
+                    && outcome.name().equals(state.outcome)
                     && !state.updatedAt.isAfter(exhaustedBefore)) {
                 state.status = "PENDING";
                 state.attempts = 0;

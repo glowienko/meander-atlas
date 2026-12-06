@@ -1,6 +1,7 @@
 package com.meanderatlas.ingestion.application;
 
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository;
+import com.meanderatlas.ingestion.domain.source.ResolutionOutcome;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.UserId;
 import java.time.Clock;
@@ -39,17 +40,26 @@ public class RequeueRetryableEnrichments {
         return execute(Duration.ZERO);
     }
 
+    public int requeueNoMatchNow() {
+        return requeue(ResolutionOutcome.NO_MATCH, Duration.ZERO);
+    }
+
     public int execute(Duration minimumAge) {
+        return requeue(ResolutionOutcome.TRANSPORT_FAILURE, minimumAge);
+    }
+
+    private int requeue(ResolutionOutcome outcome, Duration minimumAge) {
         if (!properties.enabled()) {
             return 0;
         }
         UserId userId = currentUserProvider.currentUserId();
         Instant exhaustedBefore = clock.instant().minus(minimumAge);
-        int requeued = enrichmentJobRepository.requeueRetryableJobs(userId, exhaustedBefore);
+        int requeued = enrichmentJobRepository.requeueSkippedJobs(userId, outcome, exhaustedBefore);
         if (requeued > 0) {
             LOG.info(
-                    "Requeued {} transport-failed resolution jobs (minimumAge={})",
+                    "Requeued {} {} resolution jobs (minimumAge={})",
                     requeued,
+                    outcome,
                     minimumAge);
         }
         return requeued;

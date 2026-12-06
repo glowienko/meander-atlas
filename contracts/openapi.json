@@ -781,6 +781,15 @@
     "/api/v1/imports/enrichment/retry" : {
       "post" : {
         "operationId" : "retryRetryableEnrichments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "includeNoMatch",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -1393,7 +1402,8 @@
             "format" : "int32"
           },
           "enrichmentRunning" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "True when auto-drain is enabled and enrichment is running or has queued work"
           },
           "failedOrUnresolvableCount" : {
             "type" : "integer",

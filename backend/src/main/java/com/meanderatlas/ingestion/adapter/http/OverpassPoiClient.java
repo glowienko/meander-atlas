@@ -15,7 +15,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -32,9 +31,7 @@ import tools.jackson.databind.JsonNode;
 class OverpassPoiClient {
 
     private static final Logger LOG = LoggerFactory.getLogger(OverpassPoiClient.class);
-    private static final int MAX_OVERPASS_CLAUSES_PER_BATCH = 5;
     private static final int HTTP_TOO_MANY_REQUESTS = 429;
-    private static final Set<Integer> FAILOVER_CLIENT_STATUSES = Set.of(404, 405, 408, 410, 429);
     private static final double SPATIAL_CELL_DEGREES = 2.0;
     private static final String POI_KEY_REGEX =
             "^(tourism|amenity|natural|historic|leisure|shop|craft|man_made|waterway|boundary|railway|aeroway|public_transport|aerialway)$";
@@ -58,7 +55,9 @@ class OverpassPoiClient {
             return List.of();
         }
         int batchSize =
-                Math.min(Math.max(1, properties.batchSize()), MAX_OVERPASS_CLAUSES_PER_BATCH);
+                Math.min(
+                        Math.max(1, properties.batchSize()),
+                        Math.max(1, properties.overpassMaxClausesPerRequest()));
         Map<SpatialCell, List<AnchoredEnrichmentTarget>> byCell =
                 targets.stream().collect(Collectors.groupingBy(OverpassPoiClient::spatialCellOf));
         return byCell.entrySet().stream()
@@ -111,7 +110,8 @@ class OverpassPoiClient {
 
     private static boolean isFailoverEligible(RuntimeException ex) {
         if (ex instanceof HttpClientErrorException clientError) {
-            return FAILOVER_CLIENT_STATUSES.contains(clientError.getStatusCode().value());
+            int status = clientError.getStatusCode().value();
+            return status == HTTP_TOO_MANY_REQUESTS || OpenDataHttp.isEndpointClientFailure(status);
         }
         return ex instanceof ResourceAccessException
                 || ex instanceof HttpServerErrorException
@@ -127,20 +127,24 @@ class OverpassPoiClient {
     }
 
     static List<OpenPoiCandidate> parseResponse(JsonNode root) {
+        if (root.isMissingNode() || !root.isObject()) {
+            throw new OpenDataHttp.MalformedResponseException("Blank Overpass response");
+        }
         JsonNode elements = root.path("elements");
-        if (!root.isObject() || !elements.isArray()) {
-            String remark = root.path("remark").asString("");
-            String detail =
-                    remark.isBlank()
-                            ? "Missing elements array in Overpass response"
-                            : "Overpass remark indicates error: " + remark;
-            throw new OpenDataResponseException(detail);
+        String remark = root.path("remark").asString("");
+        if (!elements.isArray()) {
+            if (remark.isBlank()) {
+                throw new OpenDataHttp.MalformedResponseException(
+                        "Missing elements array in Overpass response");
+            }
+            throw new OpenDataHttp.OpenDataResponseException(
+                    "Overpass remark indicates error: " + remark);
         }
         if (elements.isEmpty()) {
-            String remark = root.path("remark").asString("");
             String lowerRemark = remark.toLowerCase(Locale.ROOT);
             if (lowerRemark.contains("error") || lowerRemark.contains("timed out")) {
-                throw new OpenDataResponseException("Overpass remark indicates error: " + remark);
+                throw new OpenDataHttp.OpenDataResponseException(
+                        "Overpass remark indicates error: " + remark);
             }
             return List.of();
         }
@@ -220,7 +224,7 @@ class OverpassPoiClient {
         return String.format(
                 Locale.ROOT,
                 "nwr(around:%.0f,%s,%s)[\"name\"][~\"%s\"~\".\"];",
-                OpenPoiMatcher.searchRadiusMeters(target.coordSource()),
+                OpenPoiMatcher.fetchRadiusMeters(target.coordSource()),
                 OpenDataHttp.formatCoordinate(target.coordinates().latitude()),
                 OpenDataHttp.formatCoordinate(target.coordinates().longitude()),
                 POI_KEY_REGEX);

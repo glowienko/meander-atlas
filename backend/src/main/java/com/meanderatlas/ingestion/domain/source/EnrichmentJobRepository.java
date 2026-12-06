@@ -29,7 +29,7 @@ public interface EnrichmentJobRepository {
 
     void markJobSkipped(UUID jobId, String reason, ResolutionOutcome outcome);
 
-    int requeueRetryableJobs(UserId userId, Instant exhaustedBefore);
+    int requeueSkippedJobs(UserId userId, ResolutionOutcome outcome, Instant exhaustedBefore);
 
     void releaseDryRunClaims(List<UUID> jobIds);
 

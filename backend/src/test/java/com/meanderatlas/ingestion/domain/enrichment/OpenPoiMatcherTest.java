@@ -28,6 +28,7 @@ class OpenPoiMatcherTest {
                         "Pałac Łazienkowski",
                         new GeoPoint(52.2151, 21.0358),
                         CoordSource.TAKEOUT,
+                        PlaceCategory.UNCATEGORIZED,
                         CategorySource.HEURISTIC,
                         null,
                         null,
@@ -66,6 +67,7 @@ class OpenPoiMatcherTest {
                         "Wawel Royal Castle",
                         new GeoPoint(50.0540, 19.9354),
                         CoordSource.TAKEOUT,
+                        PlaceCategory.UNCATEGORIZED,
                         CategorySource.HEURISTIC,
                         null,
                         null,
@@ -99,6 +101,7 @@ class OpenPoiMatcherTest {
                         "Wawel Royal Castle",
                         new GeoPoint(50.0540, 19.9354),
                         CoordSource.TAKEOUT,
+                        PlaceCategory.UNCATEGORIZED,
                         CategorySource.HEURISTIC,
                         null,
                         null,
@@ -132,6 +135,7 @@ class OpenPoiMatcherTest {
                         "Miradouro da Senhora do Monte",
                         new GeoPoint(38.7190, -9.1325),
                         CoordSource.TAKEOUT_S2_APPROX,
+                        PlaceCategory.VIEWPOINT,
                         CategorySource.HEURISTIC,
                         null,
                         null,
@@ -202,5 +206,195 @@ class OpenPoiMatcherTest {
                         GeoDistance.metersBetween(
                                 new GeoPoint(50.0540, 19.9354), new GeoPoint(50.0640, 19.9354)))
                 .isCloseTo(1112.0, within(20.0));
+    }
+
+    @Test
+    void matchesLocalizedNamesThroughAnyNameTag() {
+        AnchoredEnrichmentTarget target =
+                target(
+                        "Zamek Królewski na Wawelu",
+                        50.0540,
+                        19.9354,
+                        CoordSource.TAKEOUT,
+                        PlaceCategory.LANDMARK,
+                        "PL");
+        OpenPoiCandidate bilingual =
+                new OpenPoiCandidate(
+                        "way/401",
+                        "Wawel Royal Castle",
+                        new GeoPoint(50.0541, 19.9355),
+                        Map.of(
+                                "historic", "castle",
+                                "name", "Wawel Royal Castle",
+                                "name:pl", "Zamek Królewski na Wawelu"),
+                        "Kraków",
+                        "PL",
+                        null);
+        OpenPoiCandidate unrelated =
+                new OpenPoiCandidate(
+                        "way/402",
+                        "Katedra Wawelska",
+                        new GeoPoint(50.0541, 19.9355),
+                        Map.of(
+                                "historic", "church",
+                                "name", "Katedra Wawelska",
+                                "name:pl", "Katedra Wawelska"),
+                        "Kraków",
+                        "PL",
+                        null);
+
+        assertThat(OpenPoiMatcher.matchAnchored(target, List.of(bilingual))).isPresent();
+        assertThat(OpenPoiMatcher.matchAnchored(target, List.of(unrelated))).isEmpty();
+    }
+
+    @Test
+    void widensApproximateRadiusForAreaCategoriesOnlyWhenTheCategoryAgrees() {
+        AnchoredEnrichmentTarget park =
+                target(
+                        "Namib-Naukluft National Park",
+                        -24.66,
+                        15.45,
+                        CoordSource.TAKEOUT_S2_APPROX,
+                        PlaceCategory.NATURE_PARK,
+                        "NA");
+        OpenPoiCandidate protectedArea =
+                new OpenPoiCandidate(
+                        "relation/501",
+                        "Namib-Naukluft National Park",
+                        new GeoPoint(-24.55, 15.45),
+                        Map.of(
+                                "boundary",
+                                "protected_area",
+                                "name",
+                                "Namib-Naukluft National Park"),
+                        null,
+                        "NA",
+                        null);
+        OpenPoiCandidate sameNameHamlet =
+                new OpenPoiCandidate(
+                        "node/504",
+                        "Namib-Naukluft National Park",
+                        new GeoPoint(-24.55, 15.45),
+                        Map.of("place", "hamlet", "name", "Namib-Naukluft National Park"),
+                        null,
+                        "NA",
+                        null);
+        OpenPoiCandidate nearbySameNameHamlet =
+                new OpenPoiCandidate(
+                        "node/505",
+                        "Namib-Naukluft National Park",
+                        new GeoPoint(-24.659, 15.45),
+                        Map.of("place", "hamlet", "name", "Namib-Naukluft National Park"),
+                        null,
+                        "NA",
+                        null);
+        OpenPoiCandidate nearbyViewpoint =
+                new OpenPoiCandidate(
+                        "node/506",
+                        "Namib-Naukluft National Park",
+                        new GeoPoint(-24.659, 15.45),
+                        Map.of("tourism", "viewpoint", "name", "Namib-Naukluft National Park"),
+                        null,
+                        "NA",
+                        null);
+        OpenPoiCandidate sameNameHotel =
+                new OpenPoiCandidate(
+                        "way/502",
+                        "Namib-Naukluft National Park",
+                        new GeoPoint(-24.55, 15.45),
+                        Map.of("tourism", "hotel", "name", "Namib-Naukluft National Park"),
+                        null,
+                        "NA",
+                        null);
+
+        OpenPoiCandidate containmentName =
+                new OpenPoiCandidate(
+                        "relation/503",
+                        "Namib-Naukluft",
+                        new GeoPoint(-24.55, 15.45),
+                        Map.of("boundary", "protected_area", "name", "Namib-Naukluft"),
+                        null,
+                        "NA",
+                        null);
+
+        assertThat(OpenPoiMatcher.matchAnchored(park, List.of(protectedArea))).isPresent();
+        assertThat(OpenPoiMatcher.matchAnchored(park, List.of(containmentName))).isPresent();
+        assertThat(OpenPoiMatcher.matchAnchored(park, List.of(nearbyViewpoint))).isPresent();
+        assertThat(OpenPoiMatcher.matchAnchored(park, List.of(sameNameHotel))).isEmpty();
+        assertThat(OpenPoiMatcher.matchAnchored(park, List.of(sameNameHamlet))).isEmpty();
+        assertThat(OpenPoiMatcher.matchAnchored(park, List.of(nearbySameNameHamlet))).isEmpty();
+        AnchoredEnrichmentTarget exactPark =
+                target(
+                        "Namib-Naukluft National Park",
+                        -24.66,
+                        15.45,
+                        CoordSource.TAKEOUT,
+                        PlaceCategory.NATURE_PARK,
+                        "NA");
+        assertThat(OpenPoiMatcher.matchAnchored(exactPark, List.of(nearbySameNameHamlet)))
+                .isEmpty();
+        assertThat(OpenPoiMatcher.matchAnchored(exactPark, List.of(protectedArea))).isEmpty();
+    }
+
+    @Test
+    void matchesLocalitiesForUncategorizedApproximateTargetsAndRejectsNonLocalities() {
+        AnchoredEnrichmentTarget town =
+                target(
+                        "Malcesine",
+                        45.70,
+                        10.86,
+                        CoordSource.TAKEOUT_S2_APPROX,
+                        PlaceCategory.UNCATEGORIZED,
+                        "IT");
+        OpenPoiCandidate locality =
+                new OpenPoiCandidate(
+                        "node/601",
+                        "Malcesine",
+                        new GeoPoint(45.745, 10.86),
+                        Map.of("place", "town", "name", "Malcesine"),
+                        "Malcesine",
+                        "IT",
+                        null);
+        OpenPoiCandidate restaurantWithSameName =
+                new OpenPoiCandidate(
+                        "node/602",
+                        "Malcesine",
+                        new GeoPoint(45.745, 10.86),
+                        Map.of("amenity", "restaurant", "name", "Malcesine"),
+                        "Malcesine",
+                        "IT",
+                        null);
+
+        assertThat(OpenPoiMatcher.matchAnchored(town, List.of(locality))).isPresent();
+        assertThat(OpenPoiMatcher.matchAnchored(town, List.of(restaurantWithSameName))).isEmpty();
+        AnchoredEnrichmentTarget restaurant =
+                target(
+                        "Malcesine",
+                        45.70,
+                        10.86,
+                        CoordSource.TAKEOUT_S2_APPROX,
+                        PlaceCategory.RESTAURANT,
+                        "IT");
+        assertThat(OpenPoiMatcher.matchAnchored(restaurant, List.of(locality))).isEmpty();
+    }
+
+    private static AnchoredEnrichmentTarget target(
+            String name,
+            double lat,
+            double lng,
+            CoordSource coordSource,
+            PlaceCategory category,
+            String countryCode) {
+        return new AnchoredEnrichmentTarget(
+                PlaceId.random(),
+                name,
+                new GeoPoint(lat, lng),
+                coordSource,
+                category,
+                CategorySource.HEURISTIC,
+                null,
+                null,
+                countryCode,
+                null);
     }
 }

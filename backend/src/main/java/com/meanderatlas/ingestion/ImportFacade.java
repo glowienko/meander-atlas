@@ -59,7 +59,9 @@ public class ImportFacade {
         runStartupIngestionSweep.execute();
     }
 
-    public ResolutionRetryView retryRetryableEnrichments() {
-        return new ResolutionRetryView(requeueRetryableEnrichments.executeNow());
+    public ResolutionRetryView retryRetryableEnrichments(boolean includeNoMatch) {
+        int requeued = requeueRetryableEnrichments.executeNow();
+        int noMatch = includeNoMatch ? requeueRetryableEnrichments.requeueNoMatchNow() : 0;
+        return new ResolutionRetryView(requeued + noMatch);
     }
 }

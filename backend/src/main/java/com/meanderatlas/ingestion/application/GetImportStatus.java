@@ -13,20 +13,29 @@ public class GetImportStatus {
     private final ImportRepository importRepository;
     private final CurrentUserProvider currentUserProvider;
     private final RunEnrichmentBatch runEnrichmentBatch;
+    private final EnrichmentProperties enrichmentProperties;
 
     public GetImportStatus(
             ImportRepository importRepository,
             CurrentUserProvider currentUserProvider,
-            RunEnrichmentBatch runEnrichmentBatch) {
+            RunEnrichmentBatch runEnrichmentBatch,
+            EnrichmentProperties enrichmentProperties) {
         this.importRepository = importRepository;
         this.currentUserProvider = currentUserProvider;
         this.runEnrichmentBatch = runEnrichmentBatch;
+        this.enrichmentProperties = enrichmentProperties;
     }
 
     @Transactional(readOnly = true)
     public ImportStatusView execute() {
         ImportStatusSummary summary =
                 importRepository.fetchStatus(currentUserProvider.currentUserId());
+        boolean enrichmentActive =
+                isEnrichmentActive(
+                        enrichmentProperties.enabled(),
+                        enrichmentProperties.autoDrain(),
+                        runEnrichmentBatch.isRunning(),
+                        summary.pendingEnrichmentCount() + summary.pendingCoordinateLookupCount());
         return new ImportStatusView(
                 summary.pendingResolutionCount(),
                 summary.pendingCoordinateLookupCount(),
@@ -35,9 +44,14 @@ public class GetImportStatus {
                 summary.approximatePlaceCount(),
                 summary.failedOrUnresolvableCount(),
                 summary.retryableFailureCount(),
-                runEnrichmentBatch.isRunning(),
+                enrichmentActive,
                 summary.completedBatches(),
                 summary.accounts(),
                 summary.lastImportedAt());
+    }
+
+    static boolean isEnrichmentActive(
+            boolean enabled, boolean autoDrain, boolean running, int pendingCount) {
+        return enabled && (running || (autoDrain && pendingCount > 0));
     }
 }
