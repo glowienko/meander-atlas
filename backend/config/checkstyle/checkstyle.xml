@@ -23,6 +23,15 @@
     <module name="NestedIfDepth"><property name="max" value="2"/></module>
     <module name="BooleanExpressionComplexity"><property name="max" value="4"/></module>
     <module name="IllegalCatch"/>
+    <module name="IllegalImport">
+      <property name="illegalPkgs" value="lombok,io.github.resilience4j"/>
+    </module>
+  </module>
+  <module name="RegexpSingleline">
+    <property name="id" value="unexpandedTildePath"/>
+    <property name="format" value='"~/'/>
+    <property name="fileExtensions" value="java"/>
+    <property name="message" value="Use ${user.home} instead of unexpanded ~/ paths."/>
   </module>
   <module name="RegexpMultiline">
     <property name="id" value="jsonTextBlock"/>

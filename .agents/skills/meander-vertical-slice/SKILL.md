@@ -7,41 +7,25 @@ description: >-
 
 # MeanderAtlas Vertical Slice Procedure
 
-Follow this sequence for every slice (target 1 focused vertical slice, <400 lines changed per PR):
+Target one focused vertical slice (<400 lines changed per PR) following the module boundaries and invariants in `AGENTS.md`.
 
-## 1. Scope & Module Placement
+## 1. Backend TDD Loop
 
-- Check the module table in `AGENTS.md` before creating packages.
-- Add a module (`ingestion`, `memories`, `planning`) only when implementing its first real use case—never commit empty placeholder facades.
-- Package shape: `com.meanderatlas.<module>/{<Module>Facade, *View, domain/, application/, adapter/{web, persistence, http}}`.
-- Annotate every new Java package with `@NullMarked` (JSpecify). Annotate new module roots with `@ApplicationModule(allowedDependencies = {"shared", "atlas"})`.
+1. Write pure JUnit tests first for domain records, parsers, and use cases using in-memory Fakes.
+2. Write a real HTTP + PostGIS Testcontainers `@SpringBootTest(RANDOM_PORT)` E2E test for every endpoint and repository query.
+3. Iterate with `./scripts/verify.sh --fast`, then run `./backend/gradlew -p backend spotlessApply test` to regenerate `contracts/openapi.json` and `docs/modules/`.
 
-## 2. Backend TDD Loop
+## 2. Frontend Contract & MapLibre Loop
 
-1. Write pure JUnit tests first for domain records, parsers, and use cases using in-memory Fakes (never Mockito—enforced by `ArchitectureTest`).
-2. Keep `..domain..` free of `org.springframework..` and `java.sql..`.
-3. Keep all SQL in `NamedParameterJdbcTemplate` text blocks (never JPA, Spring Data, `JdbcClient`, or JTS—geometry stays in PostGIS SQL).
-4. Expose only `shared` types, JDK types, and root-package DTO records on `*Facade` public methods (including inside `List<T>` / `Optional<T>`).
-5. External calls run once: no `Thread.sleep`, in-process retry, circuit breaker, raw `Thread`/`Executors`, or `Instant.now()`; failures become job outcomes retried by the `resolution_jobs` queue, and time comes from an injected `Clock`.
-6. Use `${user.home}` (Java) / `${HOME}` (shell/Compose), never unexpanded `~/` paths.
-7. Write a real HTTP + PostGIS Testcontainers `@SpringBootTest(RANDOM_PORT)` E2E test for every endpoint/repository query.
-8. Run `./scripts/verify.sh --fast` during iteration; run `./backend/gradlew -p backend spotlessApply test` to regenerate `contracts/openapi.json` and `docs/modules/`.
-
-## 3. Frontend Contract & MapLibre Loop
-
-1. Run `pnpm --dir frontend run gen:api` to sync `frontend/src/api/schema.d.ts` from `contracts/openapi.json`.
-2. Place module UI under `frontend/src/features/<module>/` using Tailwind v4 Warm-Paper (`#FAF9F6`) styling.
-3. MapLibre rules:
-   - Use raw `maplibre-gl` with `setWorkerUrl` via Vite `?url` import.
-   - Track style readiness via a `styleLoadedRef` set in `map.on("style.load", ...)`—never gate runtime actions on `map.isStyleLoaded()`, which returns `false` while tiles stream.
-   - `map.setStyle()` is only for the basemap toggle (ADR-0005); re-add sources, layers, and pin images on `style.load`.
+1. Run `pnpm --dir frontend run gen:api` to sync `frontend/src/api/schema.d.ts`.
+2. Place module UI under `frontend/src/features/<module>/` using the Warm-Paper (`--atlas-*`) tokens in `frontend/src/index.css`.
+3. MapLibre invariants:
+   - Keep raw `maplibre-gl` with Vite `?url` `setWorkerUrl` and track readiness via `styleLoadedRef` on `map.on("style.load", ...)`.
+   - Use `map.setStyle()` only for the basemap toggle (`docs/adr/0005-v01-slice7-s2-enrichment-and-map-ux.md`), re-adding sources, layers, and pin images on `style.load`.
    - Reset `dataset.*` attributes and refs in `useEffect` cleanup for React `StrictMode`.
 4. Preserve `window.location.hash` and unknown query parameters when updating URL state.
-5. Never keep a component, prop, or export that only tests use (`knip` fails the build); never write refs during render—use `useEffectEvent` (`lint:react`).
-6. Add Vitest unit tests and extend `frontend/e2e/` Playwright assertions to verify real rendered state (not just URL changes), with 0 console/page/network errors.
+5. Add Vitest unit tests and extend `frontend/e2e/` Playwright assertions to verify rendered UI state (not URL changes alone) with zero console/page/network errors.
 
-## 4. Final Verification
+## 3. Final Verification
 
-- Use `./scripts/verify.sh --fast` during edits and `./scripts/verify.sh --backend-only` between backend-only review fix rounds (never run concurrent Gradle/`verify.sh` processes).
-- Run `.agents/skills/meander-pr-preflight/scripts/preflight.sh` **once** as the single full pre-push gate (it already invokes `./scripts/verify.sh` and Playwright proof; do not run `./scripts/verify.sh` immediately before it).
-- Visually inspect the updated screenshot in `artifacts/proof/`.
+Run `.agents/skills/meander-pr-preflight/scripts/preflight.sh` once (never right after `verify.sh`) and visually inspect the updated PNG in `artifacts/proof/`.

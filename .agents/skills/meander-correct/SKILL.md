@@ -7,28 +7,23 @@ description: >-
 
 # MeanderAtlas Correct Loop
 
-Never leave a review finding as a one-off code edit. Convert every failure mode into a deterministic 0-token guard so it cannot recur:
+Convert every review finding or recurring bug into a permanent deterministic guard instead of a one-off edit.
 
-## 1. Classify Where the Guard Belongs
+## 1. Pick the Guard Target
 
-| Failure Class | Permanent Deterministic Guard |
+| Failure Class | Where to Encode |
 | --- | --- |
-| Forbidden dependency, wrong Jackson/nullability API, Mockito, leaky Facade generic type | Add/extend an ArchUnit rule + negative synthetic test in `backend/src/test/java/com/meanderatlas/ArchitectureTest.java` |
-| Shell/privacy hook edge case (macOS Bash 3.2 `set -u`, staged blob size, blocked filenames) | Add a failing test case to `scripts/test-guardrails.sh` (executed under `/bin/bash`) |
-| Comment-checker false positive or missed comment (JSX, templates, regex) | Add a failing test case to `frontend/scripts/check-no-comments.test.mjs` |
-| Doc bloat (`AGENTS.md > 120` lines, `docs/adr/*.md > 15` lines) | Enforced by `scripts/check-docs-budget.sh` |
-| Container build, missing healthcheck tool, reverse-proxy/compose failure | Add assertion to `scripts/verify-docker.sh` |
-| Blocking call, raw thread, system clock, hand-rolled retry in production | Extend the `ArchitectureTest` blocking/clock rule + its synthetic violation count |
-| Long methods, >7 params, god files, complexity, `catch (Exception)`, inline JSON test fixtures | Checkstyle (`backend/config/checkstyle/`); known debt only in `suppressions.xml`, which may only shrink |
-| Test-only production file/export, unused dependency | `knip` (`pnpm --dir frontend run check:dead`) |
-| Ref written during render, effect deps, setState in effect | ESLint `react-hooks` compiler rules (`pnpm --dir frontend run lint:react`) |
-| Copy-pasted logic (BE or FE) | `jscpd` thresholds in `check:dup`; lower the threshold when duplication drops |
-| Oversized/complex React function | Biome `noExcessive*` rules; per-file overrides in `biome.json` are debt, only shrink |
-| Runtime browser/WebGL/worker/map-state bug | Add state assertion (not URL-only) to `frontend/e2e/` Playwright spec |
+| Backend boundary, forbidden stack/API, blocking/clock, Mockito, Facade leak | `backend/src/test/java/com/meanderatlas/ArchitectureTest.java` (+ synthetic negative test) |
+| Java complexity, size, catch, illegal import, path/JSON regex | `backend/config/checkstyle/` (only shrink `suppressions.xml`) |
+| Shell, privacy, Flyway immutability, unexpanded path | `scripts/` + regression case in `scripts/test-guardrails.sh` (`/bin/bash`) |
+| TS/JSX comment checker edge case | `frontend/scripts/check-no-comments.test.mjs` |
+| Frontend React/MapLibre lint, complexity, duplication | `frontend/eslint.config.js`, `frontend/biome.json` (only shrink overrides), or lower `jscpd` threshold in `frontend/package.json` |
+| Container build, healthcheck, Caddy proxy | `scripts/verify-docker.sh` |
+| Runtime browser/WebGL/worker/map-state bug | Rendered-state assertion in `frontend/e2e/` Playwright spec |
 
 ## 2. Red → Green → Encode
 
-1. **Red:** Add the regression test or guard check first and confirm it fails against the buggy behavior.
-2. **Green:** Fix the root cause cleanly without adding unnecessary abstraction.
-3. **Update docs sparingly:** Only add a rule to `AGENTS.md` if it cannot be expressed purely in code/lints, keeping `AGENTS.md <= 120` lines and any ADR `<= 15` lines.
-4. **Verify:** Run `.agents/skills/meander-pr-preflight/scripts/preflight.sh` and confirm all gates pass cleanly.
+1. **Red:** Add the failing guard or regression test first and verify it catches the bug.
+2. **Green:** Fix the root cause cleanly.
+3. **Docs:** Update `AGENTS.md` only if the rule cannot be encoded in code or lints.
+4. **Verify:** Run `.agents/skills/meander-pr-preflight/scripts/preflight.sh`.
