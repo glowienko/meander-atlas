@@ -28,24 +28,27 @@ function ExplorationProgressBar({ stats }: { stats: AtlasStatsView }) {
   if (total === 0) {
     return null;
   }
-  const visitedPct = Math.round((stats.visitedPlaces / total) * 100);
-  const unvisitedPct = Math.round((stats.unvisitedPlaces / total) * 100);
-  const triagePct = Math.max(0, 100 - visitedPct - unvisitedPct);
+  const visitedWidth = (stats.visitedPlaces / total) * 100;
+  const unvisitedWidth = (stats.unvisitedPlaces / total) * 100;
+  const triageWidth = (stats.needsTriagePlaces / total) * 100;
+  const visitedLabel = Math.round(visitedWidth);
   return (
     <div className="pt-2.5" data-testid="exploration-progress">
       <div className="mb-1 flex items-center justify-between text-[12px]">
         <span className="font-medium text-atlas-ink">Exploration progress</span>
-        <span className="font-semibold tabular-nums text-atlas-accent">{visitedPct}% visited</span>
+        <span className="font-semibold tabular-nums text-atlas-accent">
+          {visitedLabel}% visited
+        </span>
       </div>
       <div className="flex h-2 w-full overflow-hidden rounded-full bg-black/8">
-        {visitedPct > 0 && (
-          <div className="h-full bg-atlas-accent" style={{ width: `${visitedPct}%` }} />
+        {visitedWidth > 0 && (
+          <div className="h-full bg-atlas-accent" style={{ width: `${visitedWidth}%` }} />
         )}
-        {unvisitedPct > 0 && (
-          <div className="h-full bg-[#c96a34]/75" style={{ width: `${unvisitedPct}%` }} />
+        {unvisitedWidth > 0 && (
+          <div className="h-full bg-[#c96a34]/75" style={{ width: `${unvisitedWidth}%` }} />
         )}
-        {triagePct > 0 && (
-          <div className="h-full bg-[#5a606d]/50" style={{ width: `${triagePct}%` }} />
+        {triageWidth > 0 && (
+          <div className="h-full bg-[#5a606d]/50" style={{ width: `${triageWidth}%` }} />
         )}
       </div>
     </div>

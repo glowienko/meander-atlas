@@ -36,13 +36,12 @@ public class DeleteList {
         DeleteListMode mode = Objects.requireNonNull(request.mode(), "mode must not be null");
         UserId userId = currentUserProvider.currentUserId();
         List<PlaceId> affectedPlaces = placeRepository.findPlaceIdsInList(userId, listName);
+        listPreferenceRepository.deleteByListName(userId, listName);
         if (mode == DeleteListMode.DELETE_PLACES) {
             int deletedPlaces = placeRepository.deletePlaces(userId, affectedPlaces);
-            listPreferenceRepository.deleteByListName(userId, listName);
-            return new DeleteListResultView(listName, mode, affectedPlaces.size(), deletedPlaces);
+            return new DeleteListResultView(listName, mode, deletedPlaces, deletedPlaces);
         }
         int removedMemberships = placeRepository.deleteListMemberships(userId, listName);
-        listPreferenceRepository.deleteByListName(userId, listName);
         if (!affectedPlaces.isEmpty()) {
             placeRepository.recomputeDerivedRoles(userId, affectedPlaces);
         }

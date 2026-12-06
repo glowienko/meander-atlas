@@ -116,9 +116,7 @@ public interface AtlasPlaceRepository {
     void updateManualCategory(
             UserId userId, PlaceId placeId, PlaceCategory category, @Nullable String subcategory);
 
-    default int updateHeuristicCategories(UserId userId, List<HeuristicCategoryUpdate> updates) {
-        return 0;
-    }
+    int updateHeuristicCategories(UserId userId, List<HeuristicCategoryUpdate> updates);
 
     void updatePersonalNote(UserId userId, PlaceId placeId, @Nullable String personalNote);
 
@@ -140,28 +138,16 @@ public interface AtlasPlaceRepository {
 
     void recomputeDerivedRoles(UserId userId, List<PlaceId> placeIds);
 
-    default boolean deletePlace(UserId userId, PlaceId placeId) {
-        return false;
-    }
+    boolean deletePlace(UserId userId, PlaceId placeId);
 
-    default int deletePlaces(UserId userId, List<PlaceId> placeIds) {
-        return 0;
-    }
+    int deletePlaces(UserId userId, List<PlaceId> placeIds);
 
-    default List<PlaceId> findPlaceIdsInList(UserId userId, String listName) {
-        return List.of();
-    }
+    List<PlaceId> findPlaceIdsInList(UserId userId, String listName);
 
-    default Optional<ListKind> findStrongestListKind(UserId userId, String listName) {
-        return Optional.empty();
-    }
+    Optional<ListKind> findStrongestListKind(UserId userId, String listName);
 
-    default int mergeListMemberships(
-            UserId userId, String sourceListName, String targetListName, ListKind targetKind) {
-        return 0;
-    }
+    int mergeListMemberships(
+            UserId userId, String sourceListName, String targetListName, ListKind targetKind);
 
-    default int deleteListMemberships(UserId userId, String listName) {
-        return 0;
-    }
+    int deleteListMemberships(UserId userId, String listName);
 }

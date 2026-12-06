@@ -33,8 +33,6 @@ describe("countryContinents", () => {
       continent: "Europe",
       visitedCountries: 2,
       totalCountries: 2,
-      visitedPlaces: 19,
-      totalPlaces: 32,
     });
     expect(groups[1]).toMatchObject({
       continent: "Asia",

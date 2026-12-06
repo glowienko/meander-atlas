@@ -132,15 +132,17 @@ function ListDeleteConfirm({
         >
           Remove list only
         </button>
-        <button
-          type="button"
-          data-testid={`preference-delete-places-${facet.listName}`}
-          disabled={isSaving}
-          onClick={() => onDelete({ listName: facet.listName, mode: "DELETE_PLACES" })}
-          className="inline-flex h-6 cursor-pointer items-center rounded-full bg-atlas-danger px-2.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
-        >
-          Delete {facet.placeCount} {facet.placeCount === 1 ? "place" : "places"}
-        </button>
+        {facet.placeCount > 0 && (
+          <button
+            type="button"
+            data-testid={`preference-delete-places-${facet.listName}`}
+            disabled={isSaving}
+            onClick={() => onDelete({ listName: facet.listName, mode: "DELETE_PLACES" })}
+            className="inline-flex h-6 cursor-pointer items-center rounded-full bg-atlas-danger px-2.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+          >
+            Delete {facet.placeCount} {facet.placeCount === 1 ? "place" : "places"}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -294,10 +296,16 @@ export function ListPreferencesPanel({
   const [activeAction, setActiveAction] = useState<RowAction>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
+  const closePanel = () => {
+    setOpen(false);
+    setActiveAction(null);
+  };
+
   usePopoverDismiss(open, containerRef, (nextOpen) => {
-    setOpen(nextOpen);
-    if (!nextOpen) {
-      setActiveAction(null);
+    if (nextOpen) {
+      setOpen(true);
+    } else {
+      closePanel();
     }
   });
 
@@ -329,10 +337,7 @@ export function ListPreferencesPanel({
             <button
               type="button"
               aria-label="Close list preferences"
-              onClick={() => {
-                setOpen(false);
-                setActiveAction(null);
-              }}
+              onClick={closePanel}
               className="atlas-icon-button p-0.5"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />

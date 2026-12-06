@@ -59,6 +59,7 @@ public class SearchAtlas {
         }
         int boundedLimit = clampLimit(limit);
         UserId userId = currentUserProvider.currentUserId();
+        searchRepository.prepareSearch();
         return new UnifiedSearchResponse(rankedResults(normalized, boundedLimit, userId));
     }
 

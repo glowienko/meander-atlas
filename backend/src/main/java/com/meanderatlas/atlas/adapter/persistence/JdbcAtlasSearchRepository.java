@@ -15,8 +15,11 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@Transactional(readOnly = true, propagation = Propagation.MANDATORY)
 class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
 
     private static final String WORD_SIMILARITY_THRESHOLD = "0.4";
@@ -95,8 +98,15 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
     }
 
     @Override
+    public void prepareSearch() {
+        jdbcTemplate.queryForObject(
+                SET_WORD_SIMILARITY_SQL,
+                new MapSqlParameterSource("threshold", WORD_SIMILARITY_THRESHOLD),
+                String.class);
+    }
+
+    @Override
     public List<PlaceMatch> searchPlaces(UserId userId, String query, int maxResults) {
-        configureWordSimilarityThreshold();
         MapSqlParameterSource params = commonParams(query, maxResults);
         params.addValue("userId", userId.value());
         return jdbcTemplate.query(PLACE_SEARCH_SQL, params, placeMapper());
@@ -104,13 +114,11 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
 
     @Override
     public List<CityMatch> searchCities(String query, int maxResults) {
-        configureWordSimilarityThreshold();
         return jdbcTemplate.query(CITY_SEARCH_SQL, commonParams(query, maxResults), cityMapper());
     }
 
     @Override
     public List<RegionMatch> searchRegions(RegionLevel level, String query, int maxResults) {
-        configureWordSimilarityThreshold();
         String sublabel = level == RegionLevel.ADMIN1 ? ADMIN1_SUBLABEL : COUNTRY_SUBLABEL;
         String sql =
                 """
@@ -139,13 +147,6 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
         MapSqlParameterSource params = commonParams(query, maxResults);
         params.addValue("regionLevel", level.name());
         return jdbcTemplate.query(sql, params, regionMapper());
-    }
-
-    private void configureWordSimilarityThreshold() {
-        jdbcTemplate.queryForObject(
-                SET_WORD_SIMILARITY_SQL,
-                new MapSqlParameterSource("threshold", WORD_SIMILARITY_THRESHOLD),
-                String.class);
     }
 
     private static MapSqlParameterSource commonParams(String query, int maxResults) {
