@@ -1,15 +1,21 @@
 ---
 name: meander-correct
 description: >-
-  Encode review findings, recurring bugs, or broken assumptions into permanent deterministic checks (ArchUnit, guardrail tests, AST checks, Playwright assertions, Docker smoke tests) and concise AGENTS.md updates.
-  Use whenever a PR review or bug report uncovers a mistake that existing checks failed to catch.
+  Encode a review finding, recurring bug, or missed guardrail as a permanent check. Use when review or a bug exposes a gap existing checks missed.
 ---
 
 # MeanderAtlas Correct Loop
 
-Convert every review finding or recurring bug into a permanent deterministic guard instead of a one-off edit.
+Turn every review finding or recurring bug into a permanent deterministic guard.
 
-## 1. Pick the Guard Target
+## Steps
+
+1. **Red:** Pick the target from the table below and add the failing guard or regression test. Done when the check goes red on the buggy behavior.
+2. **Green:** Fix the root cause. Done when the new guard passes.
+3. **Encode:** Add a one-line rule to `AGENTS.md` only when code or lints cannot express it.
+4. **Verify:** Run `.agents/skills/meander-pr-preflight/scripts/preflight.sh`. Done when it prints `PASS:`.
+
+## Guard Targets
 
 | Failure Class | Where to Encode |
 | --- | --- |
@@ -20,10 +26,3 @@ Convert every review finding or recurring bug into a permanent deterministic gua
 | Frontend React/MapLibre lint, complexity, duplication | `frontend/eslint.config.js`, `frontend/biome.json` (only shrink overrides), or lower `jscpd` threshold in `frontend/package.json` |
 | Container build, healthcheck, Caddy proxy | `scripts/verify-docker.sh` |
 | Runtime browser/WebGL/worker/map-state bug | Rendered-state assertion in `frontend/e2e/` Playwright spec |
-
-## 2. Red → Green → Encode
-
-1. **Red:** Add the failing guard or regression test first and verify it catches the bug.
-2. **Green:** Fix the root cause cleanly.
-3. **Docs:** Update `AGENTS.md` only if the rule cannot be encoded in code or lints.
-4. **Verify:** Run `.agents/skills/meander-pr-preflight/scripts/preflight.sh`.

@@ -3,30 +3,31 @@
 ## Commands
 - Fast loop: `./scripts/verify.sh --fast`
 - Backend-only full gate (Java-only review fixes): `./scripts/verify.sh --backend-only`
-- Single final pre-PR gate: `.agents/skills/meander-pr-preflight/scripts/preflight.sh` (already runs `./scripts/verify.sh` + auto Docker smoke; never run `verify.sh` right before `preflight.sh` or run concurrent Gradle builds)
-- Containerized stack smoke: `./scripts/verify.sh --docker` (or `./scripts/verify-docker.sh`)
+- Final pre-PR gate: run `.agents/skills/meander-pr-preflight/scripts/preflight.sh` alone (it runs `./scripts/verify.sh` + auto Docker smoke); run Gradle/`verify.sh` builds one at a time
+- Containerized stack smoke: `./scripts/verify-docker.sh` (or `./scripts/verify.sh --docker` with full suite)
 - Format BE / FE: `./backend/gradlew -p backend spotlessApply` / `pnpm --dir frontend run format`
-- Regenerate OpenAPI, module docs, and TS schema: `./backend/gradlew -p backend spotlessApply test` then `pnpm --dir frontend run gen:api`
-- Local dev app / PostGIS / hooks: `./scripts/dev-up.sh` / `docker compose up -d` / `./scripts/install-hooks.sh`
+- Sync OpenAPI, module docs, and TS schema: `./backend/gradlew -p backend spotlessApply test` then `pnpm --dir frontend run gen:api`
+- Local dev stack / PostGIS / hooks: `./scripts/dev-up.sh` / `docker compose up -d` / `./scripts/install-hooks.sh`
 
 ## Architecture & Module Map (`com.meanderatlas`)
 - Active modules: `shared` (open primitives/enums), `atlas`, `ingestion`. Scheduled: `memories` (v0.2), `planning` (v0.3–v0.4). Direction: `ingestion`/`memories`/`planning` → `atlas` → `shared`.
-- Add a module only in its scheduled phase — no empty placeholder facades.
-- Backend layout: `com.meanderatlas.<module>/{<Module>Facade, *View, domain/, application/, adapter/{web, persistence, http, fs}}`; split growing `..domain..` into cohesive subpackages. Frontend mirrors modules under `frontend/src/features/<module>/`.
-- One use case per class named verb + noun (e.g., `GetAtlasHealth`, `MarkPlacesVisited`).
-- Keep geometry in PostGIS SQL (`NamedParameterJdbcTemplate`); no in-process retries or circuit breakers — surface external failures as `resolution_jobs` outcomes (enrichment fallback/cooldown contract: `docs/adr/0006-enrichment-provider-resilience.md`).
+- Add a module only with its first real use case (no empty placeholder facades).
+- Layout: `com.meanderatlas.<module>/{<Module>Facade, *View, domain/, application/, adapter/{web, persistence, http, fs}}` (split growing `..domain..` into cohesive subpackages); mirror modules under `frontend/src/features/<module>/`.
+- Write one use case per class named verb + noun (e.g., `GetAtlasHealth`, `MarkPlacesVisited`).
+- Keep geometry in PostGIS SQL via `NamedParameterJdbcTemplate`.
+- Surface external failures as `resolution_jobs` outcomes (no in-process retries or circuit breakers); see `docs/adr/0006-enrichment-provider-resilience.md` for enrichment fallback and cooldown rules.
 
 ## Domain Invariants
-- **Earth stats:** Report `COUNTRY` and `ADMIN1` land coverage separately (never summed), exclude `AQ`/`ATA`, and keep the 148.94M km² denominator.
-- **Memberships:** `place_memberships` is user-level (`UNIQUE (place_id, list_name)`); import merges keep the strongest `list_kind`, while explicit place-list edits are authoritative until a later import re-escalates them.
-- **List preferences:** `list_preferences` (`user_id`, `list_name`) is presentation-only — `color_hex` and `hidden` never filter place, region, or dossier queries, and hidden lists remain readable for restore.
-- **List aliases:** Canonicalise Takeout list names in `CanonicalListName` (never in parsers) and backfill stored rows in the same slice.
-- **Empty lists:** List facets include preference-only `place_count = 0` lists so emptied/hidden lists stay restorable; the filter dropdown omits `place_count = 0` while the Lists panel keeps them.
+- **Earth stats:** Report `COUNTRY` and `ADMIN1` land coverage separately (never summed), excluding `AQ`/`ATA` against the 148.94M km² denominator.
+- **Memberships:** Keep `place_memberships` user-level (`UNIQUE (place_id, list_name)`); import merges keep the strongest `list_kind`, while explicit place-list edits stay authoritative until a later import re-escalates them.
+- **List preferences:** Keep `list_preferences` (`user_id`, `list_name`) presentation-only — ignore `color_hex` and `hidden` in place, region, and dossier queries, and keep hidden lists readable for restore.
+- **List aliases:** Add Takeout list-name aliases in `CanonicalListName` (not parsers) and backfill stored rows in the same slice.
+- **Empty lists:** Include preference-only `place_count = 0` lists in list facets and the Lists panel so emptied/hidden lists stay restorable; omit `place_count = 0` from the filter dropdown.
 
 ## Code, Testing & Privacy
-- Extract `static final` constants for reused values, thresholds, and pinned versions (`libs.versions.toml` → `TestEnvironment`); inline single-use error messages and field names.
-- Keep stateful lexers as small private scanners rather than convoluted functional chains.
-- Put design rationale in `docs/adr/NNNN-title.md` (Context, Decision, Consequences).
-- Testing Trophy: pure JUnit for domain/parsers, in-memory Fakes for external ports, and real HTTP + PostGIS Testcontainers `@SpringBootTest(RANDOM_PORT)` E2E tests; reuse `*TestData` fixture helpers instead of inline CSV/JSON.
-- Real Takeout/Timeline exports live outside the repo via `APP_IMPORTS_DIR` (see `.env.example`).
-- Repo skills (`.agents/skills/`): `meander-vertical-slice`, `meander-pr-preflight`, `meander-correct`.
+- Extract `static final` constants for reused values, thresholds, and pinned versions (`libs.versions.toml` → `TestEnvironment`); inline single-use messages and field names.
+- Use a small private scanner for genuinely stateful lexers.
+- Record design rationale in `docs/adr/NNNN-title.md` (`Context`, `Decision`, `Consequences`).
+- Testing Trophy: pure JUnit for domain/parsers, in-memory Fakes for external ports, and real HTTP + PostGIS Testcontainers `@SpringBootTest(RANDOM_PORT)` E2E tests; reuse `*TestData` helpers for CSV/JSON payloads.
+- Keep real Takeout/Timeline exports outside the repo via `APP_IMPORTS_DIR` (see `.env.example`).
+- Repo skills (`.agents/skills/`): `meander-vertical-slice` (features), `meander-pr-preflight` (pre-PR gate), `meander-correct` (review findings/bugs).
