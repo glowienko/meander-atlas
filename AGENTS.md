@@ -15,7 +15,8 @@
 - Single final pre-PR gate (`preflight.sh` already runs full `./scripts/verify.sh` + bash syntax + auto Docker smoke + visual proof — never run `verify.sh` and `preflight.sh` back-to-back, or run concurrent Gradle/`verify.sh` builds): `.agents/skills/meander-pr-preflight/scripts/preflight.sh`
 - Full + containerized stack smoke (`compose --profile app` build, healthchecks, Caddy proxy): `./scripts/verify.sh --docker` (or `./scripts/verify-docker.sh`)
 - Format backend / frontend: `./backend/gradlew -p backend spotlessApply` / `pnpm --dir frontend run format`
-- Local PostGIS / hooks: `docker compose up -d` / `./scripts/install-hooks.sh`
+- Local dev app (repairs local unmerged Flyway checksum drift & rebuilds the single `meander-atlas-mvp` stack): `./scripts/dev-up.sh`
+- Local PostGIS / hooks: `docker compose up -d` / `./scripts/install-hooks.sh` (merged Flyway migrations on `master` are immutable — enforced by `scripts/check-flyway-immutability.sh`)
 
 ## Modular Monolith Map (`com.meanderatlas`)
 

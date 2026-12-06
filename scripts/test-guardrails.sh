@@ -129,3 +129,58 @@ if ! grep -Fq -- '-s "$CURRENT_TMP_FILE"' "$BOUNDARY_SCRIPT"; then
   printf 'FAIL: download-boundaries.sh must verify non-empty downloaded temp file (-s) before mv\n' >&2
   exit 1
 fi
+
+FLYWAY_SCRIPT="$REPO_ROOT/scripts/check-flyway-immutability.sh"
+DEV_UP_SCRIPT="$REPO_ROOT/scripts/dev-up.sh"
+"$BASH_BIN" -n "$FLYWAY_SCRIPT"
+"$BASH_BIN" -n "$DEV_UP_SCRIPT"
+
+FLYWAY_REPO="$(mktemp -d)"
+trap 'rm -rf "$TMP_REPO" "$FLYWAY_REPO"' EXIT
+git -C "$FLYWAY_REPO" init -q -b master
+git -C "$FLYWAY_REPO" config user.name "test"
+git -C "$FLYWAY_REPO" config user.email "test@example.com"
+mkdir -p "$FLYWAY_REPO/backend/src/main/resources/db/migration"
+printf 'SELECT 1;\n' > "$FLYWAY_REPO/backend/src/main/resources/db/migration/V1__init.sql"
+git -C "$FLYWAY_REPO" add .
+git -C "$FLYWAY_REPO" commit -q -m "base"
+git -C "$FLYWAY_REPO" checkout -q -b feat
+
+run_flyway_check() {
+  (cd "$FLYWAY_REPO" && FLYWAY_BASE_REF=master "$BASH_BIN" "$FLYWAY_SCRIPT") >/dev/null 2>&1
+}
+
+printf 'SELECT 2;\n' > "$FLYWAY_REPO/backend/src/main/resources/db/migration/V2__new.sql"
+git -C "$FLYWAY_REPO" add .
+git -C "$FLYWAY_REPO" commit -q -m "add V2"
+if ! run_flyway_check; then
+  printf 'FAIL: adding a new V2 migration should pass\n' >&2
+  exit 1
+fi
+
+printf 'SELECT 22;\n' > "$FLYWAY_REPO/backend/src/main/resources/db/migration/V2__new.sql"
+if ! run_flyway_check; then
+  printf 'FAIL: editing an unmerged branch migration should pass\n' >&2
+  exit 1
+fi
+
+printf 'SELECT 99;\n' > "$FLYWAY_REPO/backend/src/main/resources/db/migration/V1__init.sql"
+if run_flyway_check; then
+  printf 'FAIL: modifying a merged migration on master must fail\n' >&2
+  exit 1
+fi
+git -C "$FLYWAY_REPO" checkout -q -- backend/src/main/resources/db/migration/V1__init.sql
+
+rm -f "$FLYWAY_REPO/backend/src/main/resources/db/migration/V1__init.sql"
+if run_flyway_check; then
+  printf 'FAIL: deleting a merged migration on master must fail\n' >&2
+  exit 1
+fi
+git -C "$FLYWAY_REPO" checkout -q -- backend/src/main/resources/db/migration/V1__init.sql
+
+printf 'SELECT 3;\n' > "$FLYWAY_REPO/backend/src/main/resources/db/migration/V2__duplicate.sql"
+if run_flyway_check; then
+  printf 'FAIL: duplicate Flyway version prefix must fail\n' >&2
+  exit 1
+fi
+rm -f "$FLYWAY_REPO/backend/src/main/resources/db/migration/V2__duplicate.sql"
