@@ -188,6 +188,7 @@ check_no_ignored_sources() {
 
 run_step "privacy" ./scripts/check-privacy.sh
 run_step "no-ignored-sources" check_no_ignored_sources
+run_step "flyway-immutability" ./scripts/check-flyway-immutability.sh
 run_step "docs-budget" ./scripts/check-docs-budget.sh
 run_step "guardrail-tests" ./scripts/test-guardrails.sh
 
