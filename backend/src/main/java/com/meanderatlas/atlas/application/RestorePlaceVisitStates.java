@@ -4,7 +4,8 @@ import com.meanderatlas.atlas.RestoreVisitStatesRequest;
 import com.meanderatlas.atlas.RestoreVisitStatesResultView;
 import com.meanderatlas.atlas.VisitStateSnapshotView;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceVisitStateRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
@@ -19,12 +20,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RestorePlaceVisitStates {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceRepository placeRepository;
+    private final PlaceVisitStateRepository visitStateRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public RestorePlaceVisitStates(
-            AtlasPlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
+            PlaceRepository placeRepository,
+            PlaceVisitStateRepository visitStateRepository,
+            CurrentUserProvider currentUserProvider) {
         this.placeRepository = placeRepository;
+        this.visitStateRepository = visitStateRepository;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -64,7 +69,7 @@ public class RestorePlaceVisitStates {
                                     snapshot.lastVisitedAt());
                         })
                         .toList();
-        placeRepository.upsertVisitStates(restoredStates);
+        visitStateRepository.upsertVisitStates(restoredStates);
         return new RestoreVisitStatesResultView(restoredStates.size());
     }
 }

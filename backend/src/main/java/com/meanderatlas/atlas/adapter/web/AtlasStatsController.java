@@ -1,7 +1,7 @@
 package com.meanderatlas.atlas.adapter.web;
 
-import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.AtlasStatsView;
+import com.meanderatlas.atlas.application.GetAtlasStats;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -11,14 +11,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/atlas/stats")
 class AtlasStatsController {
 
-    private final AtlasFacade atlasFacade;
+    private final GetAtlasStats getAtlasStats;
 
-    AtlasStatsController(AtlasFacade atlasFacade) {
-        this.atlasFacade = atlasFacade;
+    AtlasStatsController(GetAtlasStats getAtlasStats) {
+        this.getAtlasStats = getAtlasStats;
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     AtlasStatsView stats() {
-        return atlasFacade.stats();
+        return getAtlasStats.execute();
     }
 }

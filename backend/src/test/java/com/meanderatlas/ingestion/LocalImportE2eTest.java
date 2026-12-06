@@ -16,7 +16,11 @@ import com.meanderatlas.atlas.UpdatePlaceListsRequest;
 import com.meanderatlas.atlas.UpdatePlaceNoteRequest;
 import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.ExternalPlaceIds;
+import com.meanderatlas.atlas.domain.places.ImportedPlaceInsert;
+import com.meanderatlas.atlas.domain.places.PlaceClassificationData;
+import com.meanderatlas.atlas.domain.places.PlaceImportRepository;
+import com.meanderatlas.atlas.domain.places.PlaceOrigin;
 import com.meanderatlas.ingestion.domain.FixtureArchiveSupport;
 import com.meanderatlas.ingestion.domain.TakeoutTestData;
 import com.meanderatlas.ingestion.domain.TakeoutTestData.SavedPlaceFixture;
@@ -65,7 +69,7 @@ class LocalImportE2eTest implements PostgisContainer {
 
     @Autowired private NamedParameterJdbcTemplate jdbc;
 
-    @Autowired private AtlasPlaceRepository placeRepository;
+    @Autowired private PlaceImportRepository placeImportRepository;
 
     @DynamicPropertySource
     static void registerImportProperties(DynamicPropertyRegistry registry) {
@@ -277,19 +281,21 @@ class LocalImportE2eTest implements PostgisContainer {
         assertThat(pendingJobs).isEqualTo(1);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                        placeRepository.insertImportedPlace(
+                        placeImportRepository.insertImportedPlace(
                                 new UserId(USER_ID),
-                                "Ephemeral Place",
-                                new GeoPoint(50.0, 19.9),
-                                CoordSource.GOOGLE_TEMP,
-                                null,
-                                null,
-                                PlaceCategory.LANDMARK,
-                                null,
-                                CategorySource.HEURISTIC,
-                                DerivedRole.BACKLOG,
-                                "PL",
-                                null))
+                                new ImportedPlaceInsert(
+                                        "Ephemeral Place",
+                                        new PlaceOrigin(
+                                                new GeoPoint(50.0, 19.9),
+                                                CoordSource.GOOGLE_TEMP,
+                                                "PL",
+                                                null),
+                                        new ExternalPlaceIds(null, null),
+                                        new PlaceClassificationData(
+                                                PlaceCategory.LANDMARK,
+                                                null,
+                                                CategorySource.HEURISTIC),
+                                        DerivedRole.BACKLOG)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

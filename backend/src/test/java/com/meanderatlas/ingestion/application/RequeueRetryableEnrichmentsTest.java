@@ -3,87 +3,130 @@ package com.meanderatlas.ingestion.application;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.properties;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.meanderatlas.ingestion.SteppingClock;
+import com.meanderatlas.ingestion.ResolutionRetryView;
+import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository;
 import com.meanderatlas.ingestion.domain.source.ResolutionOutcome;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
-import java.time.Duration;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class RequeueRetryableEnrichmentsTest {
 
     private static final UserId USER_ID =
             new UserId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+    private static final Instant NOW = Instant.parse("2026-12-06T12:00:00Z");
 
     @Test
-    void requeuesOnlyTransportFailuresOlderThanTheCooldown() {
-        SteppingClock clock = new SteppingClock();
-        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
-        UUID transportFailureJob = skippedJob(jobRepo, ResolutionOutcome.TRANSPORT_FAILURE);
-        UUID unmatchedJob = skippedJob(jobRepo, ResolutionOutcome.NO_MATCH);
+    void computesCooldownCutoffAndCombinesRetryOutcomes() {
+        RecordingJobRepository repo = new RecordingJobRepository();
+        Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         RequeueRetryableEnrichments requeue =
                 new RequeueRetryableEnrichments(
-                        properties(true, 25, 2), jobRepo, () -> USER_ID, clock);
+                        properties(true, 25, 2), repo, () -> USER_ID, fixedClock);
 
-        assertThat(requeue.execute()).isZero();
-        assertThat(jobRepo.statusOf(transportFailureJob)).isEqualTo("SKIPPED");
+        assertThat(requeue.execute()).isEqualTo(2);
+        assertThat(repo.calls)
+                .containsExactly(
+                        new RequeueCall(
+                                ResolutionOutcome.TRANSPORT_FAILURE,
+                                Instant.parse("2026-12-06T11:30:00Z")));
 
-        clock.advance(Duration.ofMinutes(31));
+        repo.calls.clear();
+        ResolutionRetryView transportOnly = requeue.retry(false);
+        assertThat(transportOnly.requeuedJobCount()).isEqualTo(2);
+        assertThat(repo.calls)
+                .containsExactly(new RequeueCall(ResolutionOutcome.TRANSPORT_FAILURE, NOW));
 
-        assertThat(requeue.execute()).isEqualTo(1);
-        assertThat(jobRepo.statusOf(transportFailureJob)).isEqualTo("PENDING");
-        assertThat(jobRepo.attemptsOf(transportFailureJob)).isZero();
-        assertThat(jobRepo.statusOf(unmatchedJob)).isEqualTo("SKIPPED");
-        assertThat(jobRepo.outcomeOf(unmatchedJob)).isEqualTo("NO_MATCH");
+        repo.calls.clear();
+        ResolutionRetryView withNoMatch = requeue.retry(true);
+        assertThat(withNoMatch.requeuedJobCount()).isEqualTo(3);
+        assertThat(repo.calls)
+                .containsExactly(
+                        new RequeueCall(ResolutionOutcome.TRANSPORT_FAILURE, NOW),
+                        new RequeueCall(ResolutionOutcome.NO_MATCH, NOW));
     }
 
     @Test
-    void requeuesImmediatelyWhenAskedExplicitly() {
-        SteppingClock clock = new SteppingClock();
-        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
-        UUID jobId = skippedJob(jobRepo, ResolutionOutcome.TRANSPORT_FAILURE);
+    void shortCircuitsWhenEnrichmentIsDisabled() {
+        RecordingJobRepository repo = new RecordingJobRepository();
         RequeueRetryableEnrichments requeue =
                 new RequeueRetryableEnrichments(
-                        properties(true, 25, 2), jobRepo, () -> USER_ID, clock);
+                        properties(false, 25, 2),
+                        repo,
+                        () -> USER_ID,
+                        Clock.fixed(NOW, ZoneOffset.UTC));
 
-        assertThat(requeue.executeNow()).isEqualTo(1);
-        assertThat(jobRepo.statusOf(jobId)).isEqualTo("PENDING");
+        assertThat(requeue.retry(true).requeuedJobCount()).isZero();
+        assertThat(repo.calls).isEmpty();
     }
 
-    @Test
-    void requeuesNoMatchJobsOnlyWhenAskedExplicitly() {
-        SteppingClock clock = new SteppingClock();
-        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
-        UUID noMatchJob = skippedJob(jobRepo, ResolutionOutcome.NO_MATCH);
-        RequeueRetryableEnrichments requeue =
-                new RequeueRetryableEnrichments(
-                        properties(true, 25, 2), jobRepo, () -> USER_ID, clock);
+    private record RequeueCall(ResolutionOutcome outcome, Instant exhaustedBefore) {}
 
-        assertThat(requeue.executeNow()).isZero();
-        assertThat(jobRepo.statusOf(noMatchJob)).isEqualTo("SKIPPED");
+    private static final class RecordingJobRepository implements EnrichmentJobRepository {
 
-        assertThat(requeue.requeueNoMatchNow()).isEqualTo(1);
-        assertThat(jobRepo.statusOf(noMatchJob)).isEqualTo("PENDING");
-        assertThat(jobRepo.attemptsOf(noMatchJob)).isZero();
-    }
+        private final List<RequeueCall> calls = new ArrayList<>();
 
-    @Test
-    void doesNothingWhenEnrichmentIsDisabled() {
-        SteppingClock clock = new SteppingClock();
-        FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository(clock);
-        skippedJob(jobRepo, ResolutionOutcome.TRANSPORT_FAILURE);
-        RequeueRetryableEnrichments requeue =
-                new RequeueRetryableEnrichments(
-                        properties(false, 25, 2), jobRepo, () -> USER_ID, clock);
+        @Override
+        public int requeueSkippedJobs(
+                UserId userId, ResolutionOutcome outcome, Instant exhaustedBefore) {
+            calls.add(new RequeueCall(outcome, exhaustedBefore));
+            return outcome == ResolutionOutcome.TRANSPORT_FAILURE ? 2 : 1;
+        }
 
-        assertThat(requeue.executeNow()).isZero();
-        assertThat(requeue.requeueNoMatchNow()).isZero();
-    }
+        @Override
+        public List<PendingCoordinateJob> findPendingCoordinateLookups(
+                UserId userId, @Nullable UUID afterJobId, int limit) {
+            return List.of();
+        }
 
-    private static UUID skippedJob(FakeEnrichmentJobRepository jobRepo, ResolutionOutcome outcome) {
-        UUID jobId = jobRepo.addPendingEnrichment(PlaceId.random());
-        jobRepo.markJobSkipped(jobId, outcome.name(), outcome);
-        return jobId;
+        @Override
+        public void markCoordinateJobCompleted(UUID jobId, PlaceId placeId) {}
+
+        @Override
+        public int countPendingCoordinateLookups(UserId userId) {
+            return 0;
+        }
+
+        @Override
+        public int enqueueOpenCatalogEnrichments(UserId userId, List<PlaceId> placeIds) {
+            return 0;
+        }
+
+        @Override
+        public List<ClaimedResolutionJob> claimPendingEnrichmentJobs(UserId userId, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public void markJobCompleted(UUID jobId, @Nullable PlaceId placeId) {}
+
+        @Override
+        public void markJobFailed(UUID jobId, String error, Instant nextRunAt) {}
+
+        @Override
+        public void markJobDeferred(UUID jobId, String reason, Instant nextRunAt) {}
+
+        @Override
+        public void markJobSkipped(UUID jobId, String reason, ResolutionOutcome outcome) {}
+
+        @Override
+        public void releaseDryRunClaims(List<UUID> jobIds) {}
+
+        @Override
+        public int countRemainingPendingJobs(UserId userId) {
+            return 0;
+        }
+
+        @Override
+        public int countClaimablePendingJobs(UserId userId) {
+            return 0;
+        }
     }
 }

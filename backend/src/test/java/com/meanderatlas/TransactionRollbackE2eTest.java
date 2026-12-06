@@ -9,7 +9,15 @@ import com.meanderatlas.atlas.application.SeedRegionBoundaries;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
 import com.meanderatlas.atlas.domain.boundaries.RegionBoundaryRepository;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.ExternalPlaceIds;
+import com.meanderatlas.atlas.domain.places.ImportedPlaceInsert;
+import com.meanderatlas.atlas.domain.places.PlaceClassificationData;
+import com.meanderatlas.atlas.domain.places.PlaceImportRepository;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipRepository;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipUpsert;
+import com.meanderatlas.atlas.domain.places.PlaceOrigin;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceVisitStateRepository;
 import com.meanderatlas.ingestion.application.ImportLocalDirectory;
 import com.meanderatlas.ingestion.application.RunEnrichmentBatch;
 import com.meanderatlas.ingestion.domain.TakeoutTestData;
@@ -58,7 +66,10 @@ class TransactionRollbackE2eTest implements PostgisContainer {
     private static final UserId USER_ID = new UserId(USER_UUID);
 
     @Autowired private TransactionOperations transactionOperations;
-    @Autowired private AtlasPlaceRepository placeRepository;
+    @Autowired private PlaceRepository placeRepository;
+    @Autowired private PlaceImportRepository placeImportRepository;
+    @Autowired private PlaceMembershipRepository placeMembershipRepository;
+    @Autowired private PlaceVisitStateRepository placeVisitStateRepository;
     @Autowired private RegionBoundaryRepository regionBoundaryRepository;
     @Autowired private ImportRepository importRepository;
     @Autowired private EnrichmentJobRepository enrichmentJobRepository;
@@ -298,22 +309,24 @@ class TransactionRollbackE2eTest implements PostgisContainer {
 
     private PlaceId insertSamplePlaceWithMembershipAndVisit(Instant visitedAt) {
         PlaceId placeId =
-                placeRepository.insertImportedPlace(
+                placeImportRepository.insertImportedPlace(
                         USER_ID,
-                        "Tx Place",
-                        new GeoPoint(50.0540, 19.9354),
-                        CoordSource.TAKEOUT,
-                        null,
-                        null,
-                        PlaceCategory.LANDMARK,
-                        "castle",
-                        CategorySource.HEURISTIC,
-                        DerivedRole.MUST_SEE,
-                        "PL",
-                        "Krakow");
-        placeRepository.upsertMembership(
-                USER_ID, placeId, "Starred", ListKind.STARRED, "Tx note", null, null, visitedAt);
-        placeRepository.upsertVisitStates(
+                        new ImportedPlaceInsert(
+                                "Tx Place",
+                                new PlaceOrigin(
+                                        new GeoPoint(50.0540, 19.9354),
+                                        CoordSource.TAKEOUT,
+                                        "PL",
+                                        "Krakow"),
+                                new ExternalPlaceIds(null, null),
+                                new PlaceClassificationData(
+                                        PlaceCategory.LANDMARK, "castle", CategorySource.HEURISTIC),
+                                DerivedRole.MUST_SEE));
+        placeMembershipRepository.upsertMembership(
+                USER_ID,
+                new PlaceMembershipUpsert(
+                        placeId, "Starred", ListKind.STARRED, "Tx note", null, null, visitedAt));
+        placeVisitStateRepository.upsertVisitStates(
                 List.of(
                         PlaceVisitState.unvisited(placeId, USER_ID)
                                 .apply(VisitStatus.VISITED, VisitSource.MANUAL_SINGLE, visitedAt)));

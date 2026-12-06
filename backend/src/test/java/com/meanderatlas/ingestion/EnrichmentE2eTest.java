@@ -25,6 +25,7 @@ import com.meanderatlas.atlas.AtlasPlaceView;
 import com.meanderatlas.atlas.AtlasPlacesResponse;
 import com.meanderatlas.atlas.BoundarySeedResultView;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
+import com.meanderatlas.ingestion.application.RunStartupIngestionSweep;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.PlaceCategory;
@@ -84,7 +85,7 @@ class EnrichmentE2eTest implements PostgisContainer {
 
     @Autowired private NamedParameterJdbcTemplate jdbc;
 
-    @Autowired private ImportFacade importFacade;
+    @Autowired private RunStartupIngestionSweep runStartupIngestionSweep;
 
     @BeforeAll
     static void startMockHttpServer() throws IOException {
@@ -339,7 +340,7 @@ class EnrichmentE2eTest implements PostgisContainer {
                 "https://www.google.com/maps/place/Wawel/data=!4m2!3m1!1s0x47165b120455da67:0x20000077",
                 "{\"title\":\"Wawel Royal Castle\",\"listName\":\"Want to go\"}");
 
-        importFacade.runStartupSweep();
+        runStartupIngestionSweep.execute();
 
         RestClient client =
                 RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();

@@ -1,12 +1,15 @@
 package com.meanderatlas;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.domain.AtlasHealthRepository;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.AccessTarget.CodeUnitCallTarget;
+import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaCall;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -65,6 +68,8 @@ class ArchitectureTest {
     private static final String DEFAULT_SYNC_MODULE_DOCS = "true";
     private static final String DOMAIN_PACKAGE_PATTERN = "..domain..";
     private static final String FACADE_SUFFIX = "Facade";
+    private static final String REPOSITORY_SUFFIX = "Repository";
+    private static final int MAX_REPOSITORY_METHODS = 15;
     private static final String MOCKITO_PACKAGE = "org.mockito..";
     private static final String[] FORBIDDEN_DOMAIN_PACKAGES = {
         "org.springframework..", "java.sql.."
@@ -292,6 +297,94 @@ class ArchitectureTest {
     }
 
     @Test
+    void internalModuleClassesNeverDependOnOwnModuleFacade() {
+        classes()
+                .that()
+                .resideInAnyPackage(
+                        ADAPTER_PACKAGE_PATTERN,
+                        APPLICATION_PACKAGE_PATTERN,
+                        DOMAIN_PACKAGE_PATTERN)
+                .should(notDependOnOwnModuleFacade())
+                .allowEmptyShould(false)
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void ownModuleFacadeRuleRejectsSameModuleInternalDependencyAndAllowsCrossModule() {
+        JavaClass atlasFacade = PRODUCTION_CLASSES.get(AtlasFacade.class);
+        assertThat(isOwnModuleFacadeDependency("com.meanderatlas.atlas.adapter.web", atlasFacade))
+                .isTrue();
+        assertThat(
+                        isOwnModuleFacadeDependency(
+                                "com.meanderatlas.atlas.adapter.persistence", atlasFacade))
+                .isTrue();
+        assertThat(isOwnModuleFacadeDependency("com.meanderatlas.atlas.application", atlasFacade))
+                .isTrue();
+        assertThat(
+                        isOwnModuleFacadeDependency(
+                                "com.meanderatlas.ingestion.adapter.web", atlasFacade))
+                .isFalse();
+        assertThat(
+                        isOwnModuleFacadeDependency(
+                                "com.meanderatlas.ingestion.application", atlasFacade))
+                .isFalse();
+    }
+
+    @Test
+    void facadesAreOnlyCreatedWhenCalledByAnotherModule() {
+        classes()
+                .that()
+                .haveSimpleNameEndingWith(FACADE_SUFFIX)
+                .should(haveCrossModuleCaller())
+                .allowEmptyShould(false)
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void crossModuleFacadeRuleRejectsFacadeWithoutExternalModuleCaller() {
+        JavaClasses syntheticClasses =
+                new ClassFileImporter().importClasses(SyntheticLeakyFacade.class);
+        var result =
+                classes()
+                        .that()
+                        .haveSimpleNameEndingWith(FACADE_SUFFIX)
+                        .should(haveCrossModuleCaller())
+                        .evaluate(syntheticClasses);
+
+        assertThat(result.hasViolation()).isTrue();
+        assertThat(result.getFailureReport().getDetails()).hasSize(1);
+    }
+
+    @Test
+    void repositoryInterfacesStayFocused() {
+        classes()
+                .that()
+                .areInterfaces()
+                .and()
+                .haveSimpleNameEndingWith(REPOSITORY_SUFFIX)
+                .should(haveAtMostDeclaredMethods(MAX_REPOSITORY_METHODS))
+                .allowEmptyShould(false)
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
+    void repositoryMethodLimitRuleRejectsOversizedRepositoryInterface() {
+        JavaClasses syntheticClasses =
+                new ClassFileImporter().importClasses(SyntheticOversizedRepository.class);
+        var result =
+                classes()
+                        .that()
+                        .areInterfaces()
+                        .and()
+                        .haveSimpleNameEndingWith(REPOSITORY_SUFFIX)
+                        .should(haveAtMostDeclaredMethods(1))
+                        .evaluate(syntheticClasses);
+
+        assertThat(result.hasViolation()).isTrue();
+        assertThat(result.getFailureReport().getDetails()).hasSize(1);
+    }
+
+    @Test
     void productionCodeNeverBlocksSpawnsRawThreadsOrReadsTheSystemClock() {
         noClasses()
                 .should()
@@ -358,6 +451,78 @@ class ArchitectureTest {
                 methods().should(beCalledInProductionOrBeEntryPoint()).evaluate(syntheticClasses);
 
         assertThat(result.hasViolation()).isFalse();
+    }
+
+    private static ArchCondition<JavaClass> notDependOnOwnModuleFacade() {
+        return new ArchCondition<>("not depend on its own module's *Facade") {
+            @Override
+            public void check(JavaClass adapterClass, ConditionEvents events) {
+                for (Dependency dependency : adapterClass.getDirectDependenciesFromSelf()) {
+                    JavaClass target = dependency.getTargetClass();
+                    if (isOwnModuleFacadeDependency(adapterClass.getPackageName(), target)) {
+                        events.add(
+                                SimpleConditionEvent.violated(
+                                        adapterClass,
+                                        adapterClass.getName()
+                                                + " depends on own-module facade "
+                                                + target.getName()
+                                                + "; invoke application use cases directly"));
+                    }
+                }
+            }
+        };
+    }
+
+    private static ArchCondition<JavaClass> haveCrossModuleCaller() {
+        return new ArchCondition<>("be called by at least one other module") {
+            @Override
+            public void check(JavaClass facadeClass, ConditionEvents events) {
+                String facadeModule = facadeClass.getPackageName();
+                boolean hasExternalCaller =
+                        facadeClass.getDirectDependenciesToSelf().stream()
+                                .map(Dependency::getOriginClass)
+                                .map(JavaClass::getPackageName)
+                                .filter(pkg -> pkg.startsWith(BASE_PACKAGE_PREFIX))
+                                .map(ArchitectureTest::topLevelModulePackage)
+                                .anyMatch(callerModule -> !callerModule.equals(facadeModule));
+                if (!hasExternalCaller) {
+                    events.add(
+                            SimpleConditionEvent.violated(
+                                    facadeClass,
+                                    facadeClass.getName()
+                                            + " has no cross-module callers; invoke application"
+                                            + " use cases directly instead of adding a facade"));
+                }
+            }
+        };
+    }
+
+    private static ArchCondition<JavaClass> haveAtMostDeclaredMethods(int maxMethods) {
+        return new ArchCondition<>("declare at most " + maxMethods + " methods") {
+            @Override
+            public void check(JavaClass repository, ConditionEvents events) {
+                int count = repository.getMethods().size();
+                if (count > maxMethods) {
+                    events.add(
+                            SimpleConditionEvent.violated(
+                                    repository,
+                                    repository.getName()
+                                            + " declares "
+                                            + count
+                                            + " methods (max "
+                                            + maxMethods
+                                            + "); split into focused repositories"));
+                }
+            }
+        };
+    }
+
+    private static boolean isOwnModuleFacadeDependency(String sourcePackage, JavaClass target) {
+        if (!sourcePackage.startsWith(BASE_PACKAGE_PREFIX)
+                || !target.getSimpleName().endsWith(FACADE_SUFFIX)) {
+            return false;
+        }
+        return target.getPackageName().equals(topLevelModulePackage(sourcePackage));
     }
 
     private static List<String> packagesMissingAnnotation(
@@ -605,6 +770,12 @@ class ArchitectureTest {
         }
 
         public void leakyParam(List<AtlasHealthRepository> repositories) {}
+    }
+
+    interface SyntheticOversizedRepository {
+        void first();
+
+        void second();
     }
 
     static class SyntheticBlockingHolder {

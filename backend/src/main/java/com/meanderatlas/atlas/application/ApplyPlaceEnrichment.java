@@ -4,9 +4,10 @@ import com.meanderatlas.atlas.PlaceEnrichmentCommand;
 import com.meanderatlas.atlas.PlaceEnrichmentResultView;
 import com.meanderatlas.atlas.domain.DerivedRoleResolver;
 import com.meanderatlas.atlas.domain.RegionCodeNormalizer;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceEnrichmentRepository;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentTarget;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentUpdate;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipRepository;
 import com.meanderatlas.atlas.domain.places.PlaceNameGuard;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
@@ -24,12 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ApplyPlaceEnrichment {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceEnrichmentRepository enrichmentRepository;
+    private final PlaceMembershipRepository membershipRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public ApplyPlaceEnrichment(
-            AtlasPlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
-        this.placeRepository = placeRepository;
+            PlaceEnrichmentRepository enrichmentRepository,
+            PlaceMembershipRepository membershipRepository,
+            CurrentUserProvider currentUserProvider) {
+        this.enrichmentRepository = enrichmentRepository;
+        this.membershipRepository = membershipRepository;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -38,7 +43,9 @@ public class ApplyPlaceEnrichment {
         Objects.requireNonNull(command, "command must not be null");
         UserId userId = currentUserProvider.currentUserId();
         PlaceEnrichmentTarget current =
-                placeRepository.findEnrichmentTargets(userId, List.of(command.placeId())).stream()
+                enrichmentRepository
+                        .findEnrichmentTargets(userId, List.of(command.placeId()))
+                        .stream()
                         .findFirst()
                         .orElseThrow(() ->
                                 new NoSuchElementException(
@@ -56,7 +63,7 @@ public class ApplyPlaceEnrichment {
                                 || current.category() != candidateCategory);
         PlaceCategory effectiveCategory =
                 upgradeCategory ? Objects.requireNonNull(candidateCategory) : current.category();
-        List<ListKind> listKinds = placeRepository.findMembershipListKinds(command.placeId());
+        List<ListKind> listKinds = membershipRepository.findMembershipListKinds(command.placeId());
         DerivedRole nextDerivedRole = DerivedRoleResolver.resolve(effectiveCategory, listKinds);
 
         String photoUrl = RegionCodeNormalizer.trimToNull(command.photoUrl());
@@ -70,7 +77,7 @@ public class ApplyPlaceEnrichment {
         boolean photoAdded =
                 photoUrl != null && (current.photoUrl() == null || current.photoUrl().isBlank());
 
-        placeRepository.applyPlaceEnrichment(
+        enrichmentRepository.applyPlaceEnrichment(
                 userId,
                 new PlaceEnrichmentUpdate(
                         command.placeId(),

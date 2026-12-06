@@ -436,7 +436,7 @@ class AtlasApiE2eTest implements PostgisContainer {
                         .uri("/api/v1/atlas/places/{id}/category", placeId)
                         .body(
                                 new UpdatePlaceCategoryRequest(
-                                        PlaceCategory.GROCERIES, "supermarket"))
+                                        PlaceCategory.GROCERIES, "  supermarket  "))
                         .retrieve()
                         .body(PlaceCategoryStateView.class);
         assertThat(updated).isNotNull();
@@ -444,6 +444,15 @@ class AtlasApiE2eTest implements PostgisContainer {
         assertThat(updated.category()).isEqualTo(PlaceCategory.GROCERIES);
         assertThat(updated.subcategory()).isEqualTo("supermarket");
         assertThat(updated.categorySource()).isEqualTo(CategorySource.MANUAL);
+
+        PlaceCategoryStateView clearedSubcategory =
+                client.patch()
+                        .uri("/api/v1/atlas/places/{id}/category", placeId)
+                        .body(new UpdatePlaceCategoryRequest(PlaceCategory.GROCERIES, "   "))
+                        .retrieve()
+                        .body(PlaceCategoryStateView.class);
+        assertThat(clearedSubcategory).isNotNull();
+        assertThat(clearedSubcategory.subcategory()).isNull();
 
         AtlasPlacesResponse filtered =
                 client.get()

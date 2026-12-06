@@ -3,9 +3,10 @@ package com.meanderatlas.atlas.application;
 import com.meanderatlas.atlas.TimelineReconciliationOutcome;
 import com.meanderatlas.atlas.TimelineVisitSignal;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceVisitStateRepository;
 import com.meanderatlas.atlas.domain.places.TimelineMatchCandidate;
 import com.meanderatlas.atlas.domain.places.TimelineMatchCandidate.MatchConfidence;
+import com.meanderatlas.atlas.domain.places.TimelineMatchRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.UserId;
 import com.meanderatlas.shared.VisitSource;
@@ -22,12 +23,16 @@ public class ReconcileTimelineVisit {
     private static final double EXACT_MATCH_RADIUS_METERS = 50.0;
     private static final double TRIAGE_MAX_RADIUS_METERS = 150.0;
 
-    private final AtlasPlaceRepository placeRepository;
+    private final TimelineMatchRepository timelineMatchRepository;
+    private final PlaceVisitStateRepository visitStateRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public ReconcileTimelineVisit(
-            AtlasPlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
-        this.placeRepository = placeRepository;
+            TimelineMatchRepository timelineMatchRepository,
+            PlaceVisitStateRepository visitStateRepository,
+            CurrentUserProvider currentUserProvider) {
+        this.timelineMatchRepository = timelineMatchRepository;
+        this.visitStateRepository = visitStateRepository;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -35,7 +40,7 @@ public class ReconcileTimelineVisit {
     public TimelineReconciliationOutcome execute(TimelineVisitSignal signal) {
         Objects.requireNonNull(signal, "signal must not be null");
         UserId userId = currentUserProvider.currentUserId();
-        return placeRepository
+        return timelineMatchRepository
                 .findTimelineMatchCandidate(
                         userId,
                         signal.googlePlaceId(),
@@ -50,14 +55,15 @@ public class ReconcileTimelineVisit {
             UserId userId, TimelineMatchCandidate candidate, TimelineVisitSignal signal) {
         Optional.ofNullable(signal.googlePlaceId())
                 .filter(_ -> candidate.acceptsGooglePlaceIdBackfill())
-                .ifPresent(id -> placeRepository.backfillGooglePlaceId(userId, candidate.id(), id));
+                .ifPresent(id ->
+                        timelineMatchRepository.backfillGooglePlaceId(userId, candidate.id(), id));
 
         ReconciliationPolicy policy = ReconciliationPolicy.forConfidence(candidate.confidence());
         PlaceVisitState current = candidate.visitState();
         PlaceVisitState updated =
                 current.apply(policy.targetStatus(), VisitSource.TIMELINE, signal.observedAt());
         if (!updated.equals(current)) {
-            placeRepository.upsertVisitStates(List.of(updated));
+            visitStateRepository.upsertVisitStates(List.of(updated));
         }
         return policy.classifyOutcome(updated);
     }

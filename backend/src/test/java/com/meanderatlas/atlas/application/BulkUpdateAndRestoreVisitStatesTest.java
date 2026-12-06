@@ -11,22 +11,11 @@ import com.meanderatlas.atlas.RestoreVisitStatesResultView;
 import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
 import com.meanderatlas.atlas.VisitStateSnapshotView;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
-import com.meanderatlas.atlas.domain.places.HeuristicCategoryUpdate;
-import com.meanderatlas.atlas.domain.places.MatchedPlace;
-import com.meanderatlas.atlas.domain.places.PlaceEnrichmentTarget;
-import com.meanderatlas.atlas.domain.places.PlaceEnrichmentUpdate;
-import com.meanderatlas.atlas.domain.places.PlaceListMembershipTarget;
 import com.meanderatlas.atlas.domain.places.PlaceQueryFilter;
-import com.meanderatlas.atlas.domain.places.StoredMembership;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceVisitStateRepository;
 import com.meanderatlas.atlas.domain.places.StoredPlace;
-import com.meanderatlas.atlas.domain.places.TimelineMatchCandidate;
-import com.meanderatlas.shared.CategorySource;
-import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.CurrentUserProvider;
-import com.meanderatlas.shared.DerivedRole;
-import com.meanderatlas.shared.GeoPoint;
-import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
@@ -35,6 +24,7 @@ import com.meanderatlas.shared.VisitStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -57,7 +47,7 @@ class BulkUpdateAndRestoreVisitStatesTest {
         UUID timelinePlaceId = UUID.randomUUID();
         Instant timelineInstant = Instant.parse("2026-08-10T09:00:00Z");
 
-        FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
+        FakeVisitStatePlaceRepo repo = new FakeVisitStatePlaceRepo();
         repo.ownedIds.add(new PlaceId(unvisitedPlaceId));
         repo.ownedIds.add(new PlaceId(timelinePlaceId));
         repo.states.put(
@@ -73,8 +63,8 @@ class BulkUpdateAndRestoreVisitStatesTest {
 
         CurrentUserProvider userProvider = () -> USER_ID;
         BulkUpdatePlaceVisitStatus bulkUpdate =
-                new BulkUpdatePlaceVisitStatus(repo, userProvider, Clock.systemUTC());
-        RestorePlaceVisitStates restore = new RestorePlaceVisitStates(repo, userProvider);
+                new BulkUpdatePlaceVisitStatus(repo, repo, userProvider, Clock.systemUTC());
+        RestorePlaceVisitStates restore = new RestorePlaceVisitStates(repo, repo, userProvider);
 
         BulkVisitStatusResultView updated =
                 bulkUpdate.execute(
@@ -109,14 +99,14 @@ class BulkUpdateAndRestoreVisitStatesTest {
         UUID ownedId = UUID.randomUUID();
         UUID missingId = UUID.randomUUID();
 
-        FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
+        FakeVisitStatePlaceRepo repo = new FakeVisitStatePlaceRepo();
         repo.ownedIds.add(new PlaceId(ownedId));
         CurrentUserProvider userProvider = () -> USER_ID;
 
         UpdatePlaceVisitStatus singleUpdate =
-                new UpdatePlaceVisitStatus(repo, userProvider, Clock.systemUTC());
+                new UpdatePlaceVisitStatus(repo, repo, userProvider, Clock.systemUTC());
         BulkUpdatePlaceVisitStatus bulkUpdate =
-                new BulkUpdatePlaceVisitStatus(repo, userProvider, Clock.systemUTC());
+                new BulkUpdatePlaceVisitStatus(repo, repo, userProvider, Clock.systemUTC());
 
         assertThatThrownBy(() ->
                         singleUpdate.execute(
@@ -129,7 +119,7 @@ class BulkUpdateAndRestoreVisitStatesTest {
                                         List.of(ownedId, missingId), VisitStatus.VISITED)))
                 .isInstanceOf(NoSuchElementException.class);
 
-        RestorePlaceVisitStates restore = new RestorePlaceVisitStates(repo, userProvider);
+        RestorePlaceVisitStates restore = new RestorePlaceVisitStates(repo, repo, userProvider);
         VisitStateSnapshotView snapshotA =
                 new VisitStateSnapshotView(ownedId, VisitStatus.UNVISITED, null, 0, null, null);
         VisitStateSnapshotView missingSnapshot =
@@ -171,9 +161,10 @@ class BulkUpdateAndRestoreVisitStatesTest {
         repo.requireAllOwned(USER_ID, List.of());
     }
 
-    private static final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
+    private static final class FakeVisitStatePlaceRepo
+            implements PlaceRepository, PlaceVisitStateRepository {
 
-        private final Set<PlaceId> ownedIds = new java.util.HashSet<>();
+        private final Set<PlaceId> ownedIds = new HashSet<>();
         private final Map<PlaceId, PlaceVisitState> states = new HashMap<>();
         private int upsertCallCount;
 
@@ -187,16 +178,6 @@ class BulkUpdateAndRestoreVisitStatesTest {
         }
 
         @Override
-        public Optional<PlaceVisitState> findVisitState(UserId userId, PlaceId placeId) {
-            return Optional.ofNullable(states.get(placeId));
-        }
-
-        @Override
-        public List<PlaceVisitState> findVisitStates(UserId userId, List<PlaceId> placeIds) {
-            return placeIds.stream().map(states::get).filter(java.util.Objects::nonNull).toList();
-        }
-
-        @Override
         public boolean existsPlaceForUser(UserId userId, PlaceId placeId) {
             return ownedIds.contains(placeId);
         }
@@ -205,104 +186,6 @@ class BulkUpdateAndRestoreVisitStatesTest {
         public Set<PlaceId> findOwnedPlaceIds(UserId userId, List<PlaceId> placeIds) {
             return placeIds.stream().filter(ownedIds::contains).collect(Collectors.toSet());
         }
-
-        @Override
-        public void upsertVisitStates(List<PlaceVisitState> updatedStates) {
-            upsertCallCount++;
-            updatedStates.forEach(state -> states.put(state.placeId(), state));
-        }
-
-        @Override
-        public Optional<MatchedPlace> findCanonicalMatch(
-                UserId userId,
-                @Nullable String googlePlaceId,
-                @Nullable Long googleCid,
-                GeoPoint coordinates,
-                String canonicalName,
-                double radiusMeters,
-                double minTrigramSimilarity) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<MatchedPlace> findByGoogleCid(UserId userId, long googleCid) {
-            return Optional.empty();
-        }
-
-        @Override
-        public PlaceId insertImportedPlace(
-                UserId userId,
-                String canonicalName,
-                GeoPoint coordinates,
-                CoordSource coordSource,
-                @Nullable String googlePlaceId,
-                @Nullable Long googleCid,
-                PlaceCategory category,
-                @Nullable String subcategory,
-                CategorySource categorySource,
-                DerivedRole derivedRole,
-                @Nullable String fallbackCountryCode,
-                @Nullable String cityName) {
-            return new PlaceId(UUID.randomUUID());
-        }
-
-        @Override
-        public void upsertMembership(
-                UserId userId,
-                PlaceId placeId,
-                String listName,
-                ListKind listKind,
-                @Nullable String note,
-                @Nullable String tags,
-                @Nullable String sourceUrl,
-                @Nullable Instant savedAt) {}
-
-        @Override
-        public List<ListKind> findMembershipListKinds(PlaceId placeId) {
-            return List.of();
-        }
-
-        @Override
-        public void updatePlaceAfterMerge(
-                UserId userId,
-                PlaceId placeId,
-                DerivedRole derivedRole,
-                @Nullable GeoPoint upgradedCoordinates,
-                @Nullable CoordSource upgradedCoordSource,
-                @Nullable PlaceCategory upgradedCategory,
-                @Nullable String upgradedSubcategory,
-                @Nullable CategorySource upgradedCategorySource,
-                @Nullable String googlePlaceIdToBackfill,
-                @Nullable Long googleCidToBackfill,
-                @Nullable String fallbackCountryCode) {}
-
-        @Override
-        public List<PlaceId> findPlaceIdsNeedingEnrichment(
-                UserId userId, @Nullable List<PlaceId> within) {
-            return List.of();
-        }
-
-        @Override
-        public Optional<TimelineMatchCandidate> findTimelineMatchCandidate(
-                UserId userId,
-                @Nullable String googlePlaceId,
-                GeoPoint coordinates,
-                double exactRadiusMeters,
-                double triageMaxRadiusMeters) {
-            return Optional.empty();
-        }
-
-        @Override
-        public void backfillGooglePlaceId(UserId userId, PlaceId placeId, String googlePlaceId) {}
-
-        @Override
-        public List<PlaceEnrichmentTarget> findEnrichmentTargets(
-                UserId userId, List<PlaceId> placeIds) {
-            return List.of();
-        }
-
-        @Override
-        public void applyPlaceEnrichment(UserId userId, PlaceEnrichmentUpdate update) {}
 
         @Override
         public void updateManualCategory(
@@ -316,41 +199,6 @@ class BulkUpdateAndRestoreVisitStatesTest {
                 UserId userId, PlaceId placeId, @Nullable String personalNote) {}
 
         @Override
-        public int deleteNonReviewMemberships(
-                UserId userId,
-                List<PlaceId> placeIds,
-                @Nullable String sourceListName,
-                String excludedListName) {
-            return 0;
-        }
-
-        @Override
-        public void bulkUpsertMemberships(
-                UserId userId, List<PlaceId> placeIds, String listName, ListKind listKind) {}
-
-        @Override
-        public void replaceNonReviewMemberships(
-                UserId userId, PlaceId placeId, List<PlaceListMembershipTarget> targets) {}
-
-        @Override
-        public List<StoredMembership> findMembershipsForPlace(UserId userId, PlaceId placeId) {
-            return List.of();
-        }
-
-        @Override
-        public DerivedRole recomputeDerivedRole(UserId userId, PlaceId placeId) {
-            return DerivedRole.BACKLOG;
-        }
-
-        @Override
-        public void recomputeDerivedRoles(UserId userId, List<PlaceId> placeIds) {}
-
-        @Override
-        public int updateHeuristicCategories(UserId userId, List<HeuristicCategoryUpdate> updates) {
-            return 0;
-        }
-
-        @Override
         public boolean deletePlace(UserId userId, PlaceId placeId) {
             return false;
         }
@@ -361,24 +209,19 @@ class BulkUpdateAndRestoreVisitStatesTest {
         }
 
         @Override
-        public List<PlaceId> findPlaceIdsInList(UserId userId, String listName) {
-            return List.of();
+        public Optional<PlaceVisitState> findVisitState(UserId userId, PlaceId placeId) {
+            return Optional.ofNullable(states.get(placeId));
         }
 
         @Override
-        public Optional<ListKind> findStrongestListKind(UserId userId, String listName) {
-            return Optional.empty();
+        public List<PlaceVisitState> findVisitStates(UserId userId, List<PlaceId> placeIds) {
+            return placeIds.stream().map(states::get).filter(Objects::nonNull).toList();
         }
 
         @Override
-        public int mergeListMemberships(
-                UserId userId, String sourceListName, String targetListName, ListKind targetKind) {
-            return 0;
-        }
-
-        @Override
-        public int deleteListMemberships(UserId userId, String listName) {
-            return 0;
+        public void upsertVisitStates(List<PlaceVisitState> updatedStates) {
+            upsertCallCount++;
+            updatedStates.forEach(state -> states.put(state.placeId(), state));
         }
     }
 }

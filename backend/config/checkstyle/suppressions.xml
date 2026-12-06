@@ -4,7 +4,7 @@
   "https://checkstyle.org/dtds/suppressions_1_2.dtd">
 <suppressions>
   <suppress files="[\\/]src[\\/]test[\\/]" checks="MethodLength|FileLength|ParameterNumber|CyclomaticComplexity"/>
-  <suppress files="[\\/]adapter[\\/]persistence[\\/]" checks="MethodLength|FileLength"/>
+  <suppress files="[\\/]adapter[\\/]persistence[\\/]" checks="MethodLength"/>
   <suppress files="ingestion[\\/]application[\\/]RunEnrichmentBatch\.java" checks="ParameterNumber|IllegalCatch"/>
   <suppress files="ingestion[\\/]application[\\/]ImportLocalDirectory\.java" checks="FileLength"/>
   <suppress files="ingestion[\\/]application[\\/]ImportedPlaceDraft\.java" checks="ParameterNumber"/>
@@ -15,8 +15,6 @@
   <suppress files="atlas[\\/]application[\\/]SeedRegionBoundaries\.java" checks="CyclomaticComplexity"/>
   <suppress files="atlas[\\/]application[\\/]ApplyPlaceEnrichment\.java" checks="CyclomaticComplexity"/>
   <suppress files="atlas[\\/]domain[\\/]places[\\/]BoundingBox\.java" checks="CyclomaticComplexity"/>
-  <suppress files="atlas[\\/]domain[\\/]places[\\/]AtlasPlaceRepository\.java" checks="ParameterNumber"/>
-  <suppress files="atlas[\\/]AtlasFacade\.java" checks="ParameterNumber"/>
   <suppress files="TestData\.java$" id="jsonTextBlock"/>
   <suppress files="TransactionRollbackE2eTest\.java" id="jsonTextBlock"/>
   <suppress files="RegionBoundariesE2eTest\.java" id="jsonTextBlock"/>

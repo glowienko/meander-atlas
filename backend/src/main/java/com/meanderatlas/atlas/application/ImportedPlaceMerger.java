@@ -4,8 +4,14 @@ import com.meanderatlas.atlas.AttachCsvMembershipCommand;
 import com.meanderatlas.atlas.ImportedPlaceUpsertCommand;
 import com.meanderatlas.atlas.domain.DerivedRoleResolver;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.ExternalPlaceIds;
 import com.meanderatlas.atlas.domain.places.MatchedPlace;
+import com.meanderatlas.atlas.domain.places.PlaceClassificationData;
+import com.meanderatlas.atlas.domain.places.PlaceImportRepository;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipRepository;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipUpsert;
+import com.meanderatlas.atlas.domain.places.PlaceMergeUpdate;
+import com.meanderatlas.atlas.domain.places.PlaceVisitStateRepository;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.DerivedRole;
@@ -24,10 +30,17 @@ import org.springframework.stereotype.Component;
 @Component
 class ImportedPlaceMerger {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceImportRepository importRepository;
+    private final PlaceMembershipRepository membershipRepository;
+    private final PlaceVisitStateRepository visitStateRepository;
 
-    ImportedPlaceMerger(AtlasPlaceRepository placeRepository) {
-        this.placeRepository = placeRepository;
+    ImportedPlaceMerger(
+            PlaceImportRepository importRepository,
+            PlaceMembershipRepository membershipRepository,
+            PlaceVisitStateRepository visitStateRepository) {
+        this.importRepository = importRepository;
+        this.membershipRepository = membershipRepository;
+        this.visitStateRepository = visitStateRepository;
     }
 
     void initializeVisitState(
@@ -40,23 +53,24 @@ class ImportedPlaceMerger {
                                 initialVisit.status(),
                                 initialVisit.source(),
                                 initialVisit.observedAt());
-        placeRepository.upsertVisitStates(List.of(initial));
+        visitStateRepository.upsertVisitStates(List.of(initial));
     }
 
     void mergeIntoExisting(UserId userId, ExistingPlaceMerge merge) {
         MatchedPlace matched = merge.matched();
         MembershipDetails membership = merge.membership();
-        placeRepository.upsertMembership(
+        membershipRepository.upsertMembership(
                 userId,
-                matched.id(),
-                membership.listName(),
-                membership.listKind(),
-                membership.note(),
-                membership.tags(),
-                membership.sourceUrl(),
-                membership.savedAt());
+                new PlaceMembershipUpsert(
+                        matched.id(),
+                        membership.listName(),
+                        membership.listKind(),
+                        membership.note(),
+                        membership.tags(),
+                        membership.sourceUrl(),
+                        membership.savedAt()));
 
-        List<ListKind> allKinds = placeRepository.findMembershipListKinds(matched.id());
+        List<ListKind> allKinds = membershipRepository.findMembershipListKinds(matched.id());
 
         boolean canUpgradeCategory =
                 matched.categorySource() != CategorySource.MANUAL
@@ -66,18 +80,22 @@ class ImportedPlaceMerger {
                 canUpgradeCategory ? merge.incomingCategory() : matched.category();
         DerivedRole resolvedRole = DerivedRoleResolver.resolve(effectiveCategory, allKinds);
 
-        placeRepository.updatePlaceAfterMerge(
+        importRepository.updatePlaceAfterMerge(
                 userId,
-                matched.id(),
-                resolvedRole,
-                merge.upgradedCoordinates(),
-                merge.upgradedCoordSource(),
-                canUpgradeCategory ? merge.incomingCategory() : null,
-                canUpgradeCategory ? merge.incomingSubcategory() : null,
-                canUpgradeCategory ? merge.incomingCategorySource() : null,
-                merge.googlePlaceIdToBackfill(),
-                merge.googleCidToBackfill(),
-                merge.fallbackCountryCode());
+                new PlaceMergeUpdate(
+                        matched.id(),
+                        resolvedRole,
+                        merge.upgradedCoordinates(),
+                        merge.upgradedCoordSource(),
+                        canUpgradeCategory
+                                ? new PlaceClassificationData(
+                                        merge.incomingCategory(),
+                                        merge.incomingSubcategory(),
+                                        merge.incomingCategorySource())
+                                : null,
+                        new ExternalPlaceIds(
+                                merge.googlePlaceIdToBackfill(), merge.googleCidToBackfill()),
+                        merge.fallbackCountryCode()));
 
         applyInitialVisitToExisting(userId, matched.id(), merge.initialVisit());
     }
@@ -88,12 +106,12 @@ class ImportedPlaceMerger {
             return;
         }
         PlaceVisitState current =
-                placeRepository
+                visitStateRepository
                         .findVisitState(userId, placeId)
                         .orElseGet(() -> PlaceVisitState.unvisited(placeId, userId));
         PlaceVisitState next = applyInitialVisit(current, initialVisit);
         if (!next.equals(current)) {
-            placeRepository.upsertVisitStates(List.of(next));
+            visitStateRepository.upsertVisitStates(List.of(next));
         }
     }
 

@@ -3,7 +3,7 @@ package com.meanderatlas.atlas.application;
 import com.meanderatlas.atlas.MergeListRequest;
 import com.meanderatlas.atlas.MergeListResultView;
 import com.meanderatlas.atlas.domain.lists.ListPreferenceRepository;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceMembershipRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.PlaceId;
@@ -16,15 +16,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MergeList {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceMembershipRepository membershipRepository;
     private final ListPreferenceRepository listPreferenceRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public MergeList(
-            AtlasPlaceRepository placeRepository,
+            PlaceMembershipRepository membershipRepository,
             ListPreferenceRepository listPreferenceRepository,
             CurrentUserProvider currentUserProvider) {
-        this.placeRepository = placeRepository;
+        this.membershipRepository = membershipRepository;
         this.listPreferenceRepository = listPreferenceRepository;
         this.currentUserProvider = currentUserProvider;
     }
@@ -41,15 +41,16 @@ public class MergeList {
                     "sourceListName and targetListName must be different");
         }
         UserId userId = currentUserProvider.currentUserId();
-        List<PlaceId> affectedPlaces = placeRepository.findPlaceIdsInList(userId, source);
+        List<PlaceId> affectedPlaces = membershipRepository.findPlaceIdsInList(userId, source);
         ListKind targetKind = resolveTargetKind(userId, target, request.targetListKind());
         int removedCount =
                 affectedPlaces.isEmpty()
                         ? 0
-                        : placeRepository.mergeListMemberships(userId, source, target, targetKind);
+                        : membershipRepository.mergeListMemberships(
+                                userId, source, target, targetKind);
         listPreferenceRepository.deleteByListName(userId, source);
         if (!affectedPlaces.isEmpty()) {
-            placeRepository.recomputeDerivedRoles(userId, affectedPlaces);
+            membershipRepository.recomputeDerivedRoles(userId, affectedPlaces);
         }
         return new MergeListResultView(
                 source, target, targetKind, affectedPlaces.size(), removedCount);
@@ -60,7 +61,7 @@ public class MergeList {
         if (raw != null) {
             return BulkAssignPlacesToList.resolveEditableListKind(raw);
         }
-        return placeRepository
+        return membershipRepository
                 .findStrongestListKind(userId, targetListName)
                 .map(BulkAssignPlacesToList::resolveEditableListKind)
                 .orElse(ListKind.CUSTOM);

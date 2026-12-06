@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.PostgisContainer;
 import com.meanderatlas.TestEnvironment;
+import com.meanderatlas.atlas.application.SeedCities;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
 import com.meanderatlas.atlas.domain.cities.CityTestData;
 import java.io.IOException;
@@ -41,7 +42,7 @@ class AtlasSearchE2eTest implements PostgisContainer {
     @LocalServerPort private int port;
 
     @Autowired private NamedParameterJdbcTemplate jdbc;
-    @Autowired private AtlasFacade atlasFacade;
+    @Autowired private SeedCities seedCities;
 
     @DynamicPropertySource
     static void registerSearchProperties(DynamicPropertyRegistry registry) {
@@ -78,8 +79,8 @@ class AtlasSearchE2eTest implements PostgisContainer {
         RestClient client =
                 RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
         seedBoundaries(client);
-        atlasFacade.seedCities();
-        atlasFacade.seedCities();
+        seedCities.execute();
+        seedCities.execute();
 
         Long cityCount = jdbc.queryForObject("SELECT COUNT(*) FROM cities", Map.of(), Long.class);
         assertThat(cityCount).isEqualTo(6);

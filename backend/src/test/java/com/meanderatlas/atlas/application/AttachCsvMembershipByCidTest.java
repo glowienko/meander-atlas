@@ -27,7 +27,8 @@ class AttachCsvMembershipByCidTest {
     void returnsEmptyOnMissingCidAndAttachesCsvOrReviewWhenMatched() {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
         AttachCsvMembershipByCid useCase =
-                new AttachCsvMembershipByCid(repo, () -> USER_ID, new ImportedPlaceMerger(repo));
+                new AttachCsvMembershipByCid(
+                        repo, () -> USER_ID, new ImportedPlaceMerger(repo, repo, repo));
 
         Optional<PlaceId> missing =
                 useCase.execute(
@@ -120,7 +121,8 @@ class AttachCsvMembershipByCidTest {
     void upgradesApproximateS2CoordinatesToExactTakeoutWhenExactCoordinatesProvided() {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
         AttachCsvMembershipByCid useCase =
-                new AttachCsvMembershipByCid(repo, () -> USER_ID, new ImportedPlaceMerger(repo));
+                new AttachCsvMembershipByCid(
+                        repo, () -> USER_ID, new ImportedPlaceMerger(repo, repo, repo));
 
         PlaceId s2PlaceId =
                 repo.insertImportedPlace(

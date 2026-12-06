@@ -2,7 +2,7 @@ package com.meanderatlas.atlas.application;
 
 import com.meanderatlas.atlas.PlaceCategoryStateView;
 import com.meanderatlas.atlas.UpdatePlaceCategoryRequest;
-import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.PlaceRepository;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.PlaceId;
@@ -16,11 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UpdatePlaceCategory {
 
-    private final AtlasPlaceRepository placeRepository;
+    private final PlaceRepository placeRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public UpdatePlaceCategory(
-            AtlasPlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
+            PlaceRepository placeRepository, CurrentUserProvider currentUserProvider) {
         this.placeRepository = placeRepository;
         this.currentUserProvider = currentUserProvider;
     }

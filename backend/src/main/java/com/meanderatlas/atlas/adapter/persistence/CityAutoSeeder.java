@@ -1,6 +1,6 @@
 package com.meanderatlas.atlas.adapter.persistence;
 
-import com.meanderatlas.atlas.AtlasFacade;
+import com.meanderatlas.atlas.application.SeedCities;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -10,14 +10,14 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "app.cities-auto-seed", havingValue = "true", matchIfMissing = true)
 class CityAutoSeeder implements ApplicationRunner {
 
-    private final AtlasFacade atlasFacade;
+    private final SeedCities seedCities;
 
-    CityAutoSeeder(AtlasFacade atlasFacade) {
-        this.atlasFacade = atlasFacade;
+    CityAutoSeeder(SeedCities seedCities) {
+        this.seedCities = seedCities;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        atlasFacade.seedCities();
+        seedCities.execute();
     }
 }
