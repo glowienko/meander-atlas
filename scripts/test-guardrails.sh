@@ -184,3 +184,33 @@ if run_flyway_check; then
   exit 1
 fi
 rm -f "$FLYWAY_REPO/backend/src/main/resources/db/migration/V2__duplicate.sql"
+
+PATHS_SCRIPT="$REPO_ROOT/scripts/check-paths.sh"
+"$BASH_BIN" -n "$PATHS_SCRIPT"
+PATHS_REPO="$(mktemp -d)"
+trap 'rm -rf "$TMP_REPO" "$FLYWAY_REPO" "$PATHS_REPO"' EXIT
+
+run_paths_check() {
+  (cd "$PATHS_REPO" && "$BASH_BIN" "$PATHS_SCRIPT") >/dev/null 2>&1
+}
+
+mkdir -p "$PATHS_REPO/backend/src/main/resources"
+printf 'volumes:\n  - "${HOME}/data:/data:ro"\n' > "$PATHS_REPO/compose.yml"
+printf 'app:\n  dir: ${user.home}/data\n' > "$PATHS_REPO/backend/src/main/resources/application.yml"
+if ! run_paths_check; then
+  printf 'FAIL: ${HOME} and ${user.home} paths should pass check-paths.sh\n' >&2
+  exit 1
+fi
+
+printf 'volumes:\n  - "~/data:/data:ro"\n' > "$PATHS_REPO/compose.yml"
+if run_paths_check; then
+  printf 'FAIL: unexpanded ~/ in compose.yml must fail check-paths.sh\n' >&2
+  exit 1
+fi
+printf 'volumes:\n  - "${HOME}/data:/data:ro"\n' > "$PATHS_REPO/compose.yml"
+
+printf 'app:\n  dir: ~/data\n' > "$PATHS_REPO/backend/src/main/resources/application.yml"
+if run_paths_check; then
+  printf 'FAIL: unexpanded ~/ in application.yml must fail check-paths.sh\n' >&2
+  exit 1
+fi

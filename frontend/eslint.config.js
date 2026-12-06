@@ -11,6 +11,16 @@ export default [
     ignores: ["src/api/schema.d.ts"],
     languageOptions: { parser: tseslint.parser },
     plugins: { "react-hooks": reactHooks },
-    rules: reactCompilerRules,
+    rules: {
+      ...reactCompilerRules,
+      "no-restricted-properties": [
+        "error",
+        {
+          property: "isStyleLoaded",
+          message:
+            "Use styleLoadedRef set in map.on('style.load') instead of map.isStyleLoaded(), which returns false while tiles stream.",
+        },
+      ],
+    },
   },
 ];
