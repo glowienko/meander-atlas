@@ -3,6 +3,7 @@ package com.meanderatlas.atlas.application;
 import com.meanderatlas.atlas.domain.DerivedRoleResolver;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
 import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.HeuristicCategoryUpdate;
 import com.meanderatlas.atlas.domain.places.MatchedPlace;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentTarget;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentUpdate;
@@ -399,6 +400,42 @@ public final class FakeAtlasPlaceRepository implements AtlasPlaceRepository {
         if (openingHoursJson != null) {
             record.openingHoursJson = openingHoursJson;
         }
+    }
+
+    @Override
+    public int updateHeuristicCategories(UserId userId, List<HeuristicCategoryUpdate> updates) {
+        return 0;
+    }
+
+    @Override
+    public boolean deletePlace(UserId userId, PlaceId placeId) {
+        return false;
+    }
+
+    @Override
+    public int deletePlaces(UserId userId, List<PlaceId> placeIds) {
+        return 0;
+    }
+
+    @Override
+    public List<PlaceId> findPlaceIdsInList(UserId userId, String listName) {
+        return List.of();
+    }
+
+    @Override
+    public Optional<ListKind> findStrongestListKind(UserId userId, String listName) {
+        return Optional.empty();
+    }
+
+    @Override
+    public int mergeListMemberships(
+            UserId userId, String sourceListName, String targetListName, ListKind targetKind) {
+        return 0;
+    }
+
+    @Override
+    public int deleteListMemberships(UserId userId, String listName) {
+        return 0;
     }
 
     private TimelineMatchCandidate toTimelineCandidate(

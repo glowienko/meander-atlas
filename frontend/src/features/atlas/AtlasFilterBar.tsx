@@ -1,8 +1,10 @@
-import { Filter, LocateFixed, SlidersHorizontal, X } from "lucide-react";
+import { Filter, ListChecks, LocateFixed, SlidersHorizontal, X } from "lucide-react";
 import type {
   CategoryStatView,
+  DeleteListRequest,
   ListFacetView,
   ListPreferenceRequest,
+  MergeListRequest,
   PlaceCategory,
 } from "../../api/client";
 import { CATEGORY_OPTIONS, DERIVED_ROLE_OPTIONS, VISIT_STATUS_OPTIONS } from "./atlasLabels";
@@ -25,9 +27,14 @@ interface AtlasFilterBarProps {
   isSavingPreferences: boolean;
   onChange: (next: AtlasViewState) => void;
   onUpdatePreference: (request: ListPreferenceRequest) => void;
+  onMergeList?: (request: MergeListRequest) => void;
+  onDeleteList?: (request: DeleteListRequest) => void;
   onClear: () => void;
   onFitFiltered?: () => void;
+  onBulkEditFiltered?: () => void;
 }
+
+const MAX_BULK_FILTER_PLACES = 200;
 
 interface FilterSelectProps {
   testId: string;
@@ -84,8 +91,11 @@ export function AtlasFilterBar({
   isSavingPreferences,
   onChange,
   onUpdatePreference,
+  onMergeList,
+  onDeleteList,
   onClear,
   onFitFiltered,
+  onBulkEditFiltered,
 }: AtlasFilterBarProps) {
   const filtersActive = hasActiveFilters(viewState);
 
@@ -160,6 +170,8 @@ export function AtlasFilterBar({
         lists={lists}
         isSaving={isSavingPreferences}
         onUpdate={onUpdatePreference}
+        onMergeList={onMergeList}
+        onDeleteList={onDeleteList}
       />
 
       {typeof totalCount === "number" && (
@@ -182,6 +194,22 @@ export function AtlasFilterBar({
           Show on map
         </button>
       )}
+
+      {filtersActive &&
+        typeof totalCount === "number" &&
+        totalCount > 0 &&
+        totalCount <= MAX_BULK_FILTER_PLACES &&
+        onBulkEditFiltered && (
+          <button
+            type="button"
+            data-testid="bulk-filtered-button"
+            onClick={onBulkEditFiltered}
+            className="atlas-pill h-7 gap-1 px-2 text-[12px]"
+          >
+            <ListChecks className="h-3 w-3" aria-hidden="true" />
+            Bulk edit
+          </button>
+        )}
 
       {filtersActive && (
         <button

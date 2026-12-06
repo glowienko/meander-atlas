@@ -42,4 +42,17 @@ class JdbcListPreferenceRepository implements ListPreferenceRepository {
                         .addValue("colorHex", preference.colorHex(), Types.VARCHAR)
                         .addValue("hidden", preference.hidden()));
     }
+
+    @Override
+    public void deleteByListName(UserId userId, String listName) {
+        jdbcTemplate.update(
+                """
+                DELETE FROM list_preferences
+                WHERE user_id = CAST(:userId AS uuid)
+                  AND list_name = :listName
+                """,
+                new MapSqlParameterSource()
+                        .addValue("userId", userId.value())
+                        .addValue("listName", listName));
+    }
 }

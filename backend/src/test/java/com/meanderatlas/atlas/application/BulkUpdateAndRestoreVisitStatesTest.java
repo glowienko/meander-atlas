@@ -12,6 +12,7 @@ import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
 import com.meanderatlas.atlas.VisitStateSnapshotView;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
 import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
+import com.meanderatlas.atlas.domain.places.HeuristicCategoryUpdate;
 import com.meanderatlas.atlas.domain.places.MatchedPlace;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentTarget;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentUpdate;
@@ -343,5 +344,41 @@ class BulkUpdateAndRestoreVisitStatesTest {
 
         @Override
         public void recomputeDerivedRoles(UserId userId, List<PlaceId> placeIds) {}
+
+        @Override
+        public int updateHeuristicCategories(UserId userId, List<HeuristicCategoryUpdate> updates) {
+            return 0;
+        }
+
+        @Override
+        public boolean deletePlace(UserId userId, PlaceId placeId) {
+            return false;
+        }
+
+        @Override
+        public int deletePlaces(UserId userId, List<PlaceId> placeIds) {
+            return 0;
+        }
+
+        @Override
+        public List<PlaceId> findPlaceIdsInList(UserId userId, String listName) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<ListKind> findStrongestListKind(UserId userId, String listName) {
+            return Optional.empty();
+        }
+
+        @Override
+        public int mergeListMemberships(
+                UserId userId, String sourceListName, String targetListName, ListKind targetKind) {
+            return 0;
+        }
+
+        @Override
+        public int deleteListMemberships(UserId userId, String listName) {
+            return 0;
+        }
     }
 }

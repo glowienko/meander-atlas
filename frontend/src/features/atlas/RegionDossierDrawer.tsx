@@ -185,10 +185,6 @@ export function RegionDossierDrawer({
                       onClick={() => onSelectRegion("ADMIN1", child.code)}
                       className="cursor-pointer rounded-full border bg-white/75 px-2.5 py-1 text-[13px] tabular-nums transition-colors border-atlas-border hover:border-atlas-accent"
                     >
-                      <ChildRegionFlag
-                        childCountryCode={child.countryCode}
-                        countryCode={region.countryCode}
-                      />
                       {child.name} ({child.visitedPlaces}/{child.totalPlaces})
                     </button>
                   ))}
@@ -260,18 +256,6 @@ export function RegionDossierDrawer({
       </div>
     </aside>
   );
-}
-
-function ChildRegionFlag({
-  childCountryCode,
-  countryCode,
-}: {
-  childCountryCode: string;
-  countryCode: string;
-}) {
-  return childCountryCode === countryCode ? (
-    <CountryFlag code={childCountryCode} decorative className="mr-1.5 text-[15px]" />
-  ) : null;
 }
 
 function DossierTitle({

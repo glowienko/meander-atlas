@@ -116,6 +116,8 @@ public interface AtlasPlaceRepository {
     void updateManualCategory(
             UserId userId, PlaceId placeId, PlaceCategory category, @Nullable String subcategory);
 
+    int updateHeuristicCategories(UserId userId, List<HeuristicCategoryUpdate> updates);
+
     void updatePersonalNote(UserId userId, PlaceId placeId, @Nullable String personalNote);
 
     int deleteNonReviewMemberships(
@@ -135,4 +137,17 @@ public interface AtlasPlaceRepository {
     DerivedRole recomputeDerivedRole(UserId userId, PlaceId placeId);
 
     void recomputeDerivedRoles(UserId userId, List<PlaceId> placeIds);
+
+    boolean deletePlace(UserId userId, PlaceId placeId);
+
+    int deletePlaces(UserId userId, List<PlaceId> placeIds);
+
+    List<PlaceId> findPlaceIdsInList(UserId userId, String listName);
+
+    Optional<ListKind> findStrongestListKind(UserId userId, String listName);
+
+    int mergeListMemberships(
+            UserId userId, String sourceListName, String targetListName, ListKind targetKind);
+
+    int deleteListMemberships(UserId userId, String listName);
 }

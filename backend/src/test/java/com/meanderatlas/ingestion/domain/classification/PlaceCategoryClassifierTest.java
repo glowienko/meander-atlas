@@ -161,6 +161,12 @@ class PlaceCategoryClassifierTest {
         assertClassified("Dworzec Główny", PlaceCategory.TRANSPORT, "station");
         assertClassified("Amsterdam Centraal", PlaceCategory.TRANSPORT, "station");
         assertClassified("Schiphol Airport", PlaceCategory.TRANSPORT, "airport");
+        assertClassified("Port lotniczy Fuerteventura", PlaceCategory.TRANSPORT, "airport");
+        assertClassified("Mercadona", PlaceCategory.GROCERIES, "supermarket");
+        assertClassified("HiperDino Express", PlaceCategory.GROCERIES, "supermarket");
+        assertClassified("Camino Natural de Fuerteventura", PlaceCategory.NATURE_PARK, "trail");
+        assertClassified("Rossmann Drogeria", PlaceCategory.PHARMACY, "pharmacy");
+        assertClassified("Cicar Car Rental", PlaceCategory.TRANSPORT, "car_rental");
         assertClassified("Decathlon Zakopianka", PlaceCategory.SHOPPING, "outdoor_gear");
         assertClassified("Centrum Handlowe Arkadia", PlaceCategory.SHOPPING, "mall");
     }

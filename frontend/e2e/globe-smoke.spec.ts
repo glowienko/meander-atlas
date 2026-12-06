@@ -534,7 +534,13 @@ test.describe
 
       const flagRow = statsPanel.getByTestId("country-flag-row");
       await expect(flagRow).toBeVisible();
+      await expect(flagRow.getByTestId("continent-group-Europe")).toBeVisible();
       await expect(flagRow.getByTestId("country-flag-PL")).toBeVisible();
+      await expect(
+        dossier.getByRole("button", { name: /Małopolskie/ }).locator(".fi-pl"),
+      ).toHaveCount(0);
+      await flagRow.getByTestId("country-flag-FR").click();
+      await expect(dossier).toContainText("France", { timeout: 15_000 });
 
       const proofDir = path.resolve(process.cwd(), "../artifacts/proof");
       fs.mkdirSync(proofDir, { recursive: true });
@@ -646,6 +652,10 @@ test.describe
         .toBeGreaterThan(Math.max(startZoom, 8));
       await expect(page.getByTestId("region-dossier-drawer")).not.toBeVisible();
 
+      const viewportPill = page.getByTestId("bulk-viewport-button");
+      await expect(viewportPill).toBeVisible({ timeout: 10_000 });
+      await expect(viewportPill).toHaveText(/Mark 1 visible as visited/);
+
       await omnibox.fill("Wawel");
       await expect(page.getByTestId("omnibox-option-0")).toContainText("Wawel Royal Castle", {
         timeout: 10_000,
@@ -690,6 +700,61 @@ test.describe
       const proofPath = path.join(proofDir, "v016-slice5-omnibox.png");
       await page.screenshot({ path: proofPath, fullPage: false });
       expect(fs.statSync(proofPath).size).toBeGreaterThan(5_000);
+
+      monitor.assertClean();
+    });
+
+    test("merges and removes lists from the Lists panel and deletes a place from its detail card", async ({
+      page,
+    }) => {
+      const monitor = attachErrorMonitor(page);
+
+      await page.goto("/?region=PL&regionLevel=COUNTRY", { waitUntil: "domcontentloaded" });
+      await waitForMapReady(page);
+      await expect(page.getByTestId("places-count-badge")).toContainText("5 pins", {
+        timeout: 15_000,
+      });
+
+      await page.getByTestId("list-preferences-button").click();
+      const panel = page.getByTestId("list-preferences-panel");
+      await expect(panel).toBeVisible();
+      await panel.getByTestId("preference-merge-E2E Moved List").click();
+      await panel.getByTestId("preference-merge-new-E2E Moved List").fill("E2E Merged List");
+      await panel.getByTestId("preference-merge-submit-E2E Moved List").click();
+      await expect(page.getByTestId("atlas-undo-toast")).toContainText(
+        "from E2E Moved List to E2E Merged List",
+        { timeout: 10_000 },
+      );
+      await expect(panel.getByTestId("preference-row-E2E Merged List")).toBeVisible({
+        timeout: 10_000,
+      });
+
+      await panel.getByTestId("preference-delete-E2E Merged List").click();
+      await panel.getByTestId("preference-delete-only-E2E Merged List").click();
+      await expect(page.getByTestId("atlas-undo-toast")).toContainText(
+        "Removed list E2E Merged List",
+        { timeout: 10_000 },
+      );
+      await expect(panel.getByTestId("preference-row-E2E Merged List")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+
+      await page
+        .getByTestId("region-dossier-drawer")
+        .getByRole("button", { name: "Wawel Royal Castle" })
+        .click();
+      const card = page.getByTestId("place-detail-card");
+      await expect(card).toBeVisible();
+      await card.getByTestId("place-delete-button").click();
+      await expect(card.getByTestId("place-delete-confirm-bar")).toBeVisible();
+      await card.getByTestId("place-delete-confirm").click();
+      await expect(page.getByTestId("atlas-undo-toast")).toContainText(
+        "Deleted Wawel Royal Castle",
+        { timeout: 10_000 },
+      );
+      await expect(card).not.toBeVisible();
+      await expect(page.getByTestId("places-count-badge")).toContainText("4 pins", {
+        timeout: 10_000,
+      });
 
       monitor.assertClean();
     });

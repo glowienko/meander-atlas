@@ -3,12 +3,15 @@ import {
   type AtlasFilterParams,
   type AtlasPlaceView,
   type BulkAssignListRequest,
+  type DeleteListRequest,
+  deletePlace,
   fetchAtlasPlaces,
   fetchAtlasStats,
   fetchRegionDossier,
   fetchRegionSummaries,
   fetchUnifiedSearch,
   type ListPreferenceRequest,
+  type MergeListRequest,
   type PlaceCategory,
   type PlaceCategoryStateView,
   type PlaceListEntryRequest,
@@ -20,6 +23,8 @@ import {
   patchPlaceNote,
   patchPlaceVisitStatus,
   postBulkAssignList,
+  postDeleteList,
+  postMergeList,
   postRestoreVisitStates,
   putListPreference,
   putPlaceLists,
@@ -218,11 +223,12 @@ export function withListsState(place: AtlasPlaceView, state: PlaceListsStateView
 
 export function useListActions(notify: NotifyVisitChange) {
   const queryClient = useQueryClient();
+  const invalidateAtlas = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["atlas"] });
+  };
   const bulkAssignMutation = useMutation({
     mutationFn: (request: BulkAssignListRequest) => postBulkAssignList(request),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
-    },
+    onSettled: invalidateAtlas,
   });
   const updateSingleMutation = useMutation({
     mutationFn: ({
@@ -232,13 +238,24 @@ export function useListActions(notify: NotifyVisitChange) {
       placeId: string;
       lists: readonly PlaceListEntryRequest[];
     }) => putPlaceLists(placeId, lists),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
-    },
+    onSuccess: invalidateAtlas,
+  });
+  const mergeMutation = useMutation({
+    mutationFn: (request: MergeListRequest) => postMergeList(request),
+    onSuccess: invalidateAtlas,
+  });
+  const deleteListMutation = useMutation({
+    mutationFn: (request: DeleteListRequest) => postDeleteList(request),
+    onSuccess: invalidateAtlas,
   });
   return {
-    isMutating: bulkAssignMutation.isPending || updateSingleMutation.isPending,
+    isMutating:
+      bulkAssignMutation.isPending ||
+      updateSingleMutation.isPending ||
+      mergeMutation.isPending ||
+      deleteListMutation.isPending,
     isBulkAssigning: bulkAssignMutation.isPending,
+    isManagingLists: mergeMutation.isPending || deleteListMutation.isPending,
     bulkAssign: (request: BulkAssignListRequest, onSettled: () => void) =>
       bulkAssignMutation.mutate(request, {
         onSuccess: (result) => {
@@ -265,24 +282,62 @@ export function useListActions(notify: NotifyVisitChange) {
           onError: () => notify(`Could not update lists for ${place.canonicalName}`),
         },
       ),
+    mergeList: (request: MergeListRequest, onMerged: () => void = () => undefined) =>
+      mergeMutation.mutate(request, {
+        onSuccess: (result) => {
+          onMerged();
+          notify(
+            `Moved ${result.movedPlaceCount} place${result.movedPlaceCount === 1 ? "" : "s"} from ${result.sourceListName} to ${result.targetListName}`,
+          );
+        },
+        onError: () => notify(`Could not merge ${request.sourceListName}`),
+      }),
+    deleteList: (request: DeleteListRequest, onDeleted: () => void = () => undefined) =>
+      deleteListMutation.mutate(request, {
+        onSuccess: (result) => {
+          onDeleted();
+          notify(
+            result.mode === "DELETE_PLACES"
+              ? `Deleted ${result.listName} and ${result.deletedPlaceCount} place${result.deletedPlaceCount === 1 ? "" : "s"}`
+              : `Removed list ${result.listName}`,
+          );
+        },
+        onError: () => notify(`Could not delete ${request.listName}`),
+      }),
   };
 }
 
 export function useVisitActions(notify: NotifyVisitChange) {
+  const queryClient = useQueryClient();
   const single = useUpdatePlaceVisitStatus();
   const category = useUpdatePlaceCategory();
   const note = useUpdatePlaceNote();
   const bulk = useBulkUpdateVisitStatus();
   const restore = useRestoreVisitStates();
+  const removePlace = useMutation({
+    mutationFn: (placeId: string) => deletePlace(placeId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
+    },
+  });
   return {
     isMutating:
       single.isPending ||
       category.isPending ||
       note.isPending ||
       bulk.isPending ||
-      restore.isPending,
+      restore.isPending ||
+      removePlace.isPending,
     isBulkUpdating: bulk.isPending,
     isRestoring: restore.isPending,
+    deletePlace: (place: AtlasPlaceView, onDeleted: () => void) =>
+      removePlace.mutate(place.id, {
+        onSuccess: () => {
+          onDeleted();
+          notify(`Deleted ${place.canonicalName}`);
+        },
+        onError: () => notify(`Could not delete ${place.canonicalName}`),
+      }),
     updateCategory: (
       place: AtlasPlaceView,
       nextCategory: PlaceCategory,

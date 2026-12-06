@@ -81,6 +81,62 @@
         "tags" : [ "atlas-lists-controller" ]
       }
     },
+    "/api/v1/atlas/lists/delete" : {
+      "post" : {
+        "operationId" : "deleteList",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeleteListRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeleteListResultView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "atlas-lists-controller" ]
+      }
+    },
+    "/api/v1/atlas/lists/merge" : {
+      "post" : {
+        "operationId" : "mergeList",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MergeListRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MergeListResultView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "atlas-lists-controller" ]
+      }
+    },
     "/api/v1/atlas/lists/preferences" : {
       "put" : {
         "operationId" : "updatePreference",
@@ -270,6 +326,26 @@
               }
             },
             "description" : "OK"
+          }
+        },
+        "tags" : [ "atlas-places-controller" ]
+      }
+    },
+    "/api/v1/atlas/places/{id}" : {
+      "delete" : {
+        "operationId" : "deletePlace",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
           }
         },
         "tags" : [ "atlas-places-controller" ]
@@ -1180,6 +1256,41 @@
         },
         "required" : [ "countryCode", "countryName", "totalPlaces", "visitedPlaces" ]
       },
+      "DeleteListRequest" : {
+        "type" : "object",
+        "properties" : {
+          "listName" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 0
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "REMOVE_LIST_ONLY", "DELETE_PLACES" ]
+          }
+        },
+        "required" : [ "listName", "mode" ]
+      },
+      "DeleteListResultView" : {
+        "type" : "object",
+        "properties" : {
+          "deletedPlaceCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "listName" : {
+            "type" : "string"
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "REMOVE_LIST_ONLY", "DELETE_PLACES" ]
+          },
+          "removedMembershipCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "EarthLandCoverageView" : {
         "type" : "object",
         "properties" : {
@@ -1410,6 +1521,49 @@
           }
         },
         "required" : [ "accounts", "totalCsvCidMatched", "totalPlacesCreated", "totalPlacesMerged", "totalQueuedResolutionJobs", "totalTimelineMarkedTriage", "totalTimelineMatchedVisited", "totalTimelineSkippedVisits", "totalTimelineUnmatched" ]
+      },
+      "MergeListRequest" : {
+        "type" : "object",
+        "properties" : {
+          "sourceListName" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 0
+          },
+          "targetListKind" : {
+            "type" : "string",
+            "enum" : [ "STARRED", "FAVORITE", "WANT_TO_GO", "CUSTOM", "REVIEW" ]
+          },
+          "targetListName" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "sourceListName", "targetListName" ]
+      },
+      "MergeListResultView" : {
+        "type" : "object",
+        "properties" : {
+          "movedPlaceCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "removedMembershipCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sourceListName" : {
+            "type" : "string"
+          },
+          "targetListKind" : {
+            "type" : "string",
+            "enum" : [ "STARRED", "FAVORITE", "WANT_TO_GO", "CUSTOM", "REVIEW" ]
+          },
+          "targetListName" : {
+            "type" : "string"
+          }
+        }
       },
       "OfflineMaterializationSummaryView" : {
         "type" : "object",

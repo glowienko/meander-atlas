@@ -3,6 +3,7 @@ package com.meanderatlas.atlas.adapter.persistence;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
 import com.meanderatlas.atlas.domain.places.AtlasPlaceRepository;
 import com.meanderatlas.atlas.domain.places.BoundingBox;
+import com.meanderatlas.atlas.domain.places.HeuristicCategoryUpdate;
 import com.meanderatlas.atlas.domain.places.MatchedPlace;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentTarget;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentUpdate;
@@ -1198,6 +1199,155 @@ class JdbcAtlasPlaceRepository implements AtlasPlaceRepository {
                                     + " OR p.geom && ST_MakeEnvelope(-180.0, :minLat, :maxLng, :maxLat, 4326))"
                             : "p.geom && ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326)");
         }
+    }
+
+    @Override
+    public int updateHeuristicCategories(UserId userId, List<HeuristicCategoryUpdate> updates) {
+        if (updates.isEmpty()) {
+            return 0;
+        }
+        SqlParameterSource[] params =
+                updates.stream()
+                        .map(update ->
+                                new MapSqlParameterSource()
+                                        .addValue("id", update.placeId().value())
+                                        .addValue("userId", userId.value())
+                                        .addValue("category", update.category().name())
+                                        .addValue(
+                                                "subcategory", update.subcategory(), Types.VARCHAR))
+                        .toArray(SqlParameterSource[]::new);
+        int[] counts =
+                jdbcTemplate.batchUpdate(
+                        """
+                        UPDATE places
+                        SET category = :category,
+                            subcategory = :subcategory,
+                            updated_at = now()
+                        WHERE id = :id
+                          AND user_id = :userId
+                          AND category = 'UNCATEGORIZED'
+                          AND category_source = 'HEURISTIC'
+                        """,
+                        params);
+        return java.util.Arrays.stream(counts).filter(count -> count > 0).sum();
+    }
+
+    @Override
+    public boolean deletePlace(UserId userId, PlaceId placeId) {
+        return jdbcTemplate.update(
+                        """
+                        DELETE FROM places
+                        WHERE id = :placeId
+                          AND user_id = :userId
+                        """,
+                        Map.of("placeId", placeId.value(), "userId", userId.value()))
+                > 0;
+    }
+
+    @Override
+    public int deletePlaces(UserId userId, List<PlaceId> placeIds) {
+        if (placeIds.isEmpty()) {
+            return 0;
+        }
+        List<UUID> rawIds = placeIds.stream().map(PlaceId::value).distinct().toList();
+        return jdbcTemplate.update(
+                """
+                DELETE FROM places
+                WHERE user_id = :userId
+                  AND id = ANY(:placeIds)
+                """,
+                new MapSqlParameterSource()
+                        .addValue("userId", userId.value())
+                        .addValue("placeIds", JdbcRowReaders.uuidArray(rawIds)));
+    }
+
+    @Override
+    public List<PlaceId> findPlaceIdsInList(UserId userId, String listName) {
+        return jdbcTemplate.query(
+                """
+                SELECT DISTINCT place_id
+                FROM place_memberships
+                WHERE user_id = :userId
+                  AND list_name = :listName
+                """,
+                Map.of("userId", userId.value(), "listName", listName),
+                (rs, _) -> new PlaceId(JdbcRowReaders.requiredUuid(rs, "place_id")));
+    }
+
+    @Override
+    public Optional<ListKind> findStrongestListKind(UserId userId, String listName) {
+        String sql =
+                """
+                SELECT list_kind
+                FROM place_memberships
+                WHERE user_id = :userId
+                  AND list_name = :listName
+                ORDER BY %s DESC
+                LIMIT 1
+                """
+                        .formatted(ListKindRankSql.rankOf("list_kind"));
+        return jdbcTemplate
+                .query(
+                        sql,
+                        Map.of("userId", userId.value(), "listName", listName),
+                        (rs, _) -> ListKind.valueOf(JdbcRowReaders.requiredString(rs, "list_kind")))
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public int mergeListMemberships(
+            UserId userId, String sourceListName, String targetListName, ListKind targetKind) {
+        String upsertSql =
+                """
+                INSERT INTO place_memberships (
+                    id, place_id, user_id, list_name, list_kind, note, tags, source_url, saved_at
+                )
+                SELECT
+                    gen_random_uuid(),
+                    pm.place_id,
+                    pm.user_id,
+                    :targetListName,
+                    :targetKind,
+                    pm.note,
+                    pm.tags,
+                    pm.source_url,
+                    pm.saved_at
+                FROM place_memberships pm
+                WHERE pm.user_id = :userId
+                  AND pm.list_name = :sourceListName
+                ON CONFLICT (place_id, list_name) DO UPDATE
+                SET list_kind = CASE
+                        WHEN %s >= %s THEN place_memberships.list_kind
+                        ELSE EXCLUDED.list_kind
+                    END,
+                    note = COALESCE(place_memberships.note, EXCLUDED.note),
+                    tags = COALESCE(place_memberships.tags, EXCLUDED.tags),
+                    source_url = COALESCE(place_memberships.source_url, EXCLUDED.source_url),
+                    saved_at = COALESCE(place_memberships.saved_at, EXCLUDED.saved_at)
+                """
+                        .formatted(
+                                ListKindRankSql.rankOf("place_memberships.list_kind"),
+                                ListKindRankSql.rankOf("EXCLUDED.list_kind"));
+        jdbcTemplate.update(
+                upsertSql,
+                new MapSqlParameterSource()
+                        .addValue("userId", userId.value())
+                        .addValue("sourceListName", sourceListName)
+                        .addValue("targetListName", targetListName)
+                        .addValue("targetKind", targetKind.name()));
+        return deleteListMemberships(userId, sourceListName);
+    }
+
+    @Override
+    public int deleteListMemberships(UserId userId, String listName) {
+        return jdbcTemplate.update(
+                """
+                DELETE FROM place_memberships
+                WHERE user_id = :userId
+                  AND list_name = :listName
+                """,
+                Map.of("userId", userId.value(), "listName", listName));
     }
 
     private static StoredPlace mapStoredPlace(ResultSet rs, int rowNum) throws SQLException {
