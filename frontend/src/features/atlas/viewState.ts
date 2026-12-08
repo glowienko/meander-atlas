@@ -151,28 +151,6 @@ export function clearAtlasFilters(state: AtlasViewState): AtlasViewState {
   };
 }
 
-export function isPlaceInViewport(
-  place: { lat: number; lng: number },
-  viewport: { minLng: number; minLat: number; maxLng: number; maxLat: number },
-): boolean {
-  if (place.lat < viewport.minLat || place.lat > viewport.maxLat) {
-    return false;
-  }
-  if (viewport.minLng >= -180 && viewport.maxLng <= 180) {
-    if (viewport.minLng <= viewport.maxLng) {
-      return place.lng >= viewport.minLng && place.lng <= viewport.maxLng;
-    }
-    return place.lng >= viewport.minLng || place.lng <= viewport.maxLng;
-  }
-  const span = viewport.maxLng - viewport.minLng;
-  if (span >= 360) {
-    return true;
-  }
-  const arcSpan = span >= 0 ? span : ((span % 360) + 360) % 360;
-  const delta = (((place.lng - viewport.minLng) % 360) + 360) % 360;
-  return delta <= arcSpan;
-}
-
 function unique<T>(values: readonly T[]): readonly T[] {
   return [...new Set(values)];
 }

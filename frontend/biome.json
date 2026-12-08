@@ -74,7 +74,6 @@
     {
       "includes": [
         "src/App.tsx",
-        "src/features/atlas/AtlasMapView.tsx",
         "src/features/atlas/PlaceDetailCard.tsx",
         "src/features/atlas/viewState.ts"
       ],

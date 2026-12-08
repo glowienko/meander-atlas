@@ -1,7 +1,6 @@
 import type { CSSProperties } from "react";
 import type { AtlasPlaceView } from "../../api/client";
 import { STREET_ZOOM } from "./mapLayers";
-import { isPlaceInViewport } from "./viewState";
 
 export interface MapPadding {
   top: number;
@@ -187,6 +186,28 @@ export function boundsOfPlaces(places: readonly { lng: number; lat: number }[]):
   );
 }
 
+export function isPlaceInViewport(
+  place: { lat: number; lng: number },
+  viewport: { minLng: number; minLat: number; maxLng: number; maxLat: number },
+): boolean {
+  if (place.lat < viewport.minLat || place.lat > viewport.maxLat) {
+    return false;
+  }
+  if (viewport.minLng >= -180 && viewport.maxLng <= 180) {
+    if (viewport.minLng <= viewport.maxLng) {
+      return place.lng >= viewport.minLng && place.lng <= viewport.maxLng;
+    }
+    return place.lng >= viewport.minLng || place.lng <= viewport.maxLng;
+  }
+  const span = viewport.maxLng - viewport.minLng;
+  if (span >= 360) {
+    return true;
+  }
+  const arcSpan = span >= 0 ? span : ((span % 360) + 360) % 360;
+  const delta = (((place.lng - viewport.minLng) % 360) + 360) % 360;
+  return delta <= arcSpan;
+}
+
 export function visiblePlacesInViewport(
   places: readonly AtlasPlaceView[],
   viewport: (GeoBounds & { zoom: number }) | null,
@@ -204,7 +225,7 @@ export function visibleUnvisitedPlaces(
   if (!viewport || viewport.zoom < STREET_ZOOM) {
     return [];
   }
-  return places.filter(
-    (place) => place.visitStatus !== "VISITED" && isPlaceInViewport(place, viewport),
+  return visiblePlacesInViewport(places, viewport).filter(
+    (place) => place.visitStatus !== "VISITED",
   );
 }
