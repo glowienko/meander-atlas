@@ -77,10 +77,14 @@ public class SearchAtlas {
     private List<SearchResultView> rankedResults(String query, int limit, UserId userId) {
         List<List<RankedResult>> buckets =
                 List.of(
-                        placeResults(userId, query, limit).toList(),
-                        cityResults(query, limit).toList(),
-                        regionResults(RegionLevel.ADMIN1, query, limit).toList(),
-                        regionResults(RegionLevel.COUNTRY, query, limit).toList());
+                        placeResults(userId, query, limit).sorted(RESULT_ORDER).toList(),
+                        cityResults(query, limit).sorted(RESULT_ORDER).toList(),
+                        regionResults(RegionLevel.ADMIN1, query, limit)
+                                .sorted(RESULT_ORDER)
+                                .toList(),
+                        regionResults(RegionLevel.COUNTRY, query, limit)
+                                .sorted(RESULT_ORDER)
+                                .toList());
         int maxBucketSize = buckets.stream().mapToInt(List::size).max().orElse(0);
         return IntStream.range(0, maxBucketSize)
                 .boxed()

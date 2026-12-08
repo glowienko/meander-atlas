@@ -9,6 +9,7 @@ import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiMa
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.UnanchoredLookupTarget;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
+import com.meanderatlas.shared.GeoDistance;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.PlaceId;
@@ -396,5 +397,37 @@ class OpenPoiMatcherTest {
                 null,
                 countryCode,
                 null);
+    }
+
+    @Test
+    void rejectsAreaCandidatesBeyondTheExactAnchorRadiusEvenWithinTheApproximateRadius() {
+        PlaceEnrichmentTargetView target =
+                new PlaceEnrichmentTargetView(
+                        PlaceId.random(),
+                        "Wawel Royal Castle",
+                        new GeoPoint(50.0000, 19.0000),
+                        CoordSource.TAKEOUT,
+                        PlaceCategory.NATURE_PARK,
+                        CategorySource.HEURISTIC,
+                        null,
+                        null,
+                        "PL",
+                        null);
+        OpenPoiCandidate candidate =
+                new OpenPoiCandidate(
+                        "way/900",
+                        "Wawel Royal Castel",
+                        new GeoPoint(50.0050, 19.0000),
+                        Map.of(),
+                        "Krakow",
+                        "PL",
+                        null);
+
+        assertThat(
+                        OpenPoiMatcher.nameSimilarity(
+                                OpenPoiMatcher.normalizeTitle("Wawel Royal Castle"),
+                                OpenPoiMatcher.normalizeTitle("Wawel Royal Castel")))
+                .isBetween(0.72, 0.87);
+        assertThat(OpenPoiMatcher.matchAnchored(target, List.of(candidate))).isEmpty();
     }
 }

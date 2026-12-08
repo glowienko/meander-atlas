@@ -5,7 +5,7 @@ import com.meanderatlas.atlas.domain.PlaceVisitState;
 import com.meanderatlas.atlas.domain.places.TimelineMatchCandidate;
 import com.meanderatlas.atlas.domain.places.TimelineMatchCandidate.MatchConfidence;
 import com.meanderatlas.atlas.domain.places.TimelineMatchRepository;
-import com.meanderatlas.ingestion.domain.enrichment.GeoDistance;
+import com.meanderatlas.shared.GeoDistance;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;

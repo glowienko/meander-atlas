@@ -145,7 +145,7 @@ public class ImportLocalDirectory {
 
         List<PlaceId> touchedPlaceIds =
                 reconciled.stream()
-                        .flatMap(state -> state.counts().touchedPlaceIds().stream())
+                        .flatMap(state -> state.touchedPlaceIds().stream())
                         .distinct()
                         .toList();
         enrichmentJobRepository.enqueueOpenCatalogEnrichments(
@@ -168,12 +168,16 @@ public class ImportLocalDirectory {
         importRepository.insertRecords(
                 batchId, userId, account.source().googleAccount(), account.records());
 
-        ImportCounts counts =
+        List<UpsertedPlaceView> upserted =
                 account.items().stream()
                         .filter(item -> item.exactCoordinates() != null)
                         .map(this::upsertExact)
+                        .toList();
+        ImportCounts counts =
+                upserted.stream()
                         .reduce(ImportCounts.ZERO, ImportCounts::withUpsert, ImportCounts::plus);
-        return new AccountImportState(account, batchId, counts);
+        List<PlaceId> touchedPlaceIds = upserted.stream().map(UpsertedPlaceView::placeId).toList();
+        return new AccountImportState(account, batchId, counts, touchedPlaceIds);
     }
 
     private UpsertedPlaceView upsertExact(ParsedPlaceItem item) {
@@ -206,7 +210,7 @@ public class ImportLocalDirectory {
                         .toList();
         importRepository.enqueueCoordinateLookups(userId, pendingJobs);
 
-        ImportCounts counts =
+        ImportCounts resolvedCounts =
                 resolved.stream()
                         .filter(item -> item.resolution() != null)
                         .reduce(
@@ -217,8 +221,18 @@ public class ImportLocalDirectory {
                                                 item.item().isCsv()),
                                 ImportCounts::plus)
                         .withQueuedJobs(pendingJobs.size());
+        List<PlaceId> resolvedPlaceIds =
+                resolved.stream()
+                        .map(ResolvedPlaceItem::resolution)
+                        .filter(Objects::nonNull)
+                        .map(Resolution::placeId)
+                        .toList();
         return new AccountImportState(
-                state.account(), state.batchId(), state.counts().plus(counts));
+                state.account(),
+                state.batchId(),
+                state.counts().plus(resolvedCounts),
+                Stream.concat(state.touchedPlaceIds().stream(), resolvedPlaceIds.stream())
+                        .toList());
     }
 
     private AccountImportSummaryView finalizeAccount(AccountImportState state) {
@@ -447,7 +461,11 @@ public class ImportLocalDirectory {
             @Nullable String countryCode,
             boolean isCsv) {}
 
-    private record AccountImportState(ParsedAccount account, UUID batchId, ImportCounts counts) {}
+    private record AccountImportState(
+            ParsedAccount account,
+            UUID batchId,
+            ImportCounts counts,
+            List<PlaceId> touchedPlaceIds) {}
 
     private record ResolvedPlaceItem(ParsedPlaceItem item, @Nullable Resolution resolution) {}
 
@@ -456,40 +474,58 @@ public class ImportLocalDirectory {
             int merged,
             int csvCidMatched,
             int coordlessReviewsMatched,
-            int queuedJobs,
-            List<PlaceId> touchedPlaceIds) {
+            int queuedJobs) {
 
-        private static final ImportCounts ZERO = new ImportCounts(0, 0, 0, 0, 0, List.of());
+        private static final ImportCounts ZERO = new ImportCounts(0, 0, 0, 0, 0);
 
         ImportCounts withUpsert(UpsertedPlaceView place) {
-            return plus(
-                    place.created()
-                            ? delta(1, 0, 0, 0, place.placeId())
-                            : delta(0, 1, 0, 0, place.placeId()));
+            return place.created()
+                    ? new ImportCounts(
+                            created + 1, merged, csvCidMatched, coordlessReviewsMatched, queuedJobs)
+                    : new ImportCounts(
+                            created,
+                            merged + 1,
+                            csvCidMatched,
+                            coordlessReviewsMatched,
+                            queuedJobs);
         }
 
         ImportCounts withResolution(Resolution resolution, boolean csv) {
-            return plus(
-                    switch (resolution) {
-                        case Resolution.CidMatched matched ->
-                                csv
-                                        ? delta(0, 0, 1, 0, matched.placeId())
-                                        : delta(0, 0, 0, 1, matched.placeId());
-                        case Resolution.Materialized materialized ->
-                                materialized.place().created()
-                                        ? delta(1, 0, 0, 0, materialized.place().placeId())
-                                        : delta(0, 1, 0, 0, materialized.place().placeId());
-                    });
+            return switch (resolution) {
+                case Resolution.CidMatched _ ->
+                        csv
+                                ? new ImportCounts(
+                                        created,
+                                        merged,
+                                        csvCidMatched + 1,
+                                        coordlessReviewsMatched,
+                                        queuedJobs)
+                                : new ImportCounts(
+                                        created,
+                                        merged,
+                                        csvCidMatched,
+                                        coordlessReviewsMatched + 1,
+                                        queuedJobs);
+                case Resolution.Materialized materialized ->
+                        materialized.place().created()
+                                ? new ImportCounts(
+                                        created + 1,
+                                        merged,
+                                        csvCidMatched,
+                                        coordlessReviewsMatched,
+                                        queuedJobs)
+                                : new ImportCounts(
+                                        created,
+                                        merged + 1,
+                                        csvCidMatched,
+                                        coordlessReviewsMatched,
+                                        queuedJobs);
+            };
         }
 
         ImportCounts withQueuedJobs(int added) {
             return new ImportCounts(
-                    created,
-                    merged,
-                    csvCidMatched,
-                    coordlessReviewsMatched,
-                    queuedJobs + added,
-                    touchedPlaceIds);
+                    created, merged, csvCidMatched, coordlessReviewsMatched, queuedJobs + added);
         }
 
         ImportCounts plus(ImportCounts other) {
@@ -498,19 +534,7 @@ public class ImportLocalDirectory {
                     merged + other.merged,
                     csvCidMatched + other.csvCidMatched,
                     coordlessReviewsMatched + other.coordlessReviewsMatched,
-                    queuedJobs + other.queuedJobs,
-                    Stream.concat(touchedPlaceIds.stream(), other.touchedPlaceIds.stream())
-                            .toList());
-        }
-
-        private static ImportCounts delta(
-                int created,
-                int merged,
-                int csvCidMatched,
-                int coordlessReviewsMatched,
-                PlaceId placeId) {
-            return new ImportCounts(
-                    created, merged, csvCidMatched, coordlessReviewsMatched, 0, List.of(placeId));
+                    queuedJobs + other.queuedJobs);
         }
     }
 }

@@ -8,6 +8,7 @@ import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.Unanchore
 import com.meanderatlas.ingestion.domain.enrichment.OsmTagCategoryMapper.OsmCategoryMapping;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.CoordinateTextParser;
+import com.meanderatlas.shared.GeoDistance;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceCategory;
 import java.util.Arrays;
@@ -64,10 +65,7 @@ public final class OpenPoiMatcher {
             return true;
         }
         String folded = normalizeName(rawTitle);
-        if (folded.isEmpty()) {
-            return true;
-        }
-        return GENERIC_PLACEHOLDERS.contains(folded);
+        return folded.isEmpty() || GENERIC_PLACEHOLDERS.contains(folded);
     }
 
     public static double searchRadiusMeters(PlaceEnrichmentTargetView target) {
@@ -190,7 +188,8 @@ public final class OpenPoiMatcher {
             return Optional.empty();
         }
         double nameScore = bestNameSimilarity(targetNorm, candidate);
-        double distanceScore = distanceScore(category, locality, distanceMeters, effectiveRadius);
+        double distanceScore =
+                distanceScore(exactAnchor, category, locality, distanceMeters, effectiveRadius);
         ScoreProfile profile = resolveProfile(exactAnchor, category, locality, distanceMeters);
         if (AREA_PROFILE.equals(profile) && !categoryAgrees(candidate, category)) {
             return Optional.empty();
@@ -261,13 +260,17 @@ public final class OpenPoiMatcher {
     }
 
     private static double distanceScore(
-            PlaceCategory category, boolean locality, double distanceMeters, double radiusMeters) {
+            boolean exactAnchor,
+            PlaceCategory category,
+            boolean locality,
+            double distanceMeters,
+            double radiusMeters) {
         boolean areaNear =
-                AREA_CATEGORIES.contains(category)
+                !exactAnchor
+                        && AREA_CATEGORIES.contains(category)
                         && !locality
                         && distanceMeters <= APPROX_RADIUS_METERS;
-        double scoringRadius = areaNear ? APPROX_RADIUS_METERS : radiusMeters;
-        return 1.0 - (distanceMeters / scoringRadius);
+        return 1.0 - (distanceMeters / (areaNear ? APPROX_RADIUS_METERS : radiusMeters));
     }
 
     private static boolean matchesCountryHint(
