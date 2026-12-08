@@ -9,14 +9,10 @@ public final class AtlasFacadeTestSupport {
 
     public static AtlasFacade create(
             FakeAtlasPlaceRepository placeRepo, CurrentUserProvider userProvider) {
-        ImportedPlaceMerger merger = new ImportedPlaceMerger(placeRepo, placeRepo, placeRepo);
         return new AtlasFacade(
                 new QueryAtlasPlaces(placeRepo, userProvider),
-                new UpsertImportedPlace(placeRepo, placeRepo, userProvider, merger),
-                new AttachCsvMembershipByCid(placeRepo, userProvider, merger),
+                new ImportAtlasPlace(placeRepo, placeRepo, placeRepo, userProvider),
                 new ReconcileTimelineVisit(placeRepo, placeRepo, userProvider),
-                new FindPlaceEnrichmentTargets(placeRepo, userProvider),
-                new ApplyPlaceEnrichment(placeRepo, placeRepo, userProvider),
-                new ApplyHeuristicCategories(placeRepo, userProvider));
+                new ManagePlaceEnrichment(placeRepo, placeRepo, userProvider));
     }
 }

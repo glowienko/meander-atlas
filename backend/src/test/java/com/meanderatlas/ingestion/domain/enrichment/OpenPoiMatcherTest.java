@@ -3,7 +3,7 @@ package com.meanderatlas.ingestion.domain.enrichment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiMatch;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.UnanchoredLookupTarget;
@@ -22,8 +22,8 @@ class OpenPoiMatcherTest {
 
     @Test
     void matchesPolishFoldedAndBilingualNamesWithinExactAnchorRadius() {
-        AnchoredEnrichmentTarget target =
-                new AnchoredEnrichmentTarget(
+        PlaceEnrichmentTargetView target =
+                new PlaceEnrichmentTargetView(
                         PlaceId.random(),
                         "Pałac Łazienkowski",
                         new GeoPoint(52.2151, 21.0358),
@@ -61,8 +61,8 @@ class OpenPoiMatcherTest {
 
     @Test
     void derivesCategoryFromGeoapifyCategoriesWhenTheCandidateCarriesThem() {
-        AnchoredEnrichmentTarget target =
-                new AnchoredEnrichmentTarget(
+        PlaceEnrichmentTargetView target =
+                new PlaceEnrichmentTargetView(
                         PlaceId.random(),
                         "Wawel Royal Castle",
                         new GeoPoint(50.0540, 19.9354),
@@ -95,8 +95,8 @@ class OpenPoiMatcherTest {
 
     @Test
     void rejectsDistantOrLowNameSimilarityCandidatesOnExactAndApproxAnchors() {
-        AnchoredEnrichmentTarget exactTarget =
-                new AnchoredEnrichmentTarget(
+        PlaceEnrichmentTargetView exactTarget =
+                new PlaceEnrichmentTargetView(
                         PlaceId.random(),
                         "Wawel Royal Castle",
                         new GeoPoint(50.0540, 19.9354),
@@ -129,8 +129,8 @@ class OpenPoiMatcherTest {
         assertThat(OpenPoiMatcher.matchAnchored(exactTarget, List.of(tooFarExact, wrongNameNear)))
                 .isEmpty();
 
-        AnchoredEnrichmentTarget approxTarget =
-                new AnchoredEnrichmentTarget(
+        PlaceEnrichmentTargetView approxTarget =
+                new PlaceEnrichmentTargetView(
                         PlaceId.random(),
                         "Miradouro da Senhora do Monte",
                         new GeoPoint(38.7190, -9.1325),
@@ -210,7 +210,7 @@ class OpenPoiMatcherTest {
 
     @Test
     void matchesLocalizedNamesThroughAnyNameTag() {
-        AnchoredEnrichmentTarget target =
+        PlaceEnrichmentTargetView target =
                 target(
                         "Zamek Królewski na Wawelu",
                         50.0540,
@@ -249,7 +249,7 @@ class OpenPoiMatcherTest {
 
     @Test
     void widensApproximateRadiusForAreaCategoriesOnlyWhenTheCategoryAgrees() {
-        AnchoredEnrichmentTarget park =
+        PlaceEnrichmentTargetView park =
                 target(
                         "Namib-Naukluft National Park",
                         -24.66,
@@ -323,7 +323,7 @@ class OpenPoiMatcherTest {
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(sameNameHotel))).isEmpty();
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(sameNameHamlet))).isEmpty();
         assertThat(OpenPoiMatcher.matchAnchored(park, List.of(nearbySameNameHamlet))).isEmpty();
-        AnchoredEnrichmentTarget exactPark =
+        PlaceEnrichmentTargetView exactPark =
                 target(
                         "Namib-Naukluft National Park",
                         -24.66,
@@ -338,7 +338,7 @@ class OpenPoiMatcherTest {
 
     @Test
     void matchesLocalitiesForUncategorizedApproximateTargetsAndRejectsNonLocalities() {
-        AnchoredEnrichmentTarget town =
+        PlaceEnrichmentTargetView town =
                 target(
                         "Malcesine",
                         45.70,
@@ -367,7 +367,7 @@ class OpenPoiMatcherTest {
 
         assertThat(OpenPoiMatcher.matchAnchored(town, List.of(locality))).isPresent();
         assertThat(OpenPoiMatcher.matchAnchored(town, List.of(restaurantWithSameName))).isEmpty();
-        AnchoredEnrichmentTarget restaurant =
+        PlaceEnrichmentTargetView restaurant =
                 target(
                         "Malcesine",
                         45.70,
@@ -378,14 +378,14 @@ class OpenPoiMatcherTest {
         assertThat(OpenPoiMatcher.matchAnchored(restaurant, List.of(locality))).isEmpty();
     }
 
-    private static AnchoredEnrichmentTarget target(
+    private static PlaceEnrichmentTargetView target(
             String name,
             double lat,
             double lng,
             CoordSource coordSource,
             PlaceCategory category,
             String countryCode) {
-        return new AnchoredEnrichmentTarget(
+        return new PlaceEnrichmentTargetView(
                 PlaceId.random(),
                 name,
                 new GeoPoint(lat, lng),

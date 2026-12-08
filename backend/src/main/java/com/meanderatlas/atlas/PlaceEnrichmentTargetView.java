@@ -2,6 +2,7 @@ package com.meanderatlas.atlas;
 
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
+import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.PlaceId;
 import org.jspecify.annotations.Nullable;
@@ -9,8 +10,7 @@ import org.jspecify.annotations.Nullable;
 public record PlaceEnrichmentTargetView(
         PlaceId placeId,
         String canonicalName,
-        double lat,
-        double lng,
+        GeoPoint coordinates,
         CoordSource coordSource,
         PlaceCategory category,
         CategorySource categorySource,

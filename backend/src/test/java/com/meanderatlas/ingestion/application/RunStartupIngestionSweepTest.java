@@ -4,6 +4,7 @@ import static com.meanderatlas.ingestion.OpenCatalogTestData.properties;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.atlas.AtlasFacade;
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.atlas.application.AtlasFacadeTestSupport;
 import com.meanderatlas.atlas.application.FakeAtlasPlaceRepository;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort;
@@ -120,7 +121,7 @@ class RunStartupIngestionSweepTest {
     private static final class NoOpCatalogPort implements OpenPoiCatalogPort {
         @Override
         public Map<PlaceId, EnrichmentLookupOutcome> enrichAnchoredBatch(
-                List<AnchoredEnrichmentTarget> targets) {
+                List<PlaceEnrichmentTargetView> targets) {
             return Map.of();
         }
 

@@ -39,11 +39,11 @@ class ManagePlaceListsTest {
         repo.upsertMembership(
                 USER_ID, hotelId, "Want to go", ListKind.WANT_TO_GO, null, null, null, null);
 
-        BulkAssignPlacesToList useCase =
-                new BulkAssignPlacesToList(repo, repo, (userId, preference) -> {}, () -> USER_ID);
+        ManagePlaceLists useCase =
+                new ManagePlaceLists(repo, repo, (userId, preference) -> {}, () -> USER_ID);
 
         BulkAssignListResultView added =
-                useCase.execute(
+                useCase.bulkAssign(
                         new BulkAssignListRequest(
                                 List.of(castleId.value(), hotelId.value(), castleId.value()),
                                 "  Krakow Weekend  ",
@@ -59,7 +59,7 @@ class ManagePlaceListsTest {
                 .containsExactlyInAnyOrder("Want to go", "Reviews", "Krakow Weekend");
 
         BulkAssignListResultView downgraded =
-                useCase.execute(
+                useCase.bulkAssign(
                         new BulkAssignListRequest(
                                 List.of(hotelId.value()),
                                 "Want to go",
@@ -73,7 +73,7 @@ class ManagePlaceListsTest {
                 .satisfies(m -> assertThat(m.listKind()).isEqualTo(ListKind.CUSTOM));
 
         BulkAssignListResultView moved =
-                useCase.execute(
+                useCase.bulkAssign(
                         new BulkAssignListRequest(
                                 List.of(castleId.value(), hotelId.value()),
                                 "Starred Stays",
@@ -98,10 +98,10 @@ class ManagePlaceListsTest {
         repo.upsertMembership(
                 USER_ID, placeId, "Reviews", ListKind.REVIEW, "Nice", null, null, null);
 
-        UpdatePlaceLists useCase =
-                new UpdatePlaceLists(repo, repo, (userId, preference) -> {}, () -> USER_ID);
+        ManagePlaceLists useCase =
+                new ManagePlaceLists(repo, repo, (userId, preference) -> {}, () -> USER_ID);
         PlaceListsStateView updated =
-                useCase.execute(
+                useCase.updateLists(
                         placeId.value(),
                         new UpdatePlaceListsRequest(
                                 List.of(
@@ -117,7 +117,7 @@ class ManagePlaceListsTest {
                 .containsExactlyInAnyOrder("Reviews", "Favorites", "Poland Cafes");
 
         PlaceListsStateView downgraded =
-                useCase.execute(
+                useCase.updateLists(
                         placeId.value(),
                         new UpdatePlaceListsRequest(
                                 List.of(new PlaceListEntryRequest("Favorites", ListKind.CUSTOM))));
@@ -128,10 +128,11 @@ class ManagePlaceListsTest {
         assertThat(downgraded.derivedRole()).isEqualTo(DerivedRole.BACKLOG);
 
         assertThatThrownBy(() ->
-                        useCase.execute(UUID.randomUUID(), new UpdatePlaceListsRequest(List.of())))
+                        useCase.updateLists(
+                                UUID.randomUUID(), new UpdatePlaceListsRequest(List.of())))
                 .isInstanceOf(NoSuchElementException.class);
         assertThatThrownBy(() ->
-                        useCase.execute(
+                        useCase.updateLists(
                                 placeId.value(),
                                 new UpdatePlaceListsRequest(
                                         List.of(

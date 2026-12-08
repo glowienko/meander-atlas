@@ -4,8 +4,7 @@ import com.meanderatlas.atlas.RegionDossierView;
 import com.meanderatlas.atlas.RegionFilterQuery;
 import com.meanderatlas.atlas.RegionScope;
 import com.meanderatlas.atlas.RegionSummaryView;
-import com.meanderatlas.atlas.application.GetRegionDossier;
-import com.meanderatlas.atlas.application.GetRegionSummaries;
+import com.meanderatlas.atlas.application.QueryAtlasRegions;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
 import java.util.List;
@@ -21,13 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/atlas/regions")
 class AtlasRegionsController {
 
-    private final GetRegionSummaries getRegionSummaries;
-    private final GetRegionDossier getRegionDossier;
+    private final QueryAtlasRegions queryAtlasRegions;
 
-    AtlasRegionsController(
-            GetRegionSummaries getRegionSummaries, GetRegionDossier getRegionDossier) {
-        this.getRegionSummaries = getRegionSummaries;
-        this.getRegionDossier = getRegionDossier;
+    AtlasRegionsController(QueryAtlasRegions queryAtlasRegions) {
+        this.queryAtlasRegions = queryAtlasRegions;
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
@@ -39,7 +35,7 @@ class AtlasRegionsController {
             @RequestParam(name = "category", required = false)
                     @Nullable List<PlaceCategory> categories,
             @RequestParam(name = "list", required = false) @Nullable List<String> lists) {
-        return getRegionSummaries.execute(
+        return queryAtlasRegions.summaries(
                 level,
                 countryCode,
                 new RegionFilterQuery(
@@ -51,6 +47,6 @@ class AtlasRegionsController {
 
     @GetMapping(value = "/{level}/{code}", produces = MediaType.APPLICATION_JSON_VALUE)
     RegionDossierView regionDossier(@PathVariable RegionScope level, @PathVariable String code) {
-        return getRegionDossier.execute(level, code);
+        return queryAtlasRegions.dossier(level, code);
     }
 }

@@ -1,9 +1,12 @@
 package com.meanderatlas.atlas.application;
 
+import com.meanderatlas.atlas.HeuristicCategoryCommand;
 import com.meanderatlas.atlas.PlaceEnrichmentCommand;
 import com.meanderatlas.atlas.PlaceEnrichmentResultView;
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.atlas.domain.DerivedRoleResolver;
 import com.meanderatlas.atlas.domain.RegionCodeNormalizer;
+import com.meanderatlas.atlas.domain.places.HeuristicCategoryUpdate;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentRepository;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentTarget;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentUpdate;
@@ -15,21 +18,23 @@ import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.PlaceCategory;
+import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class ApplyPlaceEnrichment {
+public class ManagePlaceEnrichment {
 
     private final PlaceEnrichmentRepository enrichmentRepository;
     private final PlaceMembershipRepository membershipRepository;
     private final CurrentUserProvider currentUserProvider;
 
-    public ApplyPlaceEnrichment(
+    public ManagePlaceEnrichment(
             PlaceEnrichmentRepository enrichmentRepository,
             PlaceMembershipRepository membershipRepository,
             CurrentUserProvider currentUserProvider) {
@@ -38,8 +43,26 @@ public class ApplyPlaceEnrichment {
         this.currentUserProvider = currentUserProvider;
     }
 
+    @Transactional(readOnly = true)
+    public List<PlaceId> findIdsNeedingEnrichment(@Nullable List<PlaceId> within) {
+        return enrichmentRepository.findPlaceIdsNeedingEnrichment(
+                currentUserProvider.currentUserId(), within);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PlaceEnrichmentTargetView> findTargets(List<PlaceId> placeIds) {
+        if (placeIds.isEmpty()) {
+            return List.of();
+        }
+        return enrichmentRepository
+                .findEnrichmentTargets(currentUserProvider.currentUserId(), placeIds)
+                .stream()
+                .map(ManagePlaceEnrichment::toTargetView)
+                .toList();
+    }
+
     @Transactional
-    public PlaceEnrichmentResultView execute(PlaceEnrichmentCommand command) {
+    public PlaceEnrichmentResultView applyEnrichment(PlaceEnrichmentCommand command) {
         Objects.requireNonNull(command, "command must not be null");
         UserId userId = currentUserProvider.currentUserId();
         PlaceEnrichmentTarget current =
@@ -96,5 +119,37 @@ public class ApplyPlaceEnrichment {
 
         return new PlaceEnrichmentResultView(
                 command.placeId(), upgradeCoords, upgradeCategory, photoAdded);
+    }
+
+    @Transactional
+    public int applyHeuristicCategories(List<HeuristicCategoryCommand> commands) {
+        List<HeuristicCategoryUpdate> updates =
+                commands.stream()
+                        .filter(command -> command.category() != PlaceCategory.UNCATEGORIZED)
+                        .map(command ->
+                                new HeuristicCategoryUpdate(
+                                        command.placeId(),
+                                        command.category(),
+                                        command.subcategory()))
+                        .toList();
+        if (updates.isEmpty()) {
+            return 0;
+        }
+        return enrichmentRepository.updateHeuristicCategories(
+                currentUserProvider.currentUserId(), updates);
+    }
+
+    private static PlaceEnrichmentTargetView toTargetView(PlaceEnrichmentTarget target) {
+        return new PlaceEnrichmentTargetView(
+                target.placeId(),
+                target.canonicalName(),
+                target.coordinates(),
+                target.coordSource(),
+                target.category(),
+                target.categorySource(),
+                target.osmId(),
+                target.photoUrl(),
+                target.countryCode(),
+                target.cityName());
     }
 }

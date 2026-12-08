@@ -1,7 +1,9 @@
 package com.meanderatlas.ingestion.application;
 
 import com.meanderatlas.atlas.AttachCsvMembershipCommand;
+import com.meanderatlas.atlas.ImportedMembership;
 import com.meanderatlas.atlas.ImportedPlaceUpsertCommand;
+import com.meanderatlas.atlas.InitialVisit;
 import com.meanderatlas.ingestion.domain.GoogleCid;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
 import com.meanderatlas.ingestion.domain.classification.PlaceCategoryClassifier;
@@ -123,15 +125,8 @@ record ImportedPlaceDraft(
                 classification.source(),
                 countryCode,
                 cityName,
-                listName,
-                listKind,
-                note,
-                tags,
-                url,
-                savedAt,
-                visitStatus,
-                visitSource,
-                visitedAt);
+                membership(),
+                InitialVisit.ofNullable(visitStatus, visitSource, visitedAt));
     }
 
     AttachCsvMembershipCommand toAttachCommand(long googleCid) {
@@ -142,14 +137,11 @@ record ImportedPlaceDraft(
                 classification.category(),
                 classification.subcategory(),
                 classification.source(),
-                listName,
-                listKind,
-                note,
-                tags,
-                url,
-                savedAt,
-                visitStatus,
-                visitSource,
-                visitedAt);
+                membership(),
+                InitialVisit.ofNullable(visitStatus, visitSource, visitedAt));
+    }
+
+    private ImportedMembership membership() {
+        return new ImportedMembership(listName, listKind, note, tags, url, savedAt);
     }
 }

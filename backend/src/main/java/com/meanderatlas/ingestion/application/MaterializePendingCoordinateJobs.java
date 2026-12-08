@@ -120,8 +120,7 @@ public class MaterializePendingCoordinateJobs {
         }
         return resolver.resolve(PendingJobMetadataExtractor.extract(job))
                 .map(resolution -> {
-                    enrichmentJobRepository.markCoordinateJobCompleted(
-                            job.jobId(), resolution.placeId());
+                    enrichmentJobRepository.markJobCompleted(job.jobId(), resolution.placeId());
                     return BatchTotals.of(resolution);
                 })
                 .orElse(BatchTotals.ZERO);

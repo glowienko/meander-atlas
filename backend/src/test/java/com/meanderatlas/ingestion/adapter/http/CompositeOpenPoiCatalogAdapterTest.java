@@ -26,8 +26,8 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
-import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentLookupOutcome;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.UnanchoredLookupTarget;
@@ -114,10 +114,10 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void usesOverpassFirstAttachesPhotoAndFallsBackToPhotonWithoutGeosearchCalls() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget(
                         "Wawel Castle", 50.0540, 19.9354, CoordSource.TAKEOUT_S2_APPROX, "PL");
-        AnchoredEnrichmentTarget cafe =
+        PlaceEnrichmentTargetView cafe =
                 anchoredTarget("Cafe Camelot", 50.0630, 19.9390, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -169,7 +169,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void keepsMatchWithoutPhotoWhenWikimediaFails() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -190,7 +190,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void resolvesPhotoViaGeosearchWhenOsmTagsYieldNoPhotoAndToleratesGeosearchErrors() {
-        AnchoredEnrichmentTarget barbakan =
+        PlaceEnrichmentTargetView barbakan =
                 anchoredTarget("Kraków Barbican", 50.0654, 19.9416, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -281,9 +281,9 @@ class CompositeOpenPoiCatalogAdapterTest {
                 adapter(
                         properties(),
                         new RequestIntervalBudget(Clock.systemUTC(), Duration.ofMinutes(5)));
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
-        AnchoredEnrichmentTarget eiffel =
+        PlaceEnrichmentTargetView eiffel =
                 anchoredTarget("Eiffel Tower", 48.8584, 2.2945, CoordSource.TAKEOUT, "FR");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -301,7 +301,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void fallsBackToPhotonWhenEveryOverpassMirrorFails() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -338,9 +338,9 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void defersTheBatchWhenOverpassAndPhotonAreUnavailable() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
-        AnchoredEnrichmentTarget eiffel =
+        PlaceEnrichmentTargetView eiffel =
                 anchoredTarget("Eiffel Tower", 48.8584, 2.2945, CoordSource.TAKEOUT, "FR");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -377,7 +377,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void failsTheBatchWhenOverpassRejectsTheQueryRatherThanDeferring() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -403,7 +403,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void defersWhenEveryMirrorReturnsHtmlInsteadOfJson() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -433,7 +433,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void defersWhenEveryMirrorReturnsABlankBodyOrNotFound() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -464,7 +464,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void defersWhenPhotonReturnsABlankBodyDuringAnOverpassOutage() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -489,7 +489,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void defersWhenAMirrorRejectsTheRequestWithForbidden() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer.expect(requestTo(OVERPASS_URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
         photonServer
@@ -512,7 +512,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void reverseGeocodesCoordinateOnlyNamesAndResolvesUnanchoredTitlesViaPhotonWithoutGeosearch() {
-        AnchoredEnrichmentTarget coordOnly =
+        PlaceEnrichmentTargetView coordOnly =
                 anchoredTarget(
                         "52.226346,5.177603", 52.226346, 5.177603, CoordSource.TAKEOUT, "NL");
         photonServer
@@ -569,7 +569,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void fallsBackToGeoapifyWhenOverpassFailsAndGeoapifyHasThePlace() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget(
                         "Wawel Royal Castle",
                         50.0540,
@@ -621,7 +621,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void defersInsteadOfFailingWhenGeoapifyIsRateLimited() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -649,7 +649,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void fallsBackToPhotonWhenGeoapifyReturnsNoMatchDuringAnOverpassOutage() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -692,7 +692,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void defersWhenPhotonRejectsTheRequestWithForbidden() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -719,7 +719,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void defersWhenGeoapifyRejectsTheKeyOrIsUnavailableDuringAnOverpassOutage() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -773,7 +773,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void skipsGeoapifyForGenericPlaceholdersWithoutSpendingACredit() {
-        AnchoredEnrichmentTarget droppedPin =
+        PlaceEnrichmentTargetView droppedPin =
                 anchoredTarget("Dropped Pin", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -797,9 +797,9 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void shortCircuitsRemainingBatchTargetsToPhotonOutageCooldownInsteadOfRateLimitStorm() {
-        AnchoredEnrichmentTarget first =
+        PlaceEnrichmentTargetView first =
                 anchoredTarget("Wawel Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
-        AnchoredEnrichmentTarget second =
+        PlaceEnrichmentTargetView second =
                 anchoredTarget("Main Square", 50.0619, 19.9368, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))
@@ -833,7 +833,7 @@ class CompositeOpenPoiCatalogAdapterTest {
                 pacedAdapter.enrichAnchoredBatch(List.of(first, second));
 
         verifyAll();
-        for (AnchoredEnrichmentTarget target : List.of(first, second)) {
+        for (PlaceEnrichmentTargetView target : List.of(first, second)) {
             assertThat(outcomes.get(target.placeId()))
                     .isInstanceOfSatisfying(
                             EnrichmentLookupOutcome.Unavailable.class,
@@ -848,7 +848,7 @@ class CompositeOpenPoiCatalogAdapterTest {
 
     @Test
     void defersWithCooldownWhenFallbackProvidersReturnMalformedResponses() {
-        AnchoredEnrichmentTarget wawel =
+        PlaceEnrichmentTargetView wawel =
                 anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         overpassServer
                 .expect(requestTo(OVERPASS_URL))

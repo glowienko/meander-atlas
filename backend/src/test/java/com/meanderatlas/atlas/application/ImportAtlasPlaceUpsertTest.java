@@ -2,7 +2,9 @@ package com.meanderatlas.atlas.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meanderatlas.atlas.ImportedMembership;
 import com.meanderatlas.atlas.ImportedPlaceUpsertCommand;
+import com.meanderatlas.atlas.InitialVisit;
 import com.meanderatlas.atlas.UpsertedPlaceView;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
 import com.meanderatlas.shared.CategorySource;
@@ -17,9 +19,10 @@ import com.meanderatlas.shared.VisitStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-class UpsertImportedPlaceTest {
+class ImportAtlasPlaceUpsertTest {
 
     private static final UserId USER_ID =
             new UserId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
@@ -27,14 +30,12 @@ class UpsertImportedPlaceTest {
     @Test
     void createsPlaceMergesByCidUpgradesUncategorizedAndPreservesManualEdits() {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        UpsertImportedPlace useCase =
-                new UpsertImportedPlace(
-                        repo, repo, () -> USER_ID, new ImportedPlaceMerger(repo, repo, repo));
+        ImportAtlasPlace useCase = new ImportAtlasPlace(repo, repo, repo, () -> USER_ID);
         Instant savedAt = Instant.parse("2026-05-01T10:00:00Z");
 
         UpsertedPlaceView created =
-                useCase.execute(
-                        new ImportedPlaceUpsertCommand(
+                useCase.upsert(
+                        upsertCommand(
                                 "Grand Hotel",
                                 new GeoPoint(50.05, 19.94),
                                 CoordSource.TAKEOUT,
@@ -62,8 +63,8 @@ class UpsertImportedPlaceTest {
 
         Instant reviewAt = Instant.parse("2026-06-01T12:00:00Z");
         UpsertedPlaceView mergedStarredHotel =
-                useCase.execute(
-                        new ImportedPlaceUpsertCommand(
+                useCase.upsert(
+                        upsertCommand(
                                 "Grand Hotel",
                                 new GeoPoint(50.05, 19.94),
                                 CoordSource.TAKEOUT,
@@ -94,8 +95,8 @@ class UpsertImportedPlaceTest {
         assertThat(repo.visitState(created.placeId()).status()).isEqualTo(VisitStatus.VISITED);
         assertThat(repo.visitState(created.placeId()).visitCount()).isEqualTo(1);
 
-        useCase.execute(
-                new ImportedPlaceUpsertCommand(
+        useCase.upsert(
+                upsertCommand(
                         "Grand Hotel",
                         new GeoPoint(50.05, 19.94),
                         CoordSource.TAKEOUT,
@@ -129,8 +130,8 @@ class UpsertImportedPlaceTest {
                                 0,
                                 null,
                                 null)));
-        useCase.execute(
-                new ImportedPlaceUpsertCommand(
+        useCase.upsert(
+                upsertCommand(
                         "Grand Hotel",
                         new GeoPoint(50.05, 19.94),
                         CoordSource.TAKEOUT,
@@ -159,16 +160,14 @@ class UpsertImportedPlaceTest {
     @Test
     void upgradesTakeoutS2ApproxCoordinatesToExactTakeoutOnMergeAndNeverDowngrades() {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        UpsertImportedPlace useCase =
-                new UpsertImportedPlace(
-                        repo, repo, () -> USER_ID, new ImportedPlaceMerger(repo, repo, repo));
+        ImportAtlasPlace useCase = new ImportAtlasPlace(repo, repo, repo, () -> USER_ID);
 
         GeoPoint approxCoords = new GeoPoint(50.0500, 19.9300);
         GeoPoint exactCoords = new GeoPoint(50.0540, 19.9354);
 
         UpsertedPlaceView createdApprox =
-                useCase.execute(
-                        new ImportedPlaceUpsertCommand(
+                useCase.upsert(
+                        upsertCommand(
                                 "Wawel Castle",
                                 approxCoords,
                                 CoordSource.TAKEOUT_S2_APPROX,
@@ -195,8 +194,8 @@ class UpsertImportedPlaceTest {
         assertThat(repo.place(createdApprox.placeId()).coordinates).isEqualTo(approxCoords);
 
         UpsertedPlaceView upgradedExact =
-                useCase.execute(
-                        new ImportedPlaceUpsertCommand(
+                useCase.upsert(
+                        upsertCommand(
                                 "Wawel Castle",
                                 exactCoords,
                                 CoordSource.TAKEOUT,
@@ -223,8 +222,8 @@ class UpsertImportedPlaceTest {
         assertThat(repo.place(createdApprox.placeId()).coordinates).isEqualTo(exactCoords);
         assertThat(repo.place(createdApprox.placeId()).countryCode).isEqualTo("PL");
 
-        useCase.execute(
-                new ImportedPlaceUpsertCommand(
+        useCase.upsert(
+                upsertCommand(
                         "Wawel Castle",
                         new GeoPoint(50.01, 19.90),
                         CoordSource.TAKEOUT_S2_APPROX,
@@ -247,5 +246,40 @@ class UpsertImportedPlaceTest {
 
         assertThat(repo.place(createdApprox.placeId()).coordSource).isEqualTo(CoordSource.TAKEOUT);
         assertThat(repo.place(createdApprox.placeId()).coordinates).isEqualTo(exactCoords);
+    }
+
+    private static ImportedPlaceUpsertCommand upsertCommand(
+            String canonicalName,
+            GeoPoint coordinates,
+            CoordSource coordSource,
+            @Nullable String googlePlaceId,
+            @Nullable Long googleCid,
+            PlaceCategory category,
+            @Nullable String subcategory,
+            CategorySource categorySource,
+            @Nullable String countryCode,
+            @Nullable String cityName,
+            String listName,
+            ListKind listKind,
+            @Nullable String note,
+            @Nullable String tags,
+            @Nullable String sourceUrl,
+            @Nullable Instant savedAt,
+            @Nullable VisitStatus visitStatus,
+            @Nullable VisitSource visitSource,
+            @Nullable Instant observedAt) {
+        return new ImportedPlaceUpsertCommand(
+                canonicalName,
+                coordinates,
+                coordSource,
+                googlePlaceId,
+                googleCid,
+                category,
+                subcategory,
+                categorySource,
+                countryCode,
+                cityName,
+                new ImportedMembership(listName, listKind, note, tags, sourceUrl, savedAt),
+                InitialVisit.ofNullable(visitStatus, visitSource, observedAt));
     }
 }

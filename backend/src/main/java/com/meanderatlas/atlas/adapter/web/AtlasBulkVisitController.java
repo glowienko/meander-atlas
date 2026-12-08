@@ -4,8 +4,7 @@ import com.meanderatlas.atlas.BulkVisitStatusRequest;
 import com.meanderatlas.atlas.BulkVisitStatusResultView;
 import com.meanderatlas.atlas.RestoreVisitStatesRequest;
 import com.meanderatlas.atlas.RestoreVisitStatesResultView;
-import com.meanderatlas.atlas.application.BulkUpdatePlaceVisitStatus;
-import com.meanderatlas.atlas.application.RestorePlaceVisitStates;
+import com.meanderatlas.atlas.application.ManagePlaceVisitStates;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -18,14 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/atlas/places")
 class AtlasBulkVisitController {
 
-    private final BulkUpdatePlaceVisitStatus bulkUpdatePlaceVisitStatus;
-    private final RestorePlaceVisitStates restorePlaceVisitStates;
+    private final ManagePlaceVisitStates managePlaceVisitStates;
 
-    AtlasBulkVisitController(
-            BulkUpdatePlaceVisitStatus bulkUpdatePlaceVisitStatus,
-            RestorePlaceVisitStates restorePlaceVisitStates) {
-        this.bulkUpdatePlaceVisitStatus = bulkUpdatePlaceVisitStatus;
-        this.restorePlaceVisitStates = restorePlaceVisitStates;
+    AtlasBulkVisitController(ManagePlaceVisitStates managePlaceVisitStates) {
+        this.managePlaceVisitStates = managePlaceVisitStates;
     }
 
     @PatchMapping(
@@ -34,7 +29,7 @@ class AtlasBulkVisitController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     BulkVisitStatusResultView bulkUpdateVisitStatus(
             @Valid @RequestBody BulkVisitStatusRequest request) {
-        return bulkUpdatePlaceVisitStatus.execute(request);
+        return managePlaceVisitStates.bulkUpdateStatus(request);
     }
 
     @PostMapping(
@@ -43,6 +38,6 @@ class AtlasBulkVisitController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     RestoreVisitStatesResultView restoreVisitStates(
             @Valid @RequestBody RestoreVisitStatesRequest request) {
-        return restorePlaceVisitStates.execute(request);
+        return managePlaceVisitStates.restore(request);
     }
 }

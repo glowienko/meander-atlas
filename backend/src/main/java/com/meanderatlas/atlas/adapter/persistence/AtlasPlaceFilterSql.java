@@ -57,8 +57,15 @@ final class AtlasPlaceFilterSql {
         }
     }
 
-    private static String toSubstringLikePattern(String raw) {
-        String escaped = raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return "%" + escaped + "%";
+    static String toSubstringLikePattern(String raw) {
+        return "%" + escapeLikeWildcards(raw) + "%";
+    }
+
+    static String toPrefixLikePattern(String raw) {
+        return escapeLikeWildcards(raw) + "%";
+    }
+
+    static String escapeLikeWildcards(String raw) {
+        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

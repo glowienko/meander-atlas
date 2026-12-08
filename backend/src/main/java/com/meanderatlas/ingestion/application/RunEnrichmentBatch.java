@@ -8,7 +8,6 @@ import com.meanderatlas.atlas.UpsertedPlaceView;
 import com.meanderatlas.ingestion.EnrichmentBatchResultView;
 import com.meanderatlas.ingestion.domain.classification.PlaceClassification;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort;
-import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentLookupOutcome;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiMatch;
@@ -21,7 +20,6 @@ import com.meanderatlas.ingestion.domain.source.ResolutionOutcome;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.CurrentUserProvider;
-import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
@@ -251,10 +249,8 @@ public class RunEnrichmentBatch {
     }
 
     private List<JobOutcomeEntry> resolveOutsideTransaction(ClaimedBatch batch) {
-        List<AnchoredEnrichmentTarget> anchoredTargets =
-                batch.targetsById().values().stream()
-                        .map(RunEnrichmentBatch::toAnchoredTarget)
-                        .toList();
+        List<PlaceEnrichmentTargetView> anchoredTargets =
+                batch.targetsById().values().stream().toList();
         Map<PlaceId, EnrichmentLookupOutcome> anchoredOutcomes =
                 anchoredTargets.isEmpty()
                         ? Map.of()
@@ -424,20 +420,6 @@ public class RunEnrichmentBatch {
         return count == null ? 0 : count;
     }
 
-    private static AnchoredEnrichmentTarget toAnchoredTarget(PlaceEnrichmentTargetView view) {
-        return new AnchoredEnrichmentTarget(
-                view.placeId(),
-                view.canonicalName(),
-                new GeoPoint(view.lat(), view.lng()),
-                view.coordSource(),
-                view.category(),
-                view.categorySource(),
-                view.osmId(),
-                view.photoUrl(),
-                view.countryCode(),
-                view.cityName());
-    }
-
     private static @Nullable String serializeOpeningHours(@Nullable String openingHoursRaw) {
         if (openingHoursRaw == null || openingHoursRaw.isBlank()) {
             return null;
@@ -447,4 +429,62 @@ public class RunEnrichmentBatch {
 
     private record ClaimedBatch(
             List<ClaimedResolutionJob> jobs, Map<PlaceId, PlaceEnrichmentTargetView> targetsById) {}
+
+    record BatchStats(
+            int matched,
+            int upgradedCoords,
+            int upgradedCategory,
+            int photosAdded,
+            int deferred,
+            int failed,
+            int skipped) {
+
+        static final BatchStats ZERO = new BatchStats(0, 0, 0, 0, 0, 0, 0);
+        static final BatchStats DEFERRED = new BatchStats(0, 0, 0, 0, 1, 0, 0);
+        static final BatchStats FAILED = new BatchStats(0, 0, 0, 0, 0, 1, 0);
+        static final BatchStats SKIPPED = new BatchStats(0, 0, 0, 0, 0, 0, 1);
+
+        static BatchStats matched(
+                boolean upgradedCoords, boolean upgradedCategory, boolean photoAdded) {
+            return new BatchStats(
+                    1,
+                    upgradedCoords ? 1 : 0,
+                    upgradedCategory ? 1 : 0,
+                    photoAdded ? 1 : 0,
+                    0,
+                    0,
+                    0);
+        }
+
+        BatchStats add(BatchStats other) {
+            return new BatchStats(
+                    matched + other.matched,
+                    upgradedCoords + other.upgradedCoords,
+                    upgradedCategory + other.upgradedCategory,
+                    photosAdded + other.photosAdded,
+                    deferred + other.deferred,
+                    failed + other.failed,
+                    skipped + other.skipped);
+        }
+    }
+
+    record JobOutcomeEntry(
+            ClaimedResolutionJob job,
+            @Nullable ImportedPlaceDraft draft,
+            EnrichmentLookupOutcome outcome,
+            ResolutionOutcome noMatchOutcome) {
+
+        static JobOutcomeEntry anchored(ClaimedResolutionJob job, EnrichmentLookupOutcome outcome) {
+            return new JobOutcomeEntry(job, null, outcome, ResolutionOutcome.NO_MATCH);
+        }
+
+        static JobOutcomeEntry unresolved(
+                ClaimedResolutionJob job,
+                @Nullable ImportedPlaceDraft draft,
+                String reason,
+                ResolutionOutcome noMatchOutcome) {
+            return new JobOutcomeEntry(
+                    job, draft, new EnrichmentLookupOutcome.NoMatch(reason), noMatchOutcome);
+        }
+    }
 }

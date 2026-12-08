@@ -5,7 +5,7 @@
 <suppressions>
   <suppress files="[\\/]src[\\/]test[\\/]" checks="MethodLength|FileLength|ParameterNumber|CyclomaticComplexity"/>
   <suppress files="[\\/]adapter[\\/]persistence[\\/]" checks="MethodLength"/>
-  <suppress files="ingestion[\\/]application[\\/]RunEnrichmentBatch\.java" checks="ParameterNumber|IllegalCatch"/>
+  <suppress files="ingestion[\\/]application[\\/]RunEnrichmentBatch\.java" checks="ParameterNumber|IllegalCatch|FileLength"/>
   <suppress files="ingestion[\\/]application[\\/]ImportLocalDirectory\.java" checks="FileLength|ParameterNumber"/>
   <suppress files="ingestion[\\/]application[\\/]ImportedPlaceDraft\.java" checks="ParameterNumber"/>
   <suppress files="ingestion[\\/]domain[\\/]classification[\\/]PlaceCategoryClassifier\.java" checks="FileLength"/>
@@ -13,7 +13,7 @@
   <suppress files="ingestion[\\/]domain[\\/]takeout[\\/]CsvRecordReader\.java" checks="CyclomaticComplexity"/>
   <suppress files="atlas[\\/]adapter[\\/]web[\\/]AtlasPlacesController\.java" checks="ParameterNumber"/>
   <suppress files="atlas[\\/]application[\\/]SeedRegionBoundaries\.java" checks="CyclomaticComplexity"/>
-  <suppress files="atlas[\\/]application[\\/]ApplyPlaceEnrichment\.java" checks="CyclomaticComplexity"/>
+  <suppress files="atlas[\\/]application[\\/]ManagePlaceEnrichment\.java" checks="CyclomaticComplexity"/>
   <suppress files="atlas[\\/]domain[\\/]places[\\/]BoundingBox\.java" checks="CyclomaticComplexity"/>
   <suppress files="TestData\.java$" id="jsonTextBlock"/>
   <suppress files="TransactionRollbackE2eTest\.java" id="jsonTextBlock"/>

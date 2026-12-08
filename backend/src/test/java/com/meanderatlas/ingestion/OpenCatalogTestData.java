@@ -1,7 +1,7 @@
 package com.meanderatlas.ingestion;
 
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
-import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.GeoPoint;
@@ -114,7 +114,7 @@ public final class OpenCatalogTestData {
                 true);
     }
 
-    public static AnchoredEnrichmentTarget anchoredTarget(
+    public static PlaceEnrichmentTargetView anchoredTarget(
             String name,
             double lat,
             double lng,
@@ -124,14 +124,14 @@ public final class OpenCatalogTestData {
                 name, lat, lng, coordSource, PlaceCategory.UNCATEGORIZED, countryCode);
     }
 
-    public static AnchoredEnrichmentTarget anchoredTarget(
+    public static PlaceEnrichmentTargetView anchoredTarget(
             String name,
             double lat,
             double lng,
             CoordSource coordSource,
             PlaceCategory category,
             @Nullable String countryCode) {
-        return new AnchoredEnrichmentTarget(
+        return new PlaceEnrichmentTargetView(
                 PlaceId.random(),
                 name,
                 new GeoPoint(lat, lng),

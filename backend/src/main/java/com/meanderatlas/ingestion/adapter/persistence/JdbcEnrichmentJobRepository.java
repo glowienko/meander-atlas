@@ -29,6 +29,17 @@ import org.springframework.stereotype.Repository;
 class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
 
     private static final int BATCH_SIZE = 500;
+
+    private static final String CLAIMABLE_JOB_PREDICATE =
+            """
+            (
+                (rj.status IN ('PENDING', 'FAILED') AND rj.next_run_at <= now())
+                OR (
+                    rj.status = 'IN_PROGRESS'
+                    AND rj.updated_at < now() - interval '15 minutes'
+                )
+            )
+            """;
     private static final int MAX_ERROR_LENGTH = 500;
     private static final String COORDINATE_JOB_COLUMNS =
             """
@@ -86,20 +97,6 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                                 Types.VARCHAR)
                         .addValue("limit", limit),
                 PENDING_COORDINATE_JOB);
-    }
-
-    @Override
-    public void markCoordinateJobCompleted(UUID jobId, PlaceId placeId) {
-        jdbcTemplate.update(
-                """
-                UPDATE resolution_jobs
-                SET status = 'COMPLETED',
-                    outcome = 'MATCHED',
-                    place_id = :placeId,
-                    updated_at = now()
-                WHERE id = :jobId
-                """,
-                Map.of("jobId", jobId, "placeId", placeId.value()));
     }
 
     @Override
@@ -178,13 +175,7 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                             LEFT JOIN places p ON p.id = rj.place_id
                             WHERE rj.user_id = :userId
                               AND rj.job_type IN ('OPEN_CATALOG_ENRICH', 'COORDINATE_LOOKUP')
-                              AND (
-                                  (rj.status IN ('PENDING', 'FAILED') AND rj.next_run_at <= now())
-                                  OR (
-                                      rj.status = 'IN_PROGRESS'
-                                      AND rj.updated_at < now() - interval '15 minutes'
-                                  )
-                              )
+                              AND %s
                             ORDER BY
                                 (rj.job_type = 'OPEN_CATALOG_ENRICH') DESC,
                                 rj.attempts ASC,
@@ -201,7 +192,8 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                         FROM claimed
                         WHERE rj.id = claimed.id
                         RETURNING rj.id
-                        """,
+                        """
+                                .formatted(CLAIMABLE_JOB_PREDICATE),
                         Map.of("userId", userId.value(), "limit", limit),
                         (rs, _) -> Objects.requireNonNull(rs.getObject("id", UUID.class)));
         if (claimedIds.isEmpty()) {
@@ -373,17 +365,12 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
                 jdbcTemplate.queryForObject(
                         """
                         SELECT COUNT(*)::int
-                        FROM resolution_jobs
-                        WHERE user_id = :userId
-                          AND job_type IN ('OPEN_CATALOG_ENRICH', 'COORDINATE_LOOKUP')
-                          AND (
-                              (status IN ('PENDING', 'FAILED') AND next_run_at <= now())
-                              OR (
-                                  status = 'IN_PROGRESS'
-                                  AND updated_at < now() - interval '15 minutes'
-                              )
-                          )
-                        """,
+                        FROM resolution_jobs rj
+                        WHERE rj.user_id = :userId
+                          AND rj.job_type IN ('OPEN_CATALOG_ENRICH', 'COORDINATE_LOOKUP')
+                          AND %s
+                        """
+                                .formatted(CLAIMABLE_JOB_PREDICATE),
                         Map.of("userId", userId.value()),
                         Integer.class);
         return count == null ? 0 : count;

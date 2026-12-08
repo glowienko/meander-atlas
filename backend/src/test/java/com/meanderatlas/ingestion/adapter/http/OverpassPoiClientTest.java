@@ -17,10 +17,10 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.OpenDataResponseException;
 import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.RateLimitedException;
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
-import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
 import com.meanderatlas.shared.CoordSource;
@@ -52,20 +52,20 @@ class OverpassPoiClientTest {
         OverpassPoiClient client =
                 new OverpassPoiClient(builder, properties(), unrestrictedBudget());
 
-        AnchoredEnrichmentTarget krakow =
+        PlaceEnrichmentTargetView krakow =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
-        AnchoredEnrichmentTarget warsaw =
+        PlaceEnrichmentTargetView warsaw =
                 anchoredTarget("Lazienki", 52.2151, 21.0358, CoordSource.TAKEOUT_S2_APPROX, "PL");
-        AnchoredEnrichmentTarget krakow2 =
+        PlaceEnrichmentTargetView krakow2 =
                 anchoredTarget("Sukiennice", 50.0617, 19.9373, CoordSource.TAKEOUT, "PL");
 
-        List<List<AnchoredEnrichmentTarget>> batches =
+        List<List<PlaceEnrichmentTargetView>> batches =
                 client.partitionIntoBatches(List.of(krakow, warsaw, krakow2));
         assertThat(batches).hasSize(2);
         assertThat(batches.get(0)).containsExactly(krakow, krakow2);
         assertThat(batches.get(1)).containsExactly(warsaw);
 
-        List<AnchoredEnrichmentTarget> sixInSameCell =
+        List<PlaceEnrichmentTargetView> sixInSameCell =
                 IntStream.range(0, 6)
                         .mapToObj(i ->
                                 anchoredTarget(
@@ -75,11 +75,11 @@ class OverpassPoiClientTest {
                                         CoordSource.TAKEOUT,
                                         "PL"))
                         .toList();
-        List<List<AnchoredEnrichmentTarget>> chunked = client.partitionIntoBatches(sixInSameCell);
+        List<List<PlaceEnrichmentTargetView>> chunked = client.partitionIntoBatches(sixInSameCell);
         assertThat(chunked).hasSize(1);
         assertThat(chunked.getFirst()).hasSize(6);
 
-        List<AnchoredEnrichmentTarget> twentyInSameCell =
+        List<PlaceEnrichmentTargetView> twentyInSameCell =
                 IntStream.range(0, 20)
                         .mapToObj(i ->
                                 anchoredTarget(
@@ -89,7 +89,7 @@ class OverpassPoiClientTest {
                                         CoordSource.TAKEOUT,
                                         "PL"))
                         .toList();
-        List<List<AnchoredEnrichmentTarget>> configuredLimit =
+        List<List<PlaceEnrichmentTargetView>> configuredLimit =
                 client.partitionIntoBatches(twentyInSameCell);
         assertThat(configuredLimit).hasSize(2);
         assertThat(configuredLimit.get(0)).hasSize(10);
@@ -156,7 +156,7 @@ class OverpassPoiClientTest {
                 new OverpassPoiClient(builder, properties(), unrestrictedBudget());
         server.expect(requestTo(OVERPASS_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
 
-        AnchoredEnrichmentTarget target =
+        PlaceEnrichmentTargetView target =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, null);
         assertThatThrownBy(() -> client.fetchBatch(List.of(target)))
                 .isInstanceOfSatisfying(
@@ -183,7 +183,7 @@ class OverpassPoiClientTest {
 
         OverpassPoiClient client =
                 new OverpassPoiClient(builder, mirrorProps, unrestrictedBudget());
-        AnchoredEnrichmentTarget target =
+        PlaceEnrichmentTargetView target =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
 
         server.expect(requestTo(MIRROR_1)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
@@ -268,7 +268,7 @@ class OverpassPoiClientTest {
         RequestIntervalBudget budget =
                 new RequestIntervalBudget(Clock.systemUTC(), Duration.ofMinutes(10));
         OverpassPoiClient client = new OverpassPoiClient(builder, properties(), budget);
-        AnchoredEnrichmentTarget target =
+        PlaceEnrichmentTargetView target =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
 
         server.expect(requestTo(OVERPASS_URL))

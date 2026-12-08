@@ -1,7 +1,7 @@
 package com.meanderatlas.ingestion.domain.enrichment;
 
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
-import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiMatch;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.UnanchoredLookupTarget;
@@ -70,7 +70,7 @@ public final class OpenPoiMatcher {
         return GENERIC_PLACEHOLDERS.contains(folded);
     }
 
-    public static double searchRadiusMeters(AnchoredEnrichmentTarget target) {
+    public static double searchRadiusMeters(PlaceEnrichmentTargetView target) {
         return radiusMeters(
                 target.coordSource(),
                 target.category(),
@@ -86,7 +86,7 @@ public final class OpenPoiMatcher {
                 APPROX_RADIUS_METERS);
     }
 
-    public static double providerRadiusMeters(AnchoredEnrichmentTarget target) {
+    public static double providerRadiusMeters(PlaceEnrichmentTargetView target) {
         return radiusMeters(
                 target.coordSource(),
                 target.category(),
@@ -125,7 +125,7 @@ public final class OpenPoiMatcher {
     }
 
     public static Optional<OpenPoiMatch> matchAnchored(
-            AnchoredEnrichmentTarget target, List<OpenPoiCandidate> candidates) {
+            PlaceEnrichmentTargetView target, List<OpenPoiCandidate> candidates) {
         if (candidates.isEmpty() || isGenericPlaceholder(target.canonicalName())) {
             return Optional.empty();
         }
@@ -173,7 +173,7 @@ public final class OpenPoiMatcher {
     }
 
     private static Optional<ScoredCandidate> scoreAnchored(
-            AnchoredEnrichmentTarget target,
+            PlaceEnrichmentTargetView target,
             String targetNorm,
             OpenPoiCandidate candidate,
             boolean exactAnchor,

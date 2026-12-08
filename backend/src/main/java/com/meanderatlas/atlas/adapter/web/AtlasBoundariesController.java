@@ -2,7 +2,7 @@ package com.meanderatlas.atlas.adapter.web;
 
 import com.meanderatlas.atlas.BoundarySeedResultView;
 import com.meanderatlas.atlas.RegionScope;
-import com.meanderatlas.atlas.application.GetRegionMvtTile;
+import com.meanderatlas.atlas.application.QueryAtlasRegions;
 import com.meanderatlas.atlas.application.SeedRegionBoundaries;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -30,12 +30,12 @@ class AtlasBoundariesController {
     private static final Duration TILE_CACHE_DURATION = Duration.ofHours(1);
 
     private final SeedRegionBoundaries seedRegionBoundaries;
-    private final GetRegionMvtTile getRegionMvtTile;
+    private final QueryAtlasRegions queryAtlasRegions;
 
     AtlasBoundariesController(
-            SeedRegionBoundaries seedRegionBoundaries, GetRegionMvtTile getRegionMvtTile) {
+            SeedRegionBoundaries seedRegionBoundaries, QueryAtlasRegions queryAtlasRegions) {
         this.seedRegionBoundaries = seedRegionBoundaries;
-        this.getRegionMvtTile = getRegionMvtTile;
+        this.queryAtlasRegions = queryAtlasRegions;
     }
 
     @PostMapping(value = "/boundaries/seed", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -72,7 +72,7 @@ class AtlasBoundariesController {
             @PathVariable int x,
             @PathVariable int y,
             @RequestParam(required = false) @Nullable String countryCode) {
-        byte[] tile = getRegionMvtTile.execute(level, z, x, y, countryCode);
+        byte[] tile = queryAtlasRegions.mvtTile(level, z, x, y, countryCode);
         if (tile.length == 0) {
             return ResponseEntity.noContent().build();
         }

@@ -26,6 +26,29 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
     private static final int TOP_SUBCATEGORIES_LIMIT = 15;
     private static final List<String> ANTARCTICA_COUNTRY_CODES = List.of("AQ", "ATA");
 
+    private static final String TOTAL_PLACES_SQL = "COUNT(p.id)::int";
+    private static final String VISITED_PLACES_SQL =
+            "COUNT(p.id) FILTER (WHERE pvs.status = 'VISITED')::int";
+    private static final String UNVISITED_PLACES_SQL =
+            "COUNT(p.id) FILTER (WHERE pvs.status IS NULL OR pvs.status = 'UNVISITED')::int";
+    private static final String NEEDS_TRIAGE_PLACES_SQL =
+            "COUNT(p.id) FILTER (WHERE pvs.status = 'NEEDS_TRIAGE')::int";
+    private static final String REGION_SUMMARY_PROJECTION =
+            """
+            rb.id, rb.region_level,
+            rb.code,
+            rb.country_code,
+            rb.name,
+            %s AS total_places,
+            %s AS visited_places,
+            %s AS unvisited_places,
+            %s AS needs_triage_places,
+            COALESCE(rb.focus_min_lng, ST_XMin(rb.simplified_geom)) AS min_lng,
+            COALESCE(rb.focus_min_lat, ST_YMin(rb.simplified_geom)) AS min_lat,
+            COALESCE(rb.focus_max_lng, ST_XMax(rb.simplified_geom)) AS max_lng,
+            COALESCE(rb.focus_max_lat, ST_YMax(rb.simplified_geom)) AS max_lat
+            """;
+
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
     JdbcAtlasStatsRepository(NamedParameterJdbcTemplate jdbcTemplate) {
@@ -85,31 +108,17 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                 WITH region_counts AS (
                     SELECT
                         %s AS region_key,
-                        COUNT(p.id)::int AS total_places,
-                        COUNT(p.id) FILTER (WHERE pvs.status = 'VISITED')::int AS visited_places,
-                        COUNT(p.id) FILTER (
-                            WHERE pvs.status IS NULL OR pvs.status = 'UNVISITED'
-                        )::int AS unvisited_places,
-                        COUNT(p.id) FILTER (WHERE pvs.status = 'NEEDS_TRIAGE')::int AS needs_triage_places
+                        %s AS total_places,
+                        %s AS visited_places,
+                        %s AS unvisited_places,
+                        %s AS needs_triage_places
                     FROM places p
                     LEFT JOIN place_visit_state pvs ON pvs.place_id = p.id
                     WHERE %s
                     GROUP BY %s
                 )
                 SELECT
-                    rb.id,
-                    rb.region_level,
-                    rb.code,
-                    rb.country_code,
-                    rb.name,
-                    rc.total_places,
-                    rc.visited_places,
-                    rc.unvisited_places,
-                    rc.needs_triage_places,
-                    COALESCE(rb.focus_min_lng, ST_XMin(rb.simplified_geom)) AS min_lng,
-                    COALESCE(rb.focus_min_lat, ST_YMin(rb.simplified_geom)) AS min_lat,
-                    COALESCE(rb.focus_max_lng, ST_XMax(rb.simplified_geom)) AS max_lng,
-                    COALESCE(rb.focus_max_lat, ST_YMax(rb.simplified_geom)) AS max_lat
+                    %s
                 FROM region_counts rc
                 JOIN region_boundaries rb
                   ON %s
@@ -118,8 +127,17 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                 """
                         .formatted(
                                 grouping.keyColumn(),
+                                TOTAL_PLACES_SQL,
+                                VISITED_PLACES_SQL,
+                                UNVISITED_PLACES_SQL,
+                                NEEDS_TRIAGE_PLACES_SQL,
                                 placePredicates.build().collect(Collectors.joining("\n  AND ")),
                                 grouping.keyColumn(),
+                                REGION_SUMMARY_PROJECTION.formatted(
+                                        "rc.total_places",
+                                        "rc.visited_places",
+                                        "rc.unvisited_places",
+                                        "rc.needs_triage_places"),
                                 grouping.joinClause(),
                                 grouping.outerWhereClause());
         return jdbcTemplate.query(sql, params, JdbcAtlasStatsRepository::mapRegionSummary);
@@ -139,23 +157,7 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
         String sql =
                 """
                 SELECT
-                    rb.id,
-                    rb.region_level,
-                    rb.code,
-                    rb.country_code,
-                    rb.name,
-                    COUNT(p.id)::int AS total_places,
-                    COUNT(p.id) FILTER (WHERE pvs.status = 'VISITED')::int AS visited_places,
-                    COUNT(p.id) FILTER (
-                        WHERE pvs.status IS NULL OR pvs.status = 'UNVISITED'
-                    )::int AS unvisited_places,
-                    COUNT(p.id) FILTER (
-                        WHERE pvs.status = 'NEEDS_TRIAGE'
-                    )::int AS needs_triage_places,
-                    COALESCE(rb.focus_min_lng, ST_XMin(rb.simplified_geom)) AS min_lng,
-                    COALESCE(rb.focus_min_lat, ST_YMin(rb.simplified_geom)) AS min_lat,
-                    COALESCE(rb.focus_max_lng, ST_XMax(rb.simplified_geom)) AS max_lng,
-                    COALESCE(rb.focus_max_lat, ST_YMax(rb.simplified_geom)) AS max_lat
+                    %s
                 FROM region_boundaries rb
                 LEFT JOIN places p
                   ON p.user_id = :userId
@@ -166,7 +168,13 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                   AND rb.code = :code
                 GROUP BY rb.id
                 """
-                        .formatted(joinPredicate);
+                        .formatted(
+                                REGION_SUMMARY_PROJECTION.formatted(
+                                        TOTAL_PLACES_SQL,
+                                        VISITED_PLACES_SQL,
+                                        UNVISITED_PLACES_SQL,
+                                        NEEDS_TRIAGE_PLACES_SQL),
+                                joinPredicate);
         return jdbcTemplate
                 .query(
                         sql,

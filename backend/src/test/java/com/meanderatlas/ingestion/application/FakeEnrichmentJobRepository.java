@@ -121,17 +121,6 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
     }
 
     @Override
-    public void markCoordinateJobCompleted(UUID jobId, PlaceId placeId) {
-        JobState state = jobs.get(jobId);
-        if (state != null) {
-            state.status = "COMPLETED";
-            state.outcome = "MATCHED";
-            state.updatedAt = clock.instant();
-            state.placeId = placeId;
-        }
-    }
-
-    @Override
     public int countPendingCoordinateLookups(UserId userId) {
         return (int)
                 jobs.values().stream()

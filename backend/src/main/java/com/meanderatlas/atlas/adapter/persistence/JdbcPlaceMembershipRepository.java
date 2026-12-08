@@ -218,35 +218,31 @@ class JdbcPlaceMembershipRepository implements PlaceMembershipRepository {
                         .addValue("userId", userId.value())
                         .addValue("placeId", placeId.value())
                         .addValue("keepLists", keepLists));
-        targets.forEach(target ->
-                upsertMembership(
-                        userId,
-                        new PlaceMembershipUpsert(
-                                placeId,
-                                target.listName(),
-                                target.listKind(),
-                                null,
-                                null,
-                                null,
-                                null)));
-        String[] keepKinds =
-                targets.stream().map(target -> target.listKind().name()).toArray(String[]::new);
-        jdbcTemplate.update(
+        SqlParameterSource[] batch =
+                targets.stream()
+                        .map(target ->
+                                new MapSqlParameterSource()
+                                        .addValue("id", UUID.randomUUID())
+                                        .addValue("placeId", placeId.value())
+                                        .addValue("userId", userId.value())
+                                        .addValue("listName", target.listName())
+                                        .addValue("listKind", target.listKind().name()))
+                        .toArray(SqlParameterSource[]::new);
+        jdbcTemplate.batchUpdate(
                 """
-                UPDATE place_memberships pm
-                SET list_kind = keep.list_kind
-                FROM unnest(CAST(:keepLists AS text[]), CAST(:keepKinds AS text[]))
-                     AS keep(list_name, list_kind)
-                WHERE pm.user_id = :userId
-                  AND pm.place_id = :placeId
-                  AND pm.list_name = keep.list_name
-                  AND pm.list_kind <> keep.list_kind
+                INSERT INTO place_memberships (id, place_id, user_id, list_name, list_kind)
+                VALUES (
+                    CAST(:id AS uuid),
+                    CAST(:placeId AS uuid),
+                    CAST(:userId AS uuid),
+                    :listName,
+                    :listKind
+                )
+                ON CONFLICT (place_id, list_name) DO UPDATE
+                SET list_kind = EXCLUDED.list_kind
+                WHERE place_memberships.user_id = EXCLUDED.user_id
                 """,
-                new MapSqlParameterSource()
-                        .addValue("userId", userId.value())
-                        .addValue("placeId", placeId.value())
-                        .addValue("keepLists", keepLists)
-                        .addValue("keepKinds", keepKinds));
+                batch);
     }
 
     @Override
@@ -365,18 +361,13 @@ class JdbcPlaceMembershipRepository implements PlaceMembershipRepository {
                 WHERE pm.user_id = :userId
                   AND pm.list_name = :sourceListName
                 ON CONFLICT (place_id, list_name) DO UPDATE
-                SET list_kind = CASE
-                        WHEN %s >= %s THEN place_memberships.list_kind
-                        ELSE EXCLUDED.list_kind
-                    END,
+                SET list_kind = %s,
                     note = COALESCE(place_memberships.note, EXCLUDED.note),
                     tags = COALESCE(place_memberships.tags, EXCLUDED.tags),
                     source_url = COALESCE(place_memberships.source_url, EXCLUDED.source_url),
                     saved_at = COALESCE(place_memberships.saved_at, EXCLUDED.saved_at)
                 """
-                        .formatted(
-                                ListKindRankSql.rankOf("place_memberships.list_kind"),
-                                ListKindRankSql.rankOf("EXCLUDED.list_kind"));
+                        .formatted(KEEP_STRONGEST_LIST_KIND_SQL);
         jdbcTemplate.update(
                 upsertSql,
                 new MapSqlParameterSource()

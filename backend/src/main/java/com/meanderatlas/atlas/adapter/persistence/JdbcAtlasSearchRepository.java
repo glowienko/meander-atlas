@@ -152,21 +152,9 @@ class JdbcAtlasSearchRepository implements UnifiedSearchRepository {
     private static MapSqlParameterSource commonParams(String query, int maxResults) {
         return new MapSqlParameterSource()
                 .addValue("q", query)
-                .addValue("prefixPattern", likePrefixPattern(query))
-                .addValue("containsPattern", likeSubstringPattern(query))
+                .addValue("prefixPattern", AtlasPlaceFilterSql.toPrefixLikePattern(query))
+                .addValue("containsPattern", AtlasPlaceFilterSql.toSubstringLikePattern(query))
                 .addValue("maxResults", maxResults);
-    }
-
-    private static String likeSubstringPattern(String raw) {
-        return "%" + escapeLikeWildcards(raw) + "%";
-    }
-
-    private static String likePrefixPattern(String raw) {
-        return escapeLikeWildcards(raw) + "%";
-    }
-
-    private static String escapeLikeWildcards(String raw) {
-        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private static RowMapper<PlaceMatch> placeMapper() {

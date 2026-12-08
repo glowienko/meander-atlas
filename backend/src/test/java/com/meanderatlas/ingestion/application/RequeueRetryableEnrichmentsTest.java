@@ -87,9 +87,6 @@ class RequeueRetryableEnrichmentsTest {
         }
 
         @Override
-        public void markCoordinateJobCompleted(UUID jobId, PlaceId placeId) {}
-
-        @Override
         public int countPendingCoordinateLookups(UserId userId) {
             return 0;
         }

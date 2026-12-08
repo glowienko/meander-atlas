@@ -1,5 +1,6 @@
 package com.meanderatlas.ingestion.adapter.http;
 
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.OpenDataResponseException;
 import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.RateLimitedException;
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
@@ -61,8 +62,8 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
 
     @Override
     public Map<PlaceId, EnrichmentLookupOutcome> enrichAnchoredBatch(
-            List<AnchoredEnrichmentTarget> targets) {
-        Map<Boolean, List<AnchoredEnrichmentTarget>> byCoordinateOnlyName =
+            List<PlaceEnrichmentTargetView> targets) {
+        Map<Boolean, List<PlaceEnrichmentTargetView>> byCoordinateOnlyName =
                 targets.stream()
                         .collect(
                                 Collectors.partitioningBy(target ->
@@ -97,7 +98,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
     }
 
     private Stream<Map.Entry<PlaceId, EnrichmentLookupOutcome>> enrichSpatialBatch(
-            List<AnchoredEnrichmentTarget> batch) {
+            List<PlaceEnrichmentTargetView> batch) {
         List<OpenPoiCandidate> overpassCandidates;
         try {
             overpassCandidates = overpassPoiClient.fetchBatch(batch);
@@ -139,7 +140,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
     }
 
     private EnrichmentLookupOutcome resolveViaPhoton(
-            AnchoredEnrichmentTarget target, EnrichmentLookupOutcome whenUnmatched) {
+            PlaceEnrichmentTargetView target, EnrichmentLookupOutcome whenUnmatched) {
         return lookup(
                 "photon-anchored",
                 EnrichmentProvider.PHOTON,
@@ -153,7 +154,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
     }
 
     private EnrichmentLookupOutcome resolveViaGeoapify(
-            AnchoredEnrichmentTarget target, EnrichmentLookupOutcome whenUnavailable) {
+            PlaceEnrichmentTargetView target, EnrichmentLookupOutcome whenUnavailable) {
         if (OpenPoiMatcher.isGenericPlaceholder(target.canonicalName())) {
             return whenUnavailable;
         }
@@ -172,7 +173,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
     }
 
     private EnrichmentLookupOutcome resolveGeoapifyFailure(
-            AnchoredEnrichmentTarget target,
+            PlaceEnrichmentTargetView target,
             RuntimeException ex,
             EnrichmentLookupOutcome whenUnavailable) {
         if (ex instanceof HttpClientErrorException clientError && isAuthFailure(clientError)) {
@@ -194,10 +195,10 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
     }
 
     private Map<PlaceId, EnrichmentLookupOutcome> fallbackOutcomes(
-            List<AnchoredEnrichmentTarget> batch, EnrichmentLookupOutcome whenUnmatched) {
+            List<PlaceEnrichmentTargetView> batch, EnrichmentLookupOutcome whenUnmatched) {
         Stream.Builder<Map.Entry<PlaceId, EnrichmentLookupOutcome>> entries = Stream.builder();
         Optional<EnrichmentLookupOutcome> photonOutage = Optional.empty();
-        for (AnchoredEnrichmentTarget target : batch) {
+        for (PlaceEnrichmentTargetView target : batch) {
             EnrichmentLookupOutcome outcome =
                     photonOutage.orElseGet(() ->
                             geoapifyEnabled
@@ -215,7 +216,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                                 Map.Entry::getKey, Map.Entry::getValue, (a, _) -> a));
     }
 
-    private EnrichmentLookupOutcome resolveByReverse(AnchoredEnrichmentTarget target) {
+    private EnrichmentLookupOutcome resolveByReverse(PlaceEnrichmentTargetView target) {
         return lookup(
                 "photon-reverse",
                 EnrichmentProvider.PHOTON,
