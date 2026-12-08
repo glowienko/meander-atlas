@@ -201,6 +201,41 @@ class ApplyPlaceEnrichmentTest {
     }
 
     @Test
+    void upgradesPrefixDmsCoordinateOnlyCanonicalName() {
+        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        AtlasFacade facade = createFacade(placeRepo);
+
+        PlaceId prefixDmsId =
+                placeRepo.insertImportedPlace(
+                        USER_ID,
+                        "N 50° 03' 41.2\", E 19° 56' 14.8\"",
+                        new GeoPoint(50.061444, 19.937444),
+                        CoordSource.TAKEOUT,
+                        null,
+                        null,
+                        PlaceCategory.UNCATEGORIZED,
+                        null,
+                        CategorySource.HEURISTIC,
+                        DerivedRole.BACKLOG,
+                        "PL",
+                        null);
+
+        facade.applyPlaceEnrichment(
+                new PlaceEnrichmentCommand(
+                        prefixDmsId,
+                        null,
+                        "node/300",
+                        null,
+                        null,
+                        "Kraków",
+                        null,
+                        null,
+                        "Wawel Hill"));
+
+        assertThat(placeRepo.place(prefixDmsId).canonicalName).isEqualTo("Wawel Hill");
+    }
+
+    @Test
     void throwsWhenPlaceDoesNotExist() {
         FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
         AtlasFacade facade = createFacade(placeRepo);

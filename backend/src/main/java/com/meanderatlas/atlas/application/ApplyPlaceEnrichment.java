@@ -8,9 +8,9 @@ import com.meanderatlas.atlas.domain.places.PlaceEnrichmentRepository;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentTarget;
 import com.meanderatlas.atlas.domain.places.PlaceEnrichmentUpdate;
 import com.meanderatlas.atlas.domain.places.PlaceMembershipRepository;
-import com.meanderatlas.atlas.domain.places.PlaceNameGuard;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
+import com.meanderatlas.shared.CoordinateTextParser;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.ListKind;
@@ -70,8 +70,9 @@ public class ApplyPlaceEnrichment {
         String candidateName = RegionCodeNormalizer.trimToNull(command.resolvedCanonicalName());
         String upgradedCanonicalName =
                 candidateName != null
-                                && PlaceNameGuard.isCoordinateOnlyName(current.canonicalName())
-                                && !PlaceNameGuard.isCoordinateOnlyName(candidateName)
+                                && CoordinateTextParser.isCoordinateOnlyText(
+                                        current.canonicalName())
+                                && !CoordinateTextParser.isCoordinateOnlyText(candidateName)
                         ? candidateName
                         : null;
         boolean photoAdded =

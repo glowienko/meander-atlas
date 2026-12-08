@@ -1,6 +1,7 @@
 package com.meanderatlas.ingestion.domain.timeline;
 
 import com.meanderatlas.ingestion.domain.TextNormalizer;
+import com.meanderatlas.shared.CoordinateTextParser;
 import com.meanderatlas.shared.GeoPoint;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -12,8 +13,6 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -22,12 +21,6 @@ import tools.jackson.databind.json.JsonMapper;
 public final class TimelineParser {
 
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
-    private static final double ZERO_COORD = 0.0;
-    private static final int LAT_GROUP = 1;
-    private static final int LNG_GROUP = 2;
-    private static final Pattern DEGREE_LAT_LNG_PATTERN =
-            Pattern.compile(
-                    "^\\s*([+-]?\\d+(?:\\.\\d+)?)\\s*\\u00B0?\\s*,\\s*([+-]?\\d+(?:\\.\\d+)?)\\s*\\u00B0?\\s*$");
     private static final String FIELD_PROBABILITY = "probability";
 
     private TimelineParser() {}
@@ -52,23 +45,7 @@ public final class TimelineParser {
     }
 
     public static Optional<GeoPoint> parseDegreeLatLng(@Nullable String rawLatLng) {
-        if (rawLatLng == null || rawLatLng.isBlank()) {
-            return Optional.empty();
-        }
-        Matcher matcher = DEGREE_LAT_LNG_PATTERN.matcher(rawLatLng);
-        if (!matcher.matches()) {
-            return Optional.empty();
-        }
-        try {
-            double lat = Double.parseDouble(matcher.group(LAT_GROUP));
-            double lng = Double.parseDouble(matcher.group(LNG_GROUP));
-            if (lat == ZERO_COORD && lng == ZERO_COORD) {
-                return Optional.empty();
-            }
-            return Optional.of(new GeoPoint(lat, lng));
-        } catch (IllegalArgumentException ignored) {
-            return Optional.empty();
-        }
+        return CoordinateTextParser.parseDecimalDegrees(rawLatLng);
     }
 
     private static Optional<ParsedTimelineVisit> parseVisitSegment(

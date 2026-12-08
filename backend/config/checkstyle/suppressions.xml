@@ -9,7 +9,7 @@
   <suppress files="ingestion[\\/]application[\\/]ImportLocalDirectory\.java" checks="FileLength"/>
   <suppress files="ingestion[\\/]application[\\/]ImportedPlaceDraft\.java" checks="ParameterNumber"/>
   <suppress files="ingestion[\\/]domain[\\/]classification[\\/]PlaceCategoryClassifier\.java" checks="FileLength"/>
-  <suppress files="ingestion[\\/]domain[\\/]TitleCoordinateParser\.java" checks="ParameterNumber|CyclomaticComplexity"/>
+  <suppress files="shared[\\/]CoordinateTextParser\.java" checks="ParameterNumber|CyclomaticComplexity"/>
   <suppress files="ingestion[\\/]domain[\\/]takeout[\\/]CsvRecordReader\.java" checks="CyclomaticComplexity"/>
   <suppress files="atlas[\\/]adapter[\\/]web[\\/]AtlasPlacesController\.java" checks="ParameterNumber"/>
   <suppress files="atlas[\\/]application[\\/]SeedRegionBoundaries\.java" checks="CyclomaticComplexity"/>

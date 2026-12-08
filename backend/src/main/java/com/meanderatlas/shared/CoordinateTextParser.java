@@ -1,13 +1,12 @@
-package com.meanderatlas.ingestion.domain;
+package com.meanderatlas.shared;
 
-import com.meanderatlas.shared.GeoPoint;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
-public final class TitleCoordinateParser {
+public final class CoordinateTextParser {
 
     private static final double MINUTES_PER_DEGREE = 60.0;
     private static final double SECONDS_PER_DEGREE = 3600.0;
@@ -50,14 +49,19 @@ public final class TitleCoordinateParser {
     private static final Pattern DECIMAL_COORDS_PATTERN =
             Pattern.compile(
                     "^([+-]?\\d{1,2}\\.\\d+)\\s*\\u00B0?\\s*,\\s*([+-]?\\d{1,3}\\.\\d+)\\s*\\u00B0?$");
+    private static final Pattern DECIMAL_DEGREES_PATTERN =
+            Pattern.compile(
+                    "^\\s*([+-]?\\d+(?:\\.\\d+)?)\\s*\\u00B0?\\s*,\\s*"
+                            + "([+-]?\\d+(?:\\.\\d+)?)\\s*\\u00B0?\\s*$");
+    private static final Pattern MULTI_WHITESPACE = Pattern.compile("\\s+");
 
-    private TitleCoordinateParser() {}
+    private CoordinateTextParser() {}
 
-    public static Optional<GeoPoint> parse(@Nullable String rawTitle) {
-        if (rawTitle == null) {
+    public static Optional<GeoPoint> parse(@Nullable String rawText) {
+        if (rawText == null) {
             return Optional.empty();
         }
-        String normalized = TextNormalizer.normalizeSpaces(rawTitle);
+        String normalized = normalizeSpaces(rawText);
         if (normalized.isEmpty()) {
             return Optional.empty();
         }
@@ -95,9 +99,25 @@ public final class TitleCoordinateParser {
         }
         Matcher decimalMatcher = DECIMAL_COORDS_PATTERN.matcher(normalized);
         if (decimalMatcher.matches()) {
-            return parseDecimalPair(decimalMatcher.group(1), decimalMatcher.group(2));
+            return toValidGeoPoint(
+                    parseDouble(decimalMatcher.group(1)), parseDouble(decimalMatcher.group(2)));
         }
         return Optional.empty();
+    }
+
+    public static Optional<GeoPoint> parseDecimalDegrees(@Nullable String rawText) {
+        if (rawText == null || rawText.isBlank()) {
+            return Optional.empty();
+        }
+        Matcher matcher = DECIMAL_DEGREES_PATTERN.matcher(rawText);
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        return toValidGeoPoint(parseDouble(matcher.group(1)), parseDouble(matcher.group(2)));
+    }
+
+    public static boolean isCoordinateOnlyText(@Nullable String rawText) {
+        return parse(rawText).isPresent() || parseDecimalDegrees(rawText).isPresent();
     }
 
     private static Optional<GeoPoint> parseHemisphereValues(
@@ -122,7 +142,7 @@ public final class TitleCoordinateParser {
         }
         double lat = "S".equals(latHemi) ? -absLat : absLat;
         double lng = "W".equals(lngHemi) ? -absLng : absLng;
-        return toValidGeoPoint(lat, lng);
+        return toValidGeoPoint(Double.valueOf(lat), Double.valueOf(lng));
     }
 
     private static @Nullable Double parseDmsMagnitude(
@@ -145,19 +165,13 @@ public final class TitleCoordinateParser {
         if (min < 0.0 || min >= MINUTES_PER_DEGREE || sec < 0.0 || sec >= MINUTES_PER_DEGREE) {
             return null;
         }
-        return deg + (min / MINUTES_PER_DEGREE) + (sec / SECONDS_PER_DEGREE);
+        return Double.valueOf(deg + (min / MINUTES_PER_DEGREE) + (sec / SECONDS_PER_DEGREE));
     }
 
-    private static Optional<GeoPoint> parseDecimalPair(String latRaw, String lngRaw) {
-        Double lat = parseDouble(latRaw);
-        Double lng = parseDouble(lngRaw);
+    private static Optional<GeoPoint> toValidGeoPoint(@Nullable Double lat, @Nullable Double lng) {
         if (lat == null || lng == null) {
             return Optional.empty();
         }
-        return toValidGeoPoint(lat, lng);
-    }
-
-    private static Optional<GeoPoint> toValidGeoPoint(double lat, double lng) {
         if (!Double.isFinite(lat)
                 || !Double.isFinite(lng)
                 || Math.abs(lat) > GeoPoint.MAX_LATITUDE
@@ -178,9 +192,14 @@ public final class TitleCoordinateParser {
 
     private static @Nullable Double parseDouble(String raw) {
         try {
-            return Double.parseDouble(raw.replace(',', '.'));
+            return Double.valueOf(raw.replace(',', '.'));
         } catch (NumberFormatException ignored) {
             return null;
         }
+    }
+
+    private static String normalizeSpaces(String raw) {
+        String replaced = raw.replace('\u00A0', ' ').replace('\u202F', ' ');
+        return MULTI_WHITESPACE.matcher(replaced.trim()).replaceAll(" ");
     }
 }

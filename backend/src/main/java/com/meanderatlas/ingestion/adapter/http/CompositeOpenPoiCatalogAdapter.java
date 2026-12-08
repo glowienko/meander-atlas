@@ -4,10 +4,10 @@ import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.MalformedResponseExc
 import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.OpenDataResponseException;
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
-import com.meanderatlas.ingestion.domain.TitleCoordinateParser;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiMatcher;
+import com.meanderatlas.shared.CoordinateTextParser;
 import com.meanderatlas.shared.PlaceId;
 import java.time.Clock;
 import java.util.List;
@@ -69,7 +69,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                 targets.stream()
                         .collect(
                                 Collectors.partitioningBy(target ->
-                                        TitleCoordinateParser.parse(target.canonicalName())
+                                        CoordinateTextParser.parse(target.canonicalName())
                                                 .isPresent()));
         Stream<Map.Entry<PlaceId, EnrichmentLookupOutcome>> reverseEntries =
                 byCoordinateOnlyName.getOrDefault(true, List.of()).stream()
