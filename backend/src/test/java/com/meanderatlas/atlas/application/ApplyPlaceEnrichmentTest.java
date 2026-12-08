@@ -70,7 +70,7 @@ class ApplyPlaceEnrichmentTest {
         assertThat(result.categoryUpgraded()).isTrue();
         assertThat(result.photoAdded()).isTrue();
 
-        FakeAtlasPlaceRepository.MutablePlaceRecord stored = placeRepo.place(approxId);
+        InMemoryAtlasStore.MutablePlaceRecord stored = placeRepo.place(approxId);
         assertThat(stored.coordSource).isEqualTo(CoordSource.OPEN_CATALOG);
         assertThat(stored.coordinates).isEqualTo(new GeoPoint(50.0558, 19.9371));
         assertThat(stored.osmId).isEqualTo("way/4242");
@@ -127,7 +127,7 @@ class ApplyPlaceEnrichmentTest {
         assertThat(result.categoryUpgraded()).isFalse();
         assertThat(result.photoAdded()).isFalse();
 
-        FakeAtlasPlaceRepository.MutablePlaceRecord stored = placeRepo.place(exactManualId);
+        InMemoryAtlasStore.MutablePlaceRecord stored = placeRepo.place(exactManualId);
         assertThat(stored.coordSource).isEqualTo(exactSource);
         assertThat(stored.coordinates).isEqualTo(new GeoPoint(50.0630, 19.9390));
         assertThat(stored.category).isEqualTo(PlaceCategory.MUSEUM);

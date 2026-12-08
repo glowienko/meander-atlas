@@ -1,4 +1,4 @@
-package com.meanderatlas.ingestion.domain;
+package com.meanderatlas.ingestion.json;
 
 import com.meanderatlas.shared.TextValues;
 import java.time.Instant;

@@ -2,8 +2,8 @@ package com.meanderatlas.ingestion.domain.takeout;
 
 import com.meanderatlas.ingestion.domain.GoogleCid;
 import com.meanderatlas.ingestion.domain.GoogleCidDecoder;
-import com.meanderatlas.ingestion.domain.JsonValues;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
+import com.meanderatlas.ingestion.json.JsonValues;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.TextValues;

@@ -28,7 +28,7 @@ class QueryAtlasRegionsTileTest {
         QueryAtlasRegions useCase =
                 new QueryAtlasRegions(
                         new EmptyStatsRepository(),
-                        new FakeAtlasPlaceRepository(),
+                        new FakePlaceRepository(new InMemoryAtlasStore()),
                         repo,
                         () -> USER_ID);
 

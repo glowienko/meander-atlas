@@ -1,7 +1,7 @@
 package com.meanderatlas.ingestion.domain.timeline;
 
-import com.meanderatlas.ingestion.domain.JsonValues;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
+import com.meanderatlas.ingestion.json.JsonValues;
 import com.meanderatlas.shared.CoordinateTextParser;
 import com.meanderatlas.shared.GeoPoint;
 import java.io.IOException;
