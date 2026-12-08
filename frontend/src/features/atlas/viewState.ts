@@ -63,23 +63,23 @@ export function readAtlasViewState(search: string): AtlasViewState {
   const colorByParam = params.get("colorBy") ?? "";
   const regionCodeParam = params.get("region")?.trim() ?? "";
 
-  const regionLevel = VALID_REGION_LEVELS.has(regionLevelParam)
-    ? (regionLevelParam as RegionScope)
-    : regionCodeParam.length > 0
-      ? "COUNTRY"
-      : "";
+  const regionLevel = parseEnum<RegionScope | "">(
+    regionLevelParam,
+    VALID_REGION_LEVELS,
+    regionCodeParam.length > 0 ? "COUNTRY" : "",
+  );
 
   return {
     projection: projectionParam === "map" ? "mercator" : "globe",
     basemap: basemapParam === "street" ? "street" : "atlas",
     q: params.get("q") ?? "",
-    visitStatus: VALID_VISIT_STATUSES.has(statusParam) ? (statusParam as VisitStatusFilter) : "",
-    derivedRole: VALID_DERIVED_ROLES.has(roleParam) ? (roleParam as DerivedRoleFilter) : "",
+    visitStatus: parseEnum<VisitStatusFilter>(statusParam, VALID_VISIT_STATUSES, ""),
+    derivedRole: parseEnum<DerivedRoleFilter>(roleParam, VALID_DERIVED_ROLES, ""),
     categories: unique(categoryParams),
     lists: unique(listParams),
     regionLevel: regionCodeParam.length > 0 ? regionLevel : "",
     regionCode: regionLevel !== "" ? regionCodeParam : "",
-    colorBy: VALID_COLOR_BY.has(colorByParam) ? (colorByParam as AtlasColorBy) : "status",
+    colorBy: parseEnum<AtlasColorBy>(colorByParam, VALID_COLOR_BY, "status"),
     statsOpen: params.get("stats") === "1",
   };
 }
@@ -149,6 +149,31 @@ export function clearAtlasFilters(state: AtlasViewState): AtlasViewState {
     categories: [],
     lists: [],
   };
+}
+
+export function replaceListFilter(
+  state: AtlasViewState,
+  source: string,
+  target: string,
+): AtlasViewState {
+  if (!state.lists.includes(source)) {
+    return state;
+  }
+  return {
+    ...state,
+    lists: [...new Set(state.lists.map((name) => (name === source ? target : name)))],
+  };
+}
+
+export function removeListFilter(state: AtlasViewState, listName: string): AtlasViewState {
+  if (!state.lists.includes(listName)) {
+    return state;
+  }
+  return { ...state, lists: state.lists.filter((name) => name !== listName) };
+}
+
+function parseEnum<T extends string>(value: string, valid: ReadonlySet<string>, fallback: T): T {
+  return valid.has(value) ? (value as T) : fallback;
 }
 
 function unique<T>(values: readonly T[]): readonly T[] {

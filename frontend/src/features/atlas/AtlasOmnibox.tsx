@@ -235,18 +235,26 @@ export function AtlasOmnibox({ onSelectResult }: AtlasOmniboxProps) {
   usePopoverDismiss(showResults, containerRef, setOpen);
   useSlashFocusShortcut(inputRef);
 
-  const selectResult = (result: SearchResultView) => {
-    setOpen(false);
+  const resetQueryState = () => {
     setQuery("");
+    setOpen(false);
     setExpandedKinds(new Set());
+  };
+
+  const openResultsHint = () => {
+    if (trimmedQuery.length >= MIN_OMNIBOX_QUERY_LENGTH) {
+      setOpen(true);
+    }
+  };
+
+  const selectResult = (result: SearchResultView) => {
+    resetQueryState();
     onSelectResult(result);
   };
 
   const clearQuery = () => {
-    setQuery("");
-    setOpen(false);
+    resetQueryState();
     setActiveIndex(0);
-    setExpandedKinds(new Set());
     inputRef.current?.focus();
   };
 
@@ -296,16 +304,8 @@ export function AtlasOmnibox({ onSelectResult }: AtlasOmniboxProps) {
           }
           placeholder="Jump to any place, city, region, or country…"
           value={query}
-          onFocus={() => {
-            if (trimmedQuery.length >= MIN_OMNIBOX_QUERY_LENGTH) {
-              setOpen(true);
-            }
-          }}
-          onClick={() => {
-            if (trimmedQuery.length >= MIN_OMNIBOX_QUERY_LENGTH) {
-              setOpen(true);
-            }
-          }}
+          onFocus={openResultsHint}
+          onClick={openResultsHint}
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);

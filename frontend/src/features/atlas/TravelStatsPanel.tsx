@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AtlasStatsView, PlaceCategory } from "../../api/client";
 import { categoryLabel } from "./atlasLabels";
+import { STATUS_COLORS, withAlpha } from "./atlasPalette";
 import { CountryFlag } from "./CountryFlag";
 import {
   type ContinentGroup,
@@ -9,7 +10,6 @@ import {
   groupCountriesByContinent,
   INHABITED_CONTINENT_COUNT,
 } from "./countryContinents";
-import { formatEarthLandPercent } from "./earthLandStats";
 
 interface TravelStatsPanelProps {
   stats: AtlasStatsView | undefined;
@@ -22,6 +22,20 @@ interface TravelStatsPanelProps {
 }
 
 const TOP_COUNTRIES_LIMIT = 5;
+const PERCENT_SCALE = 100;
+const DECIMAL_PLACES = 2;
+const SMALLEST_VISIBLE_PERCENT = 0.01;
+
+export function formatEarthLandPercent(ratio: number): string {
+  const percent = ratio * PERCENT_SCALE;
+  if (!Number.isFinite(percent) || percent <= 0) {
+    return "0.00%";
+  }
+  if (percent < SMALLEST_VISIBLE_PERCENT) {
+    return "<0.01%";
+  }
+  return `${percent.toFixed(DECIMAL_PLACES)}%`;
+}
 
 function ExplorationProgressBar({ stats }: { stats: AtlasStatsView }) {
   const total = stats.totalMappedPlaces;
@@ -45,10 +59,22 @@ function ExplorationProgressBar({ stats }: { stats: AtlasStatsView }) {
           <div className="h-full bg-atlas-accent" style={{ width: `${visitedWidth}%` }} />
         )}
         {unvisitedWidth > 0 && (
-          <div className="h-full bg-[#c96a34]/75" style={{ width: `${unvisitedWidth}%` }} />
+          <div
+            className="h-full"
+            style={{
+              width: `${unvisitedWidth}%`,
+              backgroundColor: withAlpha(STATUS_COLORS.UNVISITED, 0.75),
+            }}
+          />
         )}
         {triageWidth > 0 && (
-          <div className="h-full bg-[#5a606d]/50" style={{ width: `${triageWidth}%` }} />
+          <div
+            className="h-full"
+            style={{
+              width: `${triageWidth}%`,
+              backgroundColor: withAlpha(STATUS_COLORS.NEEDS_TRIAGE, 0.5),
+            }}
+          />
         )}
       </div>
     </div>

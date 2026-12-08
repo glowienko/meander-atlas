@@ -1,7 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { CountryFlag } from "./CountryFlag";
-import { countryName, normalizeCountryCode } from "./countryFlags";
+import { CountryFlag, countryName, normalizeCountryCode } from "./CountryFlag";
 
 describe("CountryFlag", () => {
   it("normalizes a known ISO-2 code into an accessible bundled flag", () => {

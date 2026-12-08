@@ -1,40 +1,23 @@
-import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CheckCircle2, SquareDashed } from "lucide-react";
-import {
-  type CSSProperties,
-  type RefObject,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AtlasPlaceView,
   CategoryStatView,
-  DeleteListRequest,
   ListFacetView,
-  ListPreferenceRequest,
-  MergeListRequest,
   RegionDossierView,
-  RegionLevel,
   RegionSummaryView,
-  SearchResultView,
-  VisitStateSnapshotView,
 } from "./api/client";
 import { AtlasFilterBar } from "./features/atlas/AtlasFilterBar";
 import { AtlasHealthPill } from "./features/atlas/AtlasHealthPill";
 import { type AtlasMapHandle, AtlasMapView, type MapViewport } from "./features/atlas/AtlasMapView";
 import { AtlasOmnibox } from "./features/atlas/AtlasOmnibox";
 import { BrandMarkButton } from "./features/atlas/BrandMarkButton";
-import { CityFocusPill, type FocusedCity } from "./features/atlas/CityFocusPill";
+import { CityFocusPill } from "./features/atlas/CityFocusPill";
 import { ListAssignActionBar } from "./features/atlas/ListAssignActionBar";
 import { filterableListFacets } from "./features/atlas/listFilters";
 import { MapLegend } from "./features/atlas/MapLegend";
 import {
-  boundsOfPlaces,
-  isFittableBounds,
-  type MapOverlays,
   OVERLAY_OFFSET_STYLE,
   visiblePlacesInViewport,
   visibleUnvisitedPlaces,
@@ -45,7 +28,6 @@ import { RegionDossierDrawer } from "./features/atlas/RegionDossierDrawer";
 import { TravelStatsPanel } from "./features/atlas/TravelStatsPanel";
 import { UndoToast } from "./features/atlas/UndoToast";
 import {
-  regionDossierQuery,
   toFilterParams,
   useAtlasHealth,
   useAtlasMutations,
@@ -58,16 +40,16 @@ import {
   withNoteState,
   withVisitState,
 } from "./features/atlas/useAtlasQueries";
-import { useOmniboxSelection } from "./features/atlas/useOmniboxSelection";
-import { clearAtlasFilters, hasActiveFilters, useAtlasViewState } from "./features/atlas/viewState";
+import { useAtlasWorkspace } from "./features/atlas/useAtlasWorkspace";
+import {
+  hasActiveFilters,
+  removeListFilter,
+  replaceListFilter,
+  useAtlasViewState,
+} from "./features/atlas/viewState";
 import { ImportStatusBadge } from "./features/ingestion/ImportStatusBadge";
 import { SyncImportsButton } from "./features/ingestion/SyncImportsButton";
 import { useImportActions, useImportStatus } from "./features/ingestion/useLocalImport";
-
-interface ToastState {
-  message: string;
-  snapshots: readonly VisitStateSnapshotView[];
-}
 
 interface ViewportBulkPillProps {
   count: number;
@@ -95,19 +77,11 @@ function ViewportBulkPill({ count, disabled, onMarkVisible }: ViewportBulkPillPr
   );
 }
 
-interface BulkDialogState {
-  id: number;
-  title: string;
-  subtitle?: string;
-  places: AtlasPlaceView[];
-}
-
 const NO_PLACES: readonly AtlasPlaceView[] = Object.freeze([]);
 const NO_REGIONS: readonly RegionSummaryView[] = Object.freeze([]);
 const NO_IDS: readonly string[] = Object.freeze([]);
 const NO_LIST_FACETS: readonly ListFacetView[] = Object.freeze([]);
 const NO_CATEGORY_STATS: readonly CategoryStatView[] = Object.freeze([]);
-const NO_SNAPSHOTS: readonly VisitStateSnapshotView[] = Object.freeze([]);
 const VIEWPORT_BULK_MAX_PLACES = 200;
 const DEFAULT_HEADER_OFFSET_PX = 148;
 const MIN_HEADER_OFFSET_PX = 112;
@@ -165,386 +139,12 @@ function useListFacetsForFiltering(
   return listFacets;
 }
 
-function withSelectedPlace(
-  places: readonly AtlasPlaceView[],
-  selectedPlace: AtlasPlaceView | null,
-): readonly AtlasPlaceView[] {
-  if (!selectedPlace || places.some((place) => place.id === selectedPlace.id)) {
-    return places;
-  }
-  return [...places, selectedPlace];
-}
-
 function resolveSelectedCountryCode(
   regionLevel: string,
   regionCode: string,
   dossier: RegionDossierView | undefined,
 ): string {
   return regionLevel === "ADMIN1" ? (dossier?.region.countryCode ?? "") : regionCode;
-}
-
-function fitPlacesOnMap(
-  map: AtlasMapHandle | null,
-  places: readonly AtlasPlaceView[],
-  overlays: MapOverlays,
-): void {
-  const first = places[0];
-  if (!map || !first) {
-    return;
-  }
-  const bounds = boundsOfPlaces(places);
-  const singlePoint =
-    places.length === 1 ||
-    (bounds !== null && bounds.minLng === bounds.maxLng && bounds.minLat === bounds.maxLat);
-  if (singlePoint) {
-    map.flyTo(first, overlays);
-    return;
-  }
-  if (bounds && isFittableBounds(bounds)) {
-    map.fitBounds(bounds, overlays);
-    return;
-  }
-  map.resetView();
-}
-
-interface AtlasHeaderChromeProps {
-  headerRef: RefObject<HTMLElement | null>;
-  health: ReturnType<typeof useAtlasHealth>;
-  viewState: ReturnType<typeof useAtlasViewState>[0];
-  mappedCount: number | undefined;
-  areaSelectMode: boolean;
-  isSyncPending: boolean;
-  listFacets: readonly ListFacetView[];
-  categoryStats: readonly CategoryStatView[];
-  totalCount: number | undefined;
-  isSavingPreferences: boolean;
-  onViewStateChange: ReturnType<typeof useAtlasViewState>[1];
-  onResetView: () => void;
-  onToggleAreaSelect: () => void;
-  onSyncImports: () => void;
-  onSelectOmniboxResult: (result: SearchResultView) => void;
-  onUpdatePreference: (request: ListPreferenceRequest) => void;
-  onMergeList: (request: MergeListRequest) => void;
-  onDeleteList: (request: DeleteListRequest) => void;
-  onClearFilters: () => void;
-  onFitFiltered: () => void;
-  onBulkEditFiltered: () => void;
-}
-
-function AtlasHeaderChrome({
-  headerRef,
-  health,
-  viewState,
-  mappedCount,
-  areaSelectMode,
-  isSyncPending,
-  listFacets,
-  categoryStats,
-  totalCount,
-  isSavingPreferences,
-  onViewStateChange,
-  onResetView,
-  onToggleAreaSelect,
-  onSyncImports,
-  onSelectOmniboxResult,
-  onUpdatePreference,
-  onMergeList,
-  onDeleteList,
-  onClearFilters,
-  onFitFiltered,
-  onBulkEditFiltered,
-}: AtlasHeaderChromeProps) {
-  return (
-    <header
-      ref={headerRef}
-      className="pointer-events-none fixed inset-x-0 top-3 z-30 flex flex-col items-center gap-1.5 px-4 sm:px-14"
-    >
-      <AtlasHealthPill
-        health={health.data}
-        isLoading={health.isLoading}
-        isError={health.isError}
-        projection={viewState.projection}
-        onProjectionChange={(projection) =>
-          onViewStateChange((previous) => ({ ...previous, projection }))
-        }
-        basemap={viewState.basemap}
-        onBasemapChange={(basemap) => onViewStateChange((previous) => ({ ...previous, basemap }))}
-        statsOpen={viewState.statsOpen}
-        mappedCount={mappedCount}
-        onToggleStats={() =>
-          onViewStateChange((previous) => ({ ...previous, statsOpen: !previous.statsOpen }))
-        }
-        onResetView={onResetView}
-        extraActions={
-          <>
-            <button
-              type="button"
-              data-testid="select-area-button"
-              aria-pressed={areaSelectMode}
-              onClick={onToggleAreaSelect}
-              className="atlas-pill aria-pressed:bg-atlas-accent-soft aria-pressed:text-atlas-accent"
-            >
-              <SquareDashed className="h-3.5 w-3.5" aria-hidden="true" />
-              Select area
-            </button>
-            <SyncImportsButton isPending={isSyncPending} onClick={onSyncImports} />
-          </>
-        }
-      />
-
-      <div className="pointer-events-auto relative z-40 flex w-full justify-center">
-        <AtlasOmnibox onSelectResult={onSelectOmniboxResult} />
-      </div>
-
-      <AtlasFilterBar
-        viewState={viewState}
-        lists={listFacets}
-        categoryStats={categoryStats}
-        totalCount={totalCount}
-        isSavingPreferences={isSavingPreferences}
-        onChange={onViewStateChange}
-        onUpdatePreference={onUpdatePreference}
-        onMergeList={onMergeList}
-        onDeleteList={onDeleteList}
-        onClear={onClearFilters}
-        onFitFiltered={onFitFiltered}
-        onBulkEditFiltered={onBulkEditFiltered}
-      />
-    </header>
-  );
-}
-
-interface FocusDetailOverlayProps {
-  selectedPlace: AtlasPlaceView | null;
-  focusedCity: FocusedCity | null;
-  visiblePinCount: number;
-  listFacets: readonly ListFacetView[];
-  statsOpen: boolean;
-  mutations: ReturnType<typeof useAtlasMutations>;
-  onClosePlace: () => void;
-  onUpdatePlace: <T>(
-    updater: (place: AtlasPlaceView, result: T) => AtlasPlaceView,
-  ) => (result: T) => void;
-  onOpenCountry: (countryCode: string) => void;
-  onCloseCity: () => void;
-}
-
-function FocusDetailOverlay({
-  selectedPlace,
-  focusedCity,
-  visiblePinCount,
-  listFacets,
-  statsOpen,
-  mutations,
-  onClosePlace,
-  onUpdatePlace,
-  onOpenCountry,
-  onCloseCity,
-}: FocusDetailOverlayProps) {
-  if (selectedPlace) {
-    return (
-      <PlaceDetailCard
-        key={selectedPlace.id}
-        place={selectedPlace}
-        lists={listFacets}
-        isMutating={mutations.isMutating}
-        offsetForStats={statsOpen}
-        onClose={onClosePlace}
-        onUpdateVisitStatus={(place, status) =>
-          mutations.updatePlace(place, status, onUpdatePlace(withVisitState))
-        }
-        onUpdateCategory={(place, nextCategory) =>
-          mutations.updateCategory(place, nextCategory, onUpdatePlace(withCategoryState))
-        }
-        onUpdateNote={(place, personalNote) =>
-          mutations.updateNote(place, personalNote, onUpdatePlace(withNoteState))
-        }
-        onUpdateLists={(place, nextLists) =>
-          mutations.updatePlaceLists(place, nextLists, onUpdatePlace(withListsState))
-        }
-        onDeletePlace={(place) => mutations.deletePlace(place, onClosePlace)}
-      />
-    );
-  }
-  if (!focusedCity) {
-    return null;
-  }
-  return (
-    <CityFocusPill
-      city={focusedCity}
-      visiblePinCount={visiblePinCount}
-      offsetForStats={statsOpen}
-      onOpenCountry={onOpenCountry}
-      onClose={onCloseCity}
-    />
-  );
-}
-
-interface BulkActionsOverlayProps {
-  unvisitedPlaces: AtlasPlaceView[];
-  bulkDialog: BulkDialogState | null;
-  toast: ToastState | null;
-  listFacets: readonly ListFacetView[];
-  defaultSourceList: string;
-  mutations: ReturnType<typeof useAtlasMutations>;
-  onOpenBulkDialog: (dialog: Omit<BulkDialogState, "id">) => void;
-  onCloseBulkDialog: () => void;
-  onDismissToast: () => void;
-}
-
-function BulkActionsOverlay({
-  unvisitedPlaces,
-  bulkDialog,
-  toast,
-  listFacets,
-  defaultSourceList,
-  mutations,
-  onOpenBulkDialog,
-  onCloseBulkDialog,
-  onDismissToast,
-}: BulkActionsOverlayProps) {
-  const viewportBulkCount =
-    unvisitedPlaces.length > 0 && unvisitedPlaces.length <= VIEWPORT_BULK_MAX_PLACES
-      ? unvisitedPlaces.length
-      : 0;
-  return (
-    <>
-      <ViewportBulkPill
-        count={viewportBulkCount}
-        disabled={mutations.isMutating}
-        onMarkVisible={() =>
-          onOpenBulkDialog({ title: "Mark visible places as visited", places: unvisitedPlaces })
-        }
-      />
-
-      {bulkDialog && (
-        <PlaceSelectionDialog
-          key={bulkDialog.id}
-          title={bulkDialog.title}
-          subtitle={bulkDialog.subtitle}
-          places={bulkDialog.places}
-          isSubmitting={mutations.isBulkUpdating}
-          onClose={onCloseBulkDialog}
-          onMarkVisited={(ids) => mutations.updatePlaces(ids, "VISITED", onCloseBulkDialog)}
-          onMarkUnvisited={(ids) => mutations.updatePlaces(ids, "UNVISITED", onCloseBulkDialog)}
-          secondaryActions={(selectedPlaceIds) => (
-            <ListAssignActionBar
-              selectedPlaceIds={selectedPlaceIds}
-              lists={listFacets}
-              defaultSourceList={defaultSourceList}
-              isSubmitting={mutations.isBulkUpdating}
-              onAssign={(request) => mutations.bulkAssign(request, onCloseBulkDialog)}
-            />
-          )}
-        />
-      )}
-
-      {toast && (
-        <UndoToast
-          message={toast.message}
-          canUndo={toast.snapshots.length > 0}
-          isRestoring={mutations.isRestoring}
-          onUndo={() => mutations.undo(toast.snapshots, onDismissToast)}
-          onDismiss={onDismissToast}
-        />
-      )}
-    </>
-  );
-}
-
-interface SidePanelsOverlayProps {
-  statsOpen: boolean;
-  dossierOpen: boolean;
-  statsQuery: ReturnType<typeof useAtlasStats>;
-  importStatus: ReturnType<typeof useImportStatus>["data"];
-  dossierQuery: ReturnType<typeof useRegionDossier>;
-  mutations: ReturnType<typeof useAtlasMutations>;
-  activeFilterCount: number | undefined;
-  onCloseStats: () => void;
-  onFilterCategory: (categories: readonly AtlasPlaceView["category"][]) => void;
-  onClearFilters: () => void;
-  onResetView: () => void;
-  onCloseRegion: () => void;
-  onSelectRegion: (level: RegionLevel, code: string) => void;
-  onSelectPlace: (place: AtlasPlaceView) => void;
-  onOpenBulkVisit: (places: AtlasPlaceView[], title: string) => void;
-}
-
-function SidePanelsOverlay({
-  statsOpen,
-  dossierOpen,
-  statsQuery,
-  importStatus,
-  dossierQuery,
-  mutations,
-  activeFilterCount,
-  onCloseStats,
-  onFilterCategory,
-  onClearFilters,
-  onResetView,
-  onCloseRegion,
-  onSelectRegion,
-  onSelectPlace,
-  onOpenBulkVisit,
-}: SidePanelsOverlayProps) {
-  return (
-    <>
-      {statsOpen && (
-        <TravelStatsPanel
-          stats={statsQuery.data}
-          isLoading={statsQuery.isLoading}
-          isError={statsQuery.isError}
-          onClose={onCloseStats}
-          onFilterCategory={onFilterCategory}
-          onSelectCountry={(countryCode) => onSelectRegion("COUNTRY", countryCode)}
-          importSlot={
-            <ImportStatusBadge
-              mappedCount={statsQuery.data?.totalMappedPlaces ?? 0}
-              status={importStatus}
-            />
-          }
-        />
-      )}
-
-      {dossierOpen && (
-        <RegionDossierDrawer
-          dossier={dossierQuery.data}
-          isLoading={dossierQuery.isLoading}
-          isError={dossierQuery.isError}
-          isMutating={mutations.isMutating}
-          activeFilterCount={activeFilterCount}
-          onClearFilters={onClearFilters}
-          onResetView={onResetView}
-          onClose={onCloseRegion}
-          onSelectRegion={onSelectRegion}
-          onSelectPlace={onSelectPlace}
-          onToggleVisitStatus={mutations.updatePlace}
-          onOpenBulkVisit={onOpenBulkVisit}
-        />
-      )}
-    </>
-  );
-}
-
-function replaceListFilter(
-  state: ReturnType<typeof useAtlasViewState>[0],
-  source: string,
-  target: string,
-) {
-  if (!state.lists.includes(source)) {
-    return state;
-  }
-  return {
-    ...state,
-    lists: [...new Set(state.lists.map((name) => (name === source ? target : name)))],
-  };
-}
-
-function removeListFilter(state: ReturnType<typeof useAtlasViewState>[0], listName: string) {
-  if (!state.lists.includes(listName)) {
-    return state;
-  }
-  return { ...state, lists: state.lists.filter((name) => name !== listName) };
 }
 
 function useAtlasQueriesBundle(viewState: ReturnType<typeof useAtlasViewState>[0]) {
@@ -578,227 +178,84 @@ function useAtlasQueriesBundle(viewState: ReturnType<typeof useAtlasViewState>[0
   };
 }
 
-function AtlasShell() {
-  const queryClient = useQueryClient();
-  const mapRef = useRef<AtlasMapHandle>(null);
-  const headerRef = useRef<HTMLElement | null>(null);
-  const headerOffset = useMeasuredHeaderOffset(headerRef);
-  const [viewState, setViewState, offlineBasemap] = useAtlasViewState();
-  const [selection, setSelection] = useState<AtlasPlaceView | null>(null);
-  const [pendingPlaceId, setPendingPlaceId] = useState<string | null>(null);
-  const [focusedCity, setFocusedCity] = useState<FocusedCity | null>(null);
-  const [viewport, setViewport] = useState<MapViewport | null>(null);
-  const [areaSelectMode, setAreaSelectMode] = useState(false);
-  const [bulkDialog, setBulkDialog] = useState<BulkDialogState | null>(null);
-  const [toast, setToast] = useState<ToastState | null>(null);
+type AtlasWorkspace = ReturnType<typeof useAtlasWorkspace>;
 
-  const notify = (message: string, snapshots = NO_SNAPSHOTS) => setToast({ message, snapshots });
-  const {
-    healthQuery,
-    placesQuery,
-    statsQuery,
-    countrySummariesQuery,
-    dossierQuery,
-    selectedCountryCode,
-    admin1SummariesQuery,
-    importStatusQuery,
-  } = useAtlasQueriesBundle(viewState);
-  const imports = useImportActions(notify);
-  const mutations = useAtlasMutations(notify);
-  const listFacets = useListFacetsForFiltering(statsQuery, setViewState);
-  const places = placesQuery.data?.places ?? NO_PLACES;
-  const dossierPlaces = dossierQuery.data?.places ?? NO_PLACES;
-  const activePlaceId = selection?.id ?? pendingPlaceId;
-  const selectedPlace = useMemo(() => {
-    if (!activePlaceId) {
-      return null;
-    }
-    const isSelected = (place: AtlasPlaceView) => place.id === activePlaceId;
-    return places.find(isSelected) ?? dossierPlaces.find(isSelected) ?? selection;
-  }, [places, dossierPlaces, selection, activePlaceId]);
-  const mapPlaces = useMemo(
-    () => withSelectedPlace(places, selectedPlace),
-    [places, selectedPlace],
-  );
-  const visiblePinCount = visiblePlacesInViewport(places, viewport).length;
-  const unvisitedPlaces = visibleUnvisitedPlaces(places, viewport);
-  const highlightedPlaceIds = useMemo(
-    () => bulkDialog?.places.map((place) => place.id) ?? NO_IDS,
-    [bulkDialog],
-  );
-  const dossierOpen = viewState.regionLevel !== "" && viewState.regionCode.length > 0;
-  const overlayStyle = useMemo(
-    () =>
-      ({
-        ...OVERLAY_OFFSET_STYLE,
-        "--atlas-header-offset": `${headerOffset}px`,
-      }) as CSSProperties,
-    [headerOffset],
-  );
+interface AtlasTopBarProps {
+  headerRef: RefObject<HTMLElement | null>;
+  workspace: AtlasWorkspace;
+  health: ReturnType<typeof useAtlasHealth>;
+  statsQuery: ReturnType<typeof useAtlasStats>;
+  totalCount: number | undefined;
+  listFacets: readonly ListFacetView[];
+  categoryStats: readonly CategoryStatView[];
+  imports: ReturnType<typeof useImportActions>;
+  mutations: ReturnType<typeof useAtlasMutations>;
+}
 
-  const openBulkDialog = (dialog: Omit<BulkDialogState, "id">) =>
-    setBulkDialog((previous) => ({ ...dialog, id: (previous?.id ?? 0) + 1 }));
-
-  const updateSelectedPlace =
-    <T,>(updater: (place: AtlasPlaceView, result: T) => AtlasPlaceView) =>
-    (result: T) =>
-      setSelection((previous) => {
-        const base = previous ?? selectedPlace;
-        return base ? updater(base, result) : previous;
-      });
-
-  const mapOverlays = (overrides: Partial<MapOverlays> = {}): MapOverlays => ({
-    statsOpen: viewState.statsOpen,
-    dossierOpen,
-    placeDetailOpen: selectedPlace !== null,
-    topPadding: headerOffset,
-    ...overrides,
-  });
-
-  const focusPlace = (place: AtlasPlaceView) => {
-    setFocusedCity(null);
-    setPendingPlaceId(null);
-    setSelection(place);
-    mapRef.current?.flyTo(place, mapOverlays({ placeDetailOpen: true }));
-  };
-
-  const closeRegion = () =>
-    setViewState((previous) => ({ ...previous, regionLevel: "", regionCode: "" }));
-
-  const focusCity = (city: FocusedCity, targetZoom: number) => {
-    setSelection(null);
-    setPendingPlaceId(null);
-    closeRegion();
-    setFocusedCity(city);
-    mapRef.current?.flyTo(
-      { lng: city.lng, lat: city.lat },
-      mapOverlays({ dossierOpen: false, placeDetailOpen: false }),
-      targetZoom,
-    );
-  };
-
-  const revealHiddenPlace = (result: SearchResultView) => {
-    setFocusedCity(null);
-    setSelection(null);
-    setPendingPlaceId(result.id);
-    if (hasActiveFilters(viewState)) {
-      setViewState((previous) => clearAtlasFilters(previous));
-      notify(`Cleared filters to show ${result.label}`);
-    }
-    mapRef.current?.flyTo(
-      { lng: result.lng, lat: result.lat },
-      mapOverlays({ placeDetailOpen: true }),
-      result.zoom,
-    );
-  };
-
-  const fitRegion = (level: RegionLevel, code: string) => {
-    queryClient.fetchQuery(regionDossierQuery(level, code)).then(
-      ({ region }) =>
-        mapRef.current?.fitBounds(
-          region,
-          mapOverlays({ dossierOpen: true, placeDetailOpen: false }),
-        ),
-      () => undefined,
-    );
-  };
-
-  const fitInitialRegion = useEffectEvent(() => {
-    if (viewState.regionLevel !== "") {
-      fitRegion(viewState.regionLevel, viewState.regionCode);
-    }
-  });
-  useEffect(() => fitInitialRegion(), []);
-
-  const resetView = () => {
-    setSelection(null);
-    setPendingPlaceId(null);
-    setFocusedCity(null);
-    setAreaSelectMode(false);
-    closeRegion();
-    mapRef.current?.resetView();
-  };
-
-  const selectRegion = (level: RegionLevel, code: string) => {
-    setSelection(null);
-    setPendingPlaceId(null);
-    setFocusedCity(null);
-    setViewState((previous) => ({ ...previous, regionLevel: level, regionCode: code }));
-    fitRegion(level, code);
-  };
-
-  const selectOmniboxResult = useOmniboxSelection({
-    places: mapPlaces,
-    onSelectRegion: selectRegion,
-    onFocusPlace: focusPlace,
-    onFocusCity: focusCity,
-    onRevealHiddenPlace: revealHiddenPlace,
-  });
-
-  const selectPlaceById = (placeId: string) => {
-    const place = mapPlaces.find((candidate) => candidate.id === placeId);
-    if (place) {
-      focusPlace(place);
-    }
-  };
-
-  const fitFilteredPlaces = () => {
-    setFocusedCity(null);
-    fitPlacesOnMap(mapRef.current, places, mapOverlays());
-  };
-
-  const clearFilters = () => setViewState((previous) => clearAtlasFilters(previous));
-  const closeBulkDialog = () => setBulkDialog(null);
-
+function AtlasTopBar({
+  headerRef,
+  workspace,
+  health,
+  statsQuery,
+  totalCount,
+  listFacets,
+  categoryStats,
+  imports,
+  mutations,
+}: AtlasTopBarProps) {
+  const { viewState, setViewState } = workspace;
   return (
-    <main className="relative h-full w-full" style={overlayStyle}>
-      <AtlasMapView
-        ref={mapRef}
+    <header
+      ref={headerRef}
+      className="pointer-events-none fixed inset-x-0 top-3 z-30 flex flex-col items-center gap-1.5 px-4 sm:px-14"
+    >
+      <AtlasHealthPill
+        health={health.data}
+        isLoading={health.isLoading}
+        isError={health.isError}
         projection={viewState.projection}
-        basemap={offlineBasemap ? "offline" : viewState.basemap}
-        places={mapPlaces}
-        focusedCity={focusedCity}
-        countrySummaries={countrySummariesQuery.data ?? NO_REGIONS}
-        admin1Summaries={admin1SummariesQuery.data ?? NO_REGIONS}
-        selectedCountryCode={selectedCountryCode}
-        selectedRegionLevel={viewState.regionLevel}
-        selectedRegionCode={viewState.regionCode}
-        selectedPlaceId={selectedPlace?.id ?? null}
-        highlightedPlaceIds={highlightedPlaceIds}
-        areaSelectMode={areaSelectMode}
-        colorBy={viewState.colorBy}
-        lists={listFacets}
-        onSelectPlace={selectPlaceById}
-        onSelectRegion={selectRegion}
-        onViewportChange={setViewport}
-        onSelectAreaPlaces={(matched) => {
-          setAreaSelectMode(false);
-          openBulkDialog({
-            title: `Selected area (${matched.length} place${matched.length === 1 ? "" : "s"})`,
-            subtitle: "Review places inside the drawn area.",
-            places: matched,
-          });
-        }}
+        onProjectionChange={(projection) =>
+          setViewState((previous) => ({ ...previous, projection }))
+        }
+        basemap={viewState.basemap}
+        onBasemapChange={(basemap) => setViewState((previous) => ({ ...previous, basemap }))}
+        statsOpen={viewState.statsOpen}
+        mappedCount={statsQuery.data?.totalMappedPlaces}
+        onToggleStats={() =>
+          setViewState((previous) => ({ ...previous, statsOpen: !previous.statsOpen }))
+        }
+        onResetView={workspace.resetView}
+        extraActions={
+          <>
+            <button
+              type="button"
+              data-testid="select-area-button"
+              aria-pressed={workspace.areaSelectMode}
+              onClick={workspace.toggleAreaSelect}
+              className="atlas-pill aria-pressed:bg-atlas-accent-soft aria-pressed:text-atlas-accent"
+            >
+              <SquareDashed className="h-3.5 w-3.5" aria-hidden="true" />
+              Select area
+            </button>
+            <SyncImportsButton
+              isPending={imports.localImport.isPending}
+              onClick={() => imports.localImport.mutate()}
+            />
+          </>
+        }
       />
 
-      <BrandMarkButton onResetView={resetView} />
+      <div className="pointer-events-auto relative z-40 flex w-full justify-center">
+        <AtlasOmnibox onSelectResult={workspace.omniboxSelect} />
+      </div>
 
-      <AtlasHeaderChrome
-        headerRef={headerRef}
-        health={healthQuery}
+      <AtlasFilterBar
         viewState={viewState}
-        mappedCount={statsQuery.data?.totalMappedPlaces}
-        areaSelectMode={areaSelectMode}
-        isSyncPending={imports.localImport.isPending}
-        listFacets={listFacets}
-        categoryStats={statsQuery.data?.categories ?? NO_CATEGORY_STATS}
-        totalCount={placesQuery.data?.totalCount}
+        lists={listFacets}
+        categoryStats={categoryStats}
+        totalCount={totalCount}
         isSavingPreferences={mutations.isManagingLists}
-        onViewStateChange={setViewState}
-        onResetView={resetView}
-        onToggleAreaSelect={() => setAreaSelectMode((previous) => !previous)}
-        onSyncImports={() => imports.localImport.mutate()}
-        onSelectOmniboxResult={selectOmniboxResult}
+        onChange={setViewState}
         onUpdatePreference={mutations.updatePreference}
         onMergeList={(request) =>
           mutations.mergeList(request, () =>
@@ -810,69 +267,312 @@ function AtlasShell() {
         onDeleteList={(request) =>
           mutations.deleteList(request, () => {
             if (request.mode === "DELETE_PLACES") {
-              setSelection(null);
-              setPendingPlaceId(null);
+              workspace.clearFocus();
             }
             setViewState((previous) => removeListFilter(previous, request.listName));
           })
         }
-        onClearFilters={clearFilters}
-        onFitFiltered={fitFilteredPlaces}
-        onBulkEditFiltered={() =>
-          openBulkDialog({
-            title: `Filtered places (${places.length})`,
-            subtitle: "Update visit status or move matching places to a list.",
-            places: [...places],
+        onClear={workspace.clearFilters}
+        onFitFiltered={workspace.fitFilteredPlaces}
+        onBulkEditFiltered={workspace.bulkEditFiltered}
+      />
+    </header>
+  );
+}
+
+interface AtlasSidePanelsProps {
+  workspace: AtlasWorkspace;
+  statsQuery: ReturnType<typeof useAtlasStats>;
+  importStatus: ReturnType<typeof useImportStatus>["data"];
+  dossierQuery: ReturnType<typeof useRegionDossier>;
+  mutations: ReturnType<typeof useAtlasMutations>;
+  filteredPlaceCount: number;
+}
+
+function AtlasSidePanels({
+  workspace,
+  statsQuery,
+  importStatus,
+  dossierQuery,
+  mutations,
+  filteredPlaceCount,
+}: AtlasSidePanelsProps) {
+  const { viewState, setViewState } = workspace;
+  const dossierOpen = viewState.regionLevel !== "" && viewState.regionCode.length > 0;
+  return (
+    <>
+      {viewState.statsOpen && (
+        <TravelStatsPanel
+          stats={statsQuery.data}
+          isLoading={statsQuery.isLoading}
+          isError={statsQuery.isError}
+          onClose={() => setViewState((previous) => ({ ...previous, statsOpen: false }))}
+          onFilterCategory={(categories) =>
+            setViewState((previous) => ({ ...previous, categories }))
+          }
+          onSelectCountry={(countryCode) => workspace.selectRegion("COUNTRY", countryCode)}
+          importSlot={
+            <ImportStatusBadge
+              mappedCount={statsQuery.data?.totalMappedPlaces ?? 0}
+              status={importStatus}
+            />
+          }
+        />
+      )}
+
+      {dossierOpen && (
+        <RegionDossierDrawer
+          dossier={dossierQuery.data}
+          isLoading={dossierQuery.isLoading}
+          isError={dossierQuery.isError}
+          isMutating={mutations.isMutating}
+          activeFilterCount={hasActiveFilters(viewState) ? filteredPlaceCount : undefined}
+          onClearFilters={workspace.clearFilters}
+          onResetView={workspace.resetView}
+          onClose={workspace.closeRegion}
+          onSelectRegion={workspace.selectRegion}
+          onSelectPlace={workspace.focusPlace}
+          onToggleVisitStatus={mutations.updatePlace}
+          onOpenBulkVisit={(targetPlaces, title) =>
+            workspace.openBulkDialog({ title, places: targetPlaces })
+          }
+        />
+      )}
+    </>
+  );
+}
+
+interface AtlasFocusLayerProps {
+  workspace: AtlasWorkspace;
+  listFacets: readonly ListFacetView[];
+  visiblePinCount: number;
+  mutations: ReturnType<typeof useAtlasMutations>;
+}
+
+function AtlasFocusLayer({
+  workspace,
+  listFacets,
+  visiblePinCount,
+  mutations,
+}: AtlasFocusLayerProps) {
+  const { selectedPlace, focusedCity, viewState } = workspace;
+  if (selectedPlace) {
+    return (
+      <PlaceDetailCard
+        key={selectedPlace.id}
+        place={selectedPlace}
+        lists={listFacets}
+        isMutating={mutations.isMutating}
+        offsetForStats={viewState.statsOpen}
+        onClose={workspace.clearFocus}
+        onUpdateVisitStatus={(place, status) =>
+          mutations.updatePlace(place, status, workspace.applyFocusPatch(withVisitState))
+        }
+        onUpdateCategory={(place, nextCategory) =>
+          mutations.updateCategory(
+            place,
+            nextCategory,
+            workspace.applyFocusPatch(withCategoryState),
+          )
+        }
+        onUpdateNote={(place, personalNote) =>
+          mutations.updateNote(place, personalNote, workspace.applyFocusPatch(withNoteState))
+        }
+        onUpdateLists={(place, nextLists) =>
+          mutations.updatePlaceLists(place, nextLists, workspace.applyFocusPatch(withListsState))
+        }
+        onDeletePlace={(place) => mutations.deletePlace(place, workspace.clearFocus)}
+      />
+    );
+  }
+  if (!focusedCity) {
+    return null;
+  }
+  return (
+    <CityFocusPill
+      city={focusedCity}
+      visiblePinCount={visiblePinCount}
+      offsetForStats={viewState.statsOpen}
+      onOpenCountry={(countryCode) => workspace.selectRegion("COUNTRY", countryCode)}
+      onClose={workspace.clearCity}
+    />
+  );
+}
+
+interface AtlasBulkLayerProps {
+  workspace: AtlasWorkspace;
+  unvisitedPlaces: AtlasPlaceView[];
+  listFacets: readonly ListFacetView[];
+  mutations: ReturnType<typeof useAtlasMutations>;
+}
+
+function AtlasBulkLayer({
+  workspace,
+  unvisitedPlaces,
+  listFacets,
+  mutations,
+}: AtlasBulkLayerProps) {
+  const { toast, bulkDialog, viewState } = workspace;
+  const viewportBulkCount =
+    unvisitedPlaces.length > 0 && unvisitedPlaces.length <= VIEWPORT_BULK_MAX_PLACES
+      ? unvisitedPlaces.length
+      : 0;
+  return (
+    <>
+      <ViewportBulkPill
+        count={viewportBulkCount}
+        disabled={mutations.isMutating}
+        onMarkVisible={() =>
+          workspace.openBulkDialog({
+            title: "Mark visible places as visited",
+            places: unvisitedPlaces,
           })
         }
       />
 
-      <SidePanelsOverlay
-        statsOpen={viewState.statsOpen}
-        dossierOpen={dossierOpen}
+      {bulkDialog && (
+        <PlaceSelectionDialog
+          key={bulkDialog.id}
+          title={bulkDialog.title}
+          subtitle={bulkDialog.subtitle}
+          places={bulkDialog.places}
+          isSubmitting={mutations.isBulkUpdating}
+          onClose={workspace.closeBulkDialog}
+          onMarkVisited={(ids) => mutations.updatePlaces(ids, "VISITED", workspace.closeBulkDialog)}
+          onMarkUnvisited={(ids) =>
+            mutations.updatePlaces(ids, "UNVISITED", workspace.closeBulkDialog)
+          }
+          secondaryActions={(selectedPlaceIds) => (
+            <ListAssignActionBar
+              selectedPlaceIds={selectedPlaceIds}
+              lists={listFacets}
+              defaultSourceList={viewState.lists[0] ?? ""}
+              isSubmitting={mutations.isBulkUpdating}
+              onAssign={(request) => mutations.bulkAssign(request, workspace.closeBulkDialog)}
+            />
+          )}
+        />
+      )}
+
+      {toast && (
+        <UndoToast
+          message={toast.message}
+          canUndo={toast.snapshots.length > 0}
+          isRestoring={mutations.isRestoring}
+          onUndo={() => mutations.undo(toast.snapshots, workspace.dismissToast)}
+          onDismiss={workspace.dismissToast}
+        />
+      )}
+    </>
+  );
+}
+
+function AtlasShell() {
+  const mapRef = useRef<AtlasMapHandle>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const [viewState, setViewState, offlineBasemap] = useAtlasViewState();
+  const [viewport, setViewport] = useState<MapViewport | null>(null);
+  const headerOffset = useMeasuredHeaderOffset(headerRef);
+  const {
+    healthQuery,
+    placesQuery,
+    statsQuery,
+    countrySummariesQuery,
+    dossierQuery,
+    selectedCountryCode,
+    admin1SummariesQuery,
+    importStatusQuery,
+  } = useAtlasQueriesBundle(viewState);
+  const places = placesQuery.data?.places ?? NO_PLACES;
+  const dossierPlaces = dossierQuery.data?.places ?? NO_PLACES;
+  const workspace = useAtlasWorkspace({
+    mapRef,
+    viewState,
+    setViewState,
+    places,
+    dossierPlaces,
+    headerOffset,
+  });
+  const imports = useImportActions(workspace.notify);
+  const mutations = useAtlasMutations(workspace.notify);
+  const listFacets = useListFacetsForFiltering(statsQuery, setViewState);
+  const visiblePinCount = visiblePlacesInViewport(places, viewport).length;
+  const unvisitedPlaces = visibleUnvisitedPlaces(places, viewport);
+  const highlightedPlaceIds = useMemo(
+    () => workspace.bulkDialog?.places.map((place) => place.id) ?? NO_IDS,
+    [workspace.bulkDialog],
+  );
+  const dossierOpen = viewState.regionLevel !== "" && viewState.regionCode.length > 0;
+  const overlayStyle = useMemo(
+    () =>
+      ({
+        ...OVERLAY_OFFSET_STYLE,
+        "--atlas-header-offset": `${headerOffset}px`,
+      }) as CSSProperties,
+    [headerOffset],
+  );
+
+  return (
+    <main className="relative h-full w-full" style={overlayStyle}>
+      <AtlasMapView
+        ref={mapRef}
+        projection={viewState.projection}
+        basemap={offlineBasemap ? "offline" : viewState.basemap}
+        places={workspace.mapPlaces}
+        focusedCity={workspace.focusedCity}
+        countrySummaries={countrySummariesQuery.data ?? NO_REGIONS}
+        admin1Summaries={admin1SummariesQuery.data ?? NO_REGIONS}
+        selectedCountryCode={selectedCountryCode}
+        selectedRegionLevel={viewState.regionLevel}
+        selectedRegionCode={viewState.regionCode}
+        selectedPlaceId={workspace.selectedPlace?.id ?? null}
+        highlightedPlaceIds={highlightedPlaceIds}
+        areaSelectMode={workspace.areaSelectMode}
+        colorBy={viewState.colorBy}
+        lists={listFacets}
+        onSelectPlace={workspace.selectPlaceById}
+        onSelectRegion={workspace.selectRegion}
+        onViewportChange={setViewport}
+        onSelectAreaPlaces={workspace.selectAreaPlaces}
+      />
+
+      <BrandMarkButton onResetView={workspace.resetView} />
+
+      <AtlasTopBar
+        headerRef={headerRef}
+        workspace={workspace}
+        health={healthQuery}
+        statsQuery={statsQuery}
+        totalCount={placesQuery.data?.totalCount}
+        listFacets={listFacets}
+        categoryStats={statsQuery.data?.categories ?? NO_CATEGORY_STATS}
+        imports={imports}
+        mutations={mutations}
+      />
+
+      <AtlasSidePanels
+        workspace={workspace}
         statsQuery={statsQuery}
         importStatus={importStatusQuery.data}
         dossierQuery={dossierQuery}
         mutations={mutations}
-        activeFilterCount={hasActiveFilters(viewState) ? places.length : undefined}
-        onCloseStats={() => setViewState((previous) => ({ ...previous, statsOpen: false }))}
-        onFilterCategory={(categories) => setViewState((prev) => ({ ...prev, categories }))}
-        onClearFilters={clearFilters}
-        onResetView={resetView}
-        onCloseRegion={closeRegion}
-        onSelectRegion={selectRegion}
-        onSelectPlace={focusPlace}
-        onOpenBulkVisit={(targetPlaces, title) => openBulkDialog({ title, places: targetPlaces })}
+        filteredPlaceCount={places.length}
       />
 
-      <FocusDetailOverlay
-        selectedPlace={selectedPlace}
-        focusedCity={focusedCity}
-        visiblePinCount={visiblePinCount}
+      <AtlasFocusLayer
+        workspace={workspace}
         listFacets={listFacets}
-        statsOpen={viewState.statsOpen}
+        visiblePinCount={visiblePinCount}
         mutations={mutations}
-        onClosePlace={() => {
-          setSelection(null);
-          setPendingPlaceId(null);
-        }}
-        onUpdatePlace={updateSelectedPlace}
-        onOpenCountry={(countryCode) => selectRegion("COUNTRY", countryCode)}
-        onCloseCity={() => setFocusedCity(null)}
       />
 
       <MapLegend dossierOpen={dossierOpen} colorBy={viewState.colorBy} lists={listFacets} />
 
-      <BulkActionsOverlay
+      <AtlasBulkLayer
+        workspace={workspace}
         unvisitedPlaces={unvisitedPlaces}
-        bulkDialog={bulkDialog}
-        toast={toast}
         listFacets={listFacets}
-        defaultSourceList={viewState.lists[0] ?? ""}
         mutations={mutations}
-        onOpenBulkDialog={openBulkDialog}
-        onCloseBulkDialog={closeBulkDialog}
-        onDismissToast={() => setToast(null)}
       />
     </main>
   );
