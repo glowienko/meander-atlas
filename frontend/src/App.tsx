@@ -344,7 +344,7 @@ function FocusDetailOverlay({
   if (selectedPlace) {
     return (
       <PlaceDetailCard
-        key={`${selectedPlace.id}:${selectedPlace.personalNote ?? ""}`}
+        key={selectedPlace.id}
         place={selectedPlace}
         lists={listFacets}
         isMutating={mutations.isMutating}

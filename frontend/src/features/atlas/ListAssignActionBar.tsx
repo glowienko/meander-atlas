@@ -1,11 +1,8 @@
 import { FolderPlus } from "lucide-react";
 import { useState } from "react";
-import type {
-  BulkAssignListRequest,
-  ListAssignMode,
-  ListFacetView,
-  ListKind,
-} from "../../api/client";
+import type { BulkAssignListRequest, ListAssignMode, ListFacetView } from "../../api/client";
+import { ListTargetNewNameInput, ListTargetPicker, useListTargetPicker } from "./ListTargetPicker";
+import { SegmentedToggle, type SegmentedToggleOption } from "./SegmentedToggle";
 
 interface ListAssignActionBarProps {
   selectedPlaceIds: string[];
@@ -15,73 +12,10 @@ interface ListAssignActionBarProps {
   onAssign: (request: BulkAssignListRequest) => void;
 }
 
-export const CREATE_NEW_LIST_SENTINEL = "__CREATE_NEW__";
-const FACET_SEPARATOR = "\u0000";
-
-function encodeListFacet(facet: ListFacetView): string {
-  return `${facet.listName}${FACET_SEPARATOR}${facet.listKind}`;
-}
-
-export function resolveSelectedListTarget(
-  selectedOption: string,
-  newListName: string,
-): { listName: string; listKind: ListKind } {
-  if (selectedOption === CREATE_NEW_LIST_SENTINEL) {
-    return { listName: newListName.trim(), listKind: "CUSTOM" };
-  }
-  const [listName = "", rawKind] = selectedOption.split(FACET_SEPARATOR);
-  return {
-    listName,
-    listKind: (rawKind as ListKind | undefined) ?? "CUSTOM",
-  };
-}
-
-export function useEditableLists(lists: readonly ListFacetView[]) {
-  return { editableLists: lists.filter((facet) => facet.listKind !== "REVIEW") };
-}
-
-interface ListTargetSelectProps {
-  editableLists: readonly ListFacetView[];
-  showCounts?: boolean;
-  value: string;
-  disabled: boolean;
-  testId: string;
-  ariaLabel: string;
-  createLabel: string;
-  className: string;
-  onChange: (value: string) => void;
-}
-
-export function ListTargetSelect({
-  editableLists,
-  showCounts = false,
-  value,
-  disabled,
-  testId,
-  ariaLabel,
-  createLabel,
-  className,
-  onChange,
-}: ListTargetSelectProps) {
-  return (
-    <select
-      data-testid={testId}
-      aria-label={ariaLabel}
-      disabled={disabled}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className={className}
-    >
-      <option value={CREATE_NEW_LIST_SENTINEL}>{createLabel}</option>
-      {editableLists.map((facet) => (
-        <option key={facet.listName} value={encodeListFacet(facet)}>
-          {facet.listName}
-          {showCounts ? ` (${facet.placeCount})` : ""}
-        </option>
-      ))}
-    </select>
-  );
-}
+const MODE_OPTIONS: readonly SegmentedToggleOption<ListAssignMode>[] = [
+  { value: "ADD", label: "Add", testId: "bulk-list-mode-add" },
+  { value: "MOVE", label: "Move", testId: "bulk-list-mode-move" },
+];
 
 export function ListAssignActionBar({
   selectedPlaceIds,
@@ -90,14 +24,10 @@ export function ListAssignActionBar({
   isSubmitting,
   onAssign,
 }: ListAssignActionBarProps) {
-  const { editableLists } = useEditableLists(lists);
-  const [selectedOption, setSelectedOption] = useState(CREATE_NEW_LIST_SENTINEL);
-  const [newListName, setNewListName] = useState("");
+  const picker = useListTargetPicker(lists, "+ Create new list...");
   const [mode, setMode] = useState<ListAssignMode>("ADD");
-
-  const creatingNew = selectedOption === CREATE_NEW_LIST_SENTINEL;
-  const target = resolveSelectedListTarget(selectedOption, newListName);
-  const canSubmit = !isSubmitting && selectedPlaceIds.length > 0 && target.listName.length > 0;
+  const canSubmit =
+    !isSubmitting && selectedPlaceIds.length > 0 && picker.target.listName.length > 0;
 
   const handleApply = () => {
     if (!canSubmit) {
@@ -105,8 +35,8 @@ export function ListAssignActionBar({
     }
     onAssign({
       placeIds: selectedPlaceIds,
-      targetListName: target.listName,
-      listKind: target.listKind,
+      targetListName: picker.target.listName,
+      listKind: picker.target.listKind,
       mode,
       sourceListName:
         mode === "MOVE" && defaultSourceList && defaultSourceList.length > 0
@@ -122,51 +52,38 @@ export function ListAssignActionBar({
           <FolderPlus className="h-3.5 w-3.5 text-atlas-accent" aria-hidden="true" />
           Organize in list
         </span>
-        <fieldset
-          aria-label="List assignment mode"
+        <SegmentedToggle
+          ariaLabel="List assignment mode"
+          value={mode}
+          options={MODE_OPTIONS}
+          onChange={setMode}
           className="inline-flex rounded-full border border-atlas-border bg-white/80 p-0.5"
-        >
-          {(["ADD", "MOVE"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              data-testid={option === "ADD" ? "bulk-list-mode-add" : "bulk-list-mode-move"}
-              aria-pressed={mode === option}
-              onClick={() => setMode(option)}
-              className={`rounded-full px-2.5 py-0.5 font-medium transition-colors ${
-                mode === option
-                  ? "bg-atlas-accent text-white"
-                  : "text-atlas-muted hover:text-atlas-ink"
-              }`}
-            >
-              {option === "ADD" ? "Add" : "Move"}
-            </button>
-          ))}
-        </fieldset>
+          buttonClassName={(pressed) =>
+            `rounded-full px-2.5 py-0.5 font-medium transition-colors ${
+              pressed ? "bg-atlas-accent text-white" : "text-atlas-muted hover:text-atlas-ink"
+            }`
+          }
+        />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ListTargetSelect
-          editableLists={editableLists}
-          showCounts={true}
-          value={selectedOption}
+        <ListTargetPicker
+          picker={picker}
           disabled={isSubmitting}
+          createLabel="+ Create new list..."
+          showCounts={true}
           testId="bulk-list-select"
           ariaLabel="Target list"
-          createLabel="+ Create new list..."
           className="h-8 min-w-36 flex-1 cursor-pointer rounded-full border border-atlas-border bg-white/90 px-3 text-[12px] text-atlas-ink outline-none focus:border-atlas-accent"
-          onChange={setSelectedOption}
         />
 
-        {creatingNew && (
-          <input
-            type="text"
-            data-testid="bulk-list-new-name"
-            aria-label="New list name"
-            placeholder="New list name..."
+        {picker.creatingNew && (
+          <ListTargetNewNameInput
+            picker={picker}
             disabled={isSubmitting}
-            value={newListName}
-            onChange={(event) => setNewListName(event.target.value)}
+            testId="bulk-list-new-name"
+            ariaLabel="New list name"
+            placeholder="New list name..."
             className="h-8 min-w-36 flex-1 rounded-full border border-atlas-border bg-white/90 px-3 text-[12px] text-atlas-ink outline-none focus:border-atlas-accent"
           />
         )}

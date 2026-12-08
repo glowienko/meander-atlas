@@ -191,6 +191,205 @@ function PlaceCardFooter({
   );
 }
 
+function PlacePhotoBanner({ place }: { place: AtlasPlaceView }) {
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+  const safePhotoUrl =
+    place.photoUrl && /^https:\/\//i.test(place.photoUrl) && failedPhotoUrl !== place.photoUrl
+      ? place.photoUrl
+      : null;
+  if (!safePhotoUrl) {
+    return null;
+  }
+  const isWikimediaPhoto = /^https:\/\/upload\.wikimedia\.org\//i.test(safePhotoUrl);
+  return (
+    <div
+      data-testid="place-photo-banner"
+      className="relative h-36 w-full overflow-hidden bg-black/5"
+    >
+      <img
+        src={safePhotoUrl}
+        alt={place.canonicalName}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailedPhotoUrl(safePhotoUrl)}
+        className="h-full w-full object-cover"
+      />
+      {isWikimediaPhoto && (
+        <span className="absolute right-2 bottom-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+          Wikimedia
+        </span>
+      )}
+    </div>
+  );
+}
+
+function PlaceCardHeader({
+  place,
+  isApproxLocation,
+  locationSummary,
+  onClose,
+}: {
+  place: AtlasPlaceView;
+  isApproxLocation: boolean;
+  locationSummary: string;
+  onClose: () => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <div className="min-w-0">
+        <h3 className="font-editorial text-lg font-semibold leading-snug">{place.canonicalName}</h3>
+        <p className="mt-0.5 text-[13px] text-atlas-muted">{locationSummary}</p>
+        {isApproxLocation && (
+          <span
+            data-testid="place-approx-location-badge"
+            className="mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+            style={{
+              borderColor: withAlpha(STATUS_COLORS.UNVISITED, 0.35),
+              backgroundColor: withAlpha(STATUS_COLORS.UNVISITED, 0.08),
+              color: "#9a4a20",
+            }}
+          >
+            <Compass className="h-3 w-3" aria-hidden="true" />
+            Approximate location
+          </span>
+        )}
+      </div>
+
+      <button
+        type="button"
+        aria-label="Close place details"
+        onClick={onClose}
+        className="atlas-icon-button"
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+function PlaceReviewBlock({ place }: { place: AtlasPlaceView }) {
+  const reviewMemberships = place.memberships.filter(
+    (membership) => membership.listKind === "REVIEW",
+  );
+  if (reviewMemberships.length === 0) {
+    return null;
+  }
+  return (
+    <section
+      data-testid="place-review-block"
+      aria-label="Moje opinie z Google Maps o tym miejscu"
+      className="mt-3 rounded-2xl border border-atlas-accent/25 bg-atlas-accent-soft/60 px-3.5 py-3"
+    >
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-atlas-accent uppercase">
+        <Star className="h-3 w-3" aria-hidden="true" />
+        Moje opinie z Google Maps o tym miejscu
+      </p>
+      {reviewMemberships.map((membership) => (
+        <blockquote key={membership.listName} className="mt-1.5">
+          <Quote className="h-3.5 w-3.5 text-atlas-accent/50" aria-hidden="true" />
+          <p
+            data-testid="place-review-quote"
+            className="mt-1 font-editorial text-[15px] leading-relaxed text-atlas-ink"
+          >
+            <span aria-hidden="true" className="text-atlas-accent/60">
+              “
+            </span>
+            {membership.note?.trim() || "Ten eksport nie zawiera tekstu opinii."}
+            <span aria-hidden="true" className="text-atlas-accent/60">
+              ”
+            </span>
+          </p>
+        </blockquote>
+      ))}
+    </section>
+  );
+}
+
+function PlaceCategoryPicker({
+  place,
+  isMutating,
+  onUpdateCategory,
+}: {
+  place: AtlasPlaceView;
+  isMutating: boolean;
+  onUpdateCategory: (place: AtlasPlaceView, nextCategory: PlaceCategory) => void;
+}) {
+  return (
+    <div className="mt-2 flex items-center gap-2 text-[12px] text-atlas-muted">
+      <label htmlFor="place-category-select" className="shrink-0 font-medium">
+        Category
+      </label>
+      <select
+        id="place-category-select"
+        data-testid="place-category-select"
+        aria-label="Place category"
+        disabled={isMutating}
+        value={place.category}
+        onChange={(event) => onUpdateCategory(place, event.target.value as PlaceCategory)}
+        className="h-7 min-w-0 flex-1 cursor-pointer rounded-full border border-atlas-border bg-white/80 px-2.5 text-[12px] text-atlas-ink outline-none focus:border-atlas-accent disabled:opacity-50"
+      >
+        {CATEGORY_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {place.subcategory && <span className="truncate">{place.subcategory}</span>}
+      {place.categorySource === "MANUAL" && (
+        <span
+          data-testid="place-category-manual-badge"
+          className="shrink-0 rounded-full bg-atlas-accent-soft px-2 py-0.5 text-[10px] font-medium text-atlas-accent"
+        >
+          Manual
+        </span>
+      )}
+    </div>
+  );
+}
+
+function PlaceNoteEditor({
+  place,
+  isMutating,
+  onUpdateNote,
+}: {
+  place: AtlasPlaceView;
+  isMutating: boolean;
+  onUpdateNote: (place: AtlasPlaceView, personalNote: string) => void;
+}) {
+  const [noteDraft, setNoteDraft] = useState(place.personalNote ?? "");
+  return (
+    <div className="mt-3 border-t border-atlas-border pt-2.5">
+      <label htmlFor="place-personal-note" className="text-[12px] font-medium text-atlas-muted">
+        Personal note
+      </label>
+      <textarea
+        id="place-personal-note"
+        data-testid="place-note-input"
+        aria-label="Personal note"
+        rows={3}
+        maxLength={2000}
+        disabled={isMutating}
+        value={noteDraft}
+        onChange={(event) => setNoteDraft(event.target.value)}
+        placeholder="Add a memory, tip, or reminder..."
+        className="mt-1 w-full resize-none rounded-xl border border-atlas-border bg-white/80 px-2.5 py-2 text-[13px] text-atlas-ink outline-none focus:border-atlas-accent disabled:opacity-50"
+      />
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <span className="text-[11px] tabular-nums text-atlas-muted">{noteDraft.length}/2000</span>
+        <button
+          type="button"
+          data-testid="place-note-save-button"
+          disabled={isMutating || noteDraft.trim() === (place.personalNote ?? "")}
+          onClick={() => onUpdateNote(place, noteDraft)}
+          className="atlas-pill h-7 bg-white/80 px-2.5 text-[12px]"
+        >
+          Save note
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function PlaceDetailCard({
   place,
   lists,
@@ -203,23 +402,11 @@ export function PlaceDetailCard({
   onUpdateLists,
   onDeletePlace,
 }: PlaceDetailCardProps) {
-  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
-  const [noteDraft, setNoteDraft] = useState(place.personalNote ?? "");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const safeExternalUrl = place.memberships.find(
     (m) => m.sourceUrl && /^https?:\/\//i.test(m.sourceUrl),
   )?.sourceUrl;
-  const safePhotoUrl =
-    place.photoUrl && /^https:\/\//i.test(place.photoUrl) && failedPhotoUrl !== place.photoUrl
-      ? place.photoUrl
-      : null;
-  const isWikimediaPhoto =
-    safePhotoUrl !== null && /^https:\/\/upload\.wikimedia\.org\//i.test(safePhotoUrl);
   const isApproxLocation = place.coordSource === "TAKEOUT_S2_APPROX";
-  const reviewMemberships = place.memberships.filter(
-    (membership) => membership.listKind === "REVIEW",
-  );
-
   const locationSummary =
     [place.cityName, place.admin1Name, place.countryCode].filter(Boolean).join(" · ") ||
     `${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}`;
@@ -233,59 +420,15 @@ export function PlaceDetailCard({
         offsetForStats ? "md:left-(--atlas-stats-offset)" : ""
       }`}
     >
-      {safePhotoUrl && (
-        <div
-          data-testid="place-photo-banner"
-          className="relative h-36 w-full overflow-hidden bg-black/5"
-        >
-          <img
-            src={safePhotoUrl}
-            alt={place.canonicalName}
-            loading="lazy"
-            decoding="async"
-            onError={() => setFailedPhotoUrl(safePhotoUrl)}
-            className="h-full w-full object-cover"
-          />
-          {isWikimediaPhoto && (
-            <span className="absolute right-2 bottom-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
-              Wikimedia
-            </span>
-          )}
-        </div>
-      )}
+      <PlacePhotoBanner place={place} />
 
       <div className="p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h3 className="font-editorial text-lg font-semibold leading-snug">
-              {place.canonicalName}
-            </h3>
-            <p className="mt-0.5 text-[13px] text-atlas-muted">{locationSummary}</p>
-            {isApproxLocation && (
-              <span
-                data-testid="place-approx-location-badge"
-                className="mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
-                style={{
-                  borderColor: withAlpha(STATUS_COLORS.UNVISITED, 0.35),
-                  backgroundColor: withAlpha(STATUS_COLORS.UNVISITED, 0.08),
-                  color: "#9a4a20",
-                }}
-              >
-                <Compass className="h-3 w-3" aria-hidden="true" />
-                Approximate location
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            aria-label="Close place details"
-            onClick={onClose}
-            className="atlas-icon-button"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+        <PlaceCardHeader
+          place={place}
+          isApproxLocation={isApproxLocation}
+          locationSummary={locationSummary}
+          onClose={onClose}
+        />
 
         <p className="mt-2 text-[13px] font-medium tabular-nums text-atlas-ink">
           <span data-testid="place-visit-status" className="text-atlas-accent">
@@ -307,65 +450,13 @@ export function PlaceDetailCard({
           )}
         </p>
 
-        {reviewMemberships.length > 0 && (
-          <section
-            data-testid="place-review-block"
-            aria-label="Moje opinie z Google Maps o tym miejscu"
-            className="mt-3 rounded-2xl border border-atlas-accent/25 bg-atlas-accent-soft/60 px-3.5 py-3"
-          >
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-atlas-accent uppercase">
-              <Star className="h-3 w-3" aria-hidden="true" />
-              Moje opinie z Google Maps o tym miejscu
-            </p>
-            {reviewMemberships.map((membership) => (
-              <blockquote key={membership.listName} className="mt-1.5">
-                <Quote className="h-3.5 w-3.5 text-atlas-accent/50" aria-hidden="true" />
-                <p
-                  data-testid="place-review-quote"
-                  className="mt-1 font-editorial text-[15px] leading-relaxed text-atlas-ink"
-                >
-                  <span aria-hidden="true" className="text-atlas-accent/60">
-                    “
-                  </span>
-                  {membership.note?.trim() || "Ten eksport nie zawiera tekstu opinii."}
-                  <span aria-hidden="true" className="text-atlas-accent/60">
-                    ”
-                  </span>
-                </p>
-              </blockquote>
-            ))}
-          </section>
-        )}
+        <PlaceReviewBlock place={place} />
 
-        <div className="mt-2 flex items-center gap-2 text-[12px] text-atlas-muted">
-          <label htmlFor="place-category-select" className="shrink-0 font-medium">
-            Category
-          </label>
-          <select
-            id="place-category-select"
-            data-testid="place-category-select"
-            aria-label="Place category"
-            disabled={isMutating}
-            value={place.category}
-            onChange={(event) => onUpdateCategory(place, event.target.value as PlaceCategory)}
-            className="h-7 min-w-0 flex-1 cursor-pointer rounded-full border border-atlas-border bg-white/80 px-2.5 text-[12px] text-atlas-ink outline-none focus:border-atlas-accent disabled:opacity-50"
-          >
-            {CATEGORY_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {place.subcategory && <span className="truncate">{place.subcategory}</span>}
-          {place.categorySource === "MANUAL" && (
-            <span
-              data-testid="place-category-manual-badge"
-              className="shrink-0 rounded-full bg-atlas-accent-soft px-2 py-0.5 text-[10px] font-medium text-atlas-accent"
-            >
-              Manual
-            </span>
-          )}
-        </div>
+        <PlaceCategoryPicker
+          place={place}
+          isMutating={isMutating}
+          onUpdateCategory={onUpdateCategory}
+        />
 
         {visitDates && (
           <p
@@ -376,37 +467,12 @@ export function PlaceDetailCard({
           </p>
         )}
 
-        <div className="mt-3 border-t border-atlas-border pt-2.5">
-          <label htmlFor="place-personal-note" className="text-[12px] font-medium text-atlas-muted">
-            Personal note
-          </label>
-          <textarea
-            id="place-personal-note"
-            data-testid="place-note-input"
-            aria-label="Personal note"
-            rows={3}
-            maxLength={2000}
-            disabled={isMutating}
-            value={noteDraft}
-            onChange={(event) => setNoteDraft(event.target.value)}
-            placeholder="Add a memory, tip, or reminder..."
-            className="mt-1 w-full resize-none rounded-xl border border-atlas-border bg-white/80 px-2.5 py-2 text-[13px] text-atlas-ink outline-none focus:border-atlas-accent disabled:opacity-50"
-          />
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <span className="text-[11px] tabular-nums text-atlas-muted">
-              {noteDraft.length}/2000
-            </span>
-            <button
-              type="button"
-              data-testid="place-note-save-button"
-              disabled={isMutating || noteDraft.trim() === (place.personalNote ?? "")}
-              onClick={() => onUpdateNote(place, noteDraft)}
-              className="atlas-pill h-7 bg-white/80 px-2.5 text-[12px]"
-            >
-              Save note
-            </button>
-          </div>
-        </div>
+        <PlaceNoteEditor
+          key={place.personalNote ?? ""}
+          place={place}
+          isMutating={isMutating}
+          onUpdateNote={onUpdateNote}
+        />
 
         <PlaceListEditor
           place={place}

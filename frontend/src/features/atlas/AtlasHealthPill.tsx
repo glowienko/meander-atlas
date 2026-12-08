@@ -1,6 +1,7 @@
-import { BarChart3, Globe, Home, type LucideIcon, Map as MapIcon } from "lucide-react";
+import { BarChart3, Globe, Home, Map as MapIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AtlasHealthView } from "../../api/client";
+import { SegmentedToggle, type SegmentedToggleOption } from "./SegmentedToggle";
 import type { AtlasBasemap, AtlasProjection } from "./viewState";
 
 interface AtlasHealthPillProps {
@@ -18,53 +19,20 @@ interface AtlasHealthPillProps {
   extraActions?: ReactNode;
 }
 
-interface ToggleOption<T extends string> {
-  value: T;
-  label: string;
-  Icon?: LucideIcon;
-}
-
-const PROJECTION_OPTIONS: readonly ToggleOption<AtlasProjection>[] = [
+const PROJECTION_OPTIONS: readonly SegmentedToggleOption<AtlasProjection>[] = [
   { value: "globe", label: "Globe", Icon: Globe },
   { value: "mercator", label: "2D Map", Icon: MapIcon },
 ];
 
-const BASEMAP_OPTIONS: readonly ToggleOption<AtlasBasemap>[] = [
+const BASEMAP_OPTIONS: readonly SegmentedToggleOption<AtlasBasemap>[] = [
   { value: "atlas", label: "Atlas" },
   { value: "street", label: "Street" },
 ];
 
-function SegmentedToggle<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly ToggleOption<T>[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <fieldset
-      className="m-0 flex items-center rounded-full border border-atlas-border p-0.5 text-[13px]"
-      aria-label={label}
-    >
-      {options.map(({ value: optionValue, label: optionLabel, Icon }) => (
-        <button
-          key={optionValue}
-          type="button"
-          onClick={() => onChange(optionValue)}
-          aria-pressed={value === optionValue}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 font-medium text-atlas-muted transition-colors aria-pressed:bg-atlas-accent-soft aria-pressed:text-atlas-accent"
-        >
-          {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
-          {optionLabel}
-        </button>
-      ))}
-    </fieldset>
-  );
-}
+const TOGGLE_CLASS =
+  "m-0 flex items-center rounded-full border border-atlas-border p-0.5 text-[13px]";
+const TOGGLE_BUTTON_CLASS =
+  "inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 font-medium text-atlas-muted transition-colors aria-pressed:bg-atlas-accent-soft aria-pressed:text-atlas-accent";
 
 export function AtlasHealthPill({
   health,
@@ -127,16 +95,20 @@ export function AtlasHealthPill({
       </div>
 
       <SegmentedToggle
-        label="Map projection"
+        ariaLabel="Map projection"
         value={projection}
         options={PROJECTION_OPTIONS}
         onChange={onProjectionChange}
+        className={TOGGLE_CLASS}
+        buttonClassName={() => TOGGLE_BUTTON_CLASS}
       />
       <SegmentedToggle
-        label="Map basemap"
+        ariaLabel="Map basemap"
         value={basemap}
         options={BASEMAP_OPTIONS}
         onChange={onBasemapChange}
+        className={TOGGLE_CLASS}
+        buttonClassName={() => TOGGLE_BUTTON_CLASS}
       />
 
       <button
