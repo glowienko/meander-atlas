@@ -1,10 +1,17 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  type UseMutationResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   type AtlasFilterParams,
   type AtlasPlaceView,
   type BulkAssignListRequest,
   type DeleteListRequest,
   deletePlace,
+  fetchAtlasHealth,
   fetchAtlasPlaces,
   fetchAtlasStats,
   fetchRegionDossier,
@@ -29,7 +36,6 @@ import {
   putListPreference,
   putPlaceLists,
   type RegionLevel,
-  type SearchResultView,
   type VisitStateSnapshotView,
   type VisitStatus,
 } from "../../api/client";
@@ -83,13 +89,12 @@ export function useRegionDossier(level: RegionLevel | "", code: string) {
   });
 }
 
-export function useUpdateListPreference() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (request: ListPreferenceRequest) => putListPreference(request),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
-    },
+export function useAtlasHealth() {
+  return useQuery({
+    queryKey: ["atlas", "health"],
+    queryFn: fetchAtlasHealth,
+    retry: 1,
+    staleTime: 30_000,
   });
 }
 
@@ -112,245 +117,170 @@ export function useUnifiedSearch(query: string) {
   });
 }
 
-export function omniboxResultGroups(results: readonly SearchResultView[]) {
-  const kinds = [...new Set(results.map((result) => result.kind))];
-  return kinds.map((kind) => ({
-    kind,
-    entries: results.filter((result) => result.kind === kind),
-  }));
+type NotifyVisitChange = (message: string, snapshots?: readonly VisitStateSnapshotView[]) => void;
+
+type AtlasInvalidation = "success" | "settled";
+
+function useAtlasMutation<TData, TVars>(
+  mutationFn: (variables: TVars) => Promise<TData>,
+  invalidateOn: AtlasInvalidation = "success",
+) {
+  const queryClient = useQueryClient();
+  const invalidateAtlas = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["atlas"] });
+  };
+  return useMutation({
+    mutationFn,
+    ...(invalidateOn === "settled"
+      ? { onSettled: invalidateAtlas }
+      : { onSuccess: invalidateAtlas }),
+  });
 }
 
 function useUpdatePlaceVisitStatus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ placeId, status }: { placeId: string; status: VisitStatus }) =>
-      patchPlaceVisitStatus(placeId, status),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
-    },
-  });
+  return useAtlasMutation(({ placeId, status }: { placeId: string; status: VisitStatus }) =>
+    patchPlaceVisitStatus(placeId, status),
+  );
 }
 
 function useUpdatePlaceCategory() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ placeId, category }: { placeId: string; category: PlaceCategory }) =>
-      patchPlaceCategory(placeId, category),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
-    },
-  });
+  return useAtlasMutation(({ placeId, category }: { placeId: string; category: PlaceCategory }) =>
+    patchPlaceCategory(placeId, category),
+  );
 }
 
 export function useUpdatePlaceNote() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ placeId, personalNote }: { placeId: string; personalNote: string }) =>
-      patchPlaceNote(placeId, personalNote),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
-    },
-  });
+  return useAtlasMutation(({ placeId, personalNote }: { placeId: string; personalNote: string }) =>
+    patchPlaceNote(placeId, personalNote),
+  );
 }
 
 export function useBulkUpdateVisitStatus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ placeIds, targetStatus }: { placeIds: string[]; targetStatus: VisitStatus }) =>
+  return useAtlasMutation(
+    ({ placeIds, targetStatus }: { placeIds: string[]; targetStatus: VisitStatus }) =>
       patchBulkVisitStatus(placeIds, targetStatus),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
-    },
-  });
+    "settled",
+  );
 }
 
 export function useRestoreVisitStates() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (snapshots: readonly VisitStateSnapshotView[]) => postRestoreVisitStates(snapshots),
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
-    },
-  });
+  return useAtlasMutation(
+    (snapshots: readonly VisitStateSnapshotView[]) => postRestoreVisitStates(snapshots),
+    "settled",
+  );
 }
-
-type NotifyVisitChange = (message: string, snapshots?: readonly VisitStateSnapshotView[]) => void;
 
 function visitLabel(status: VisitStatus): string {
   return status === "VISITED" ? "visited" : "unvisited";
 }
 
+function plural(count: number | undefined): string {
+  return count === 1 ? "" : "s";
+}
+
+function patchPlace(
+  place: AtlasPlaceView,
+  placeId: string,
+  patch: Partial<AtlasPlaceView>,
+): AtlasPlaceView {
+  return place.id === placeId ? { ...place, ...patch } : place;
+}
+
 export function withVisitState(place: AtlasPlaceView, state: PlaceVisitStateView): AtlasPlaceView {
-  return place.id === state.placeId
-    ? {
-        ...place,
-        visitStatus: state.status,
-        visitSource: state.source,
-        visitCount: state.visitCount,
-        firstVisitedAt: state.firstVisitedAt,
-        lastVisitedAt: state.lastVisitedAt,
-      }
-    : place;
+  return patchPlace(place, state.placeId, {
+    visitStatus: state.status,
+    visitSource: state.source,
+    visitCount: state.visitCount,
+    firstVisitedAt: state.firstVisitedAt,
+    lastVisitedAt: state.lastVisitedAt,
+  });
 }
 
 export function withCategoryState(
   place: AtlasPlaceView,
   state: PlaceCategoryStateView,
 ): AtlasPlaceView {
-  return place.id === state.placeId
-    ? {
-        ...place,
-        category: state.category,
-        subcategory: state.subcategory,
-        categorySource: state.categorySource,
-      }
-    : place;
+  return patchPlace(place, state.placeId, {
+    category: state.category,
+    subcategory: state.subcategory,
+    categorySource: state.categorySource,
+  });
 }
 
 export function withNoteState(place: AtlasPlaceView, state: PlaceNoteStateView): AtlasPlaceView {
-  return place.id === state.placeId ? { ...place, personalNote: state.personalNote } : place;
+  return patchPlace(place, state.placeId, { personalNote: state.personalNote });
 }
 
 export function withListsState(place: AtlasPlaceView, state: PlaceListsStateView): AtlasPlaceView {
-  return place.id === state.placeId
-    ? {
-        ...place,
-        derivedRole: state.derivedRole,
-        memberships: state.memberships,
+  return patchPlace(place, state.placeId, {
+    derivedRole: state.derivedRole,
+    memberships: state.memberships,
+  });
+}
+
+interface AtlasActionPlan<TData> {
+  onDone?: (result: TData) => void;
+  message?: (result: TData) => string;
+  undoSnapshots?: (result: TData) => readonly VisitStateSnapshotView[];
+  failure: string;
+  after?: () => void;
+}
+
+function runAtlasAction<TData, TVars>(
+  mutation: UseMutationResult<TData, Error, TVars>,
+  notify: NotifyVisitChange,
+  variables: TVars,
+  plan: AtlasActionPlan<TData>,
+): void {
+  mutation.mutate(variables, {
+    onSuccess: (result) => {
+      plan.onDone?.(result);
+      if (plan.message) {
+        notify(plan.message(result), plan.undoSnapshots?.(result));
       }
-    : place;
+    },
+    onError: () => notify(plan.failure),
+    onSettled: plan.after,
+  });
 }
 
-export function useListActions(notify: NotifyVisitChange) {
-  const queryClient = useQueryClient();
-  const invalidateAtlas = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["atlas"] });
-  };
-  const bulkAssignMutation = useMutation({
-    mutationFn: (request: BulkAssignListRequest) => postBulkAssignList(request),
-    onSettled: invalidateAtlas,
-  });
-  const updateSingleMutation = useMutation({
-    mutationFn: ({
-      placeId,
-      lists,
-    }: {
-      placeId: string;
-      lists: readonly PlaceListEntryRequest[];
-    }) => putPlaceLists(placeId, lists),
-    onSuccess: invalidateAtlas,
-  });
-  const mergeMutation = useMutation({
-    mutationFn: (request: MergeListRequest) => postMergeList(request),
-    onSuccess: invalidateAtlas,
-  });
-  const deleteListMutation = useMutation({
-    mutationFn: (request: DeleteListRequest) => postDeleteList(request),
-    onSuccess: invalidateAtlas,
-  });
-  return {
-    isMutating:
-      bulkAssignMutation.isPending ||
-      updateSingleMutation.isPending ||
-      mergeMutation.isPending ||
-      deleteListMutation.isPending,
-    isBulkAssigning: bulkAssignMutation.isPending,
-    isManagingLists: mergeMutation.isPending || deleteListMutation.isPending,
-    bulkAssign: (request: BulkAssignListRequest, onSettled: () => void) =>
-      bulkAssignMutation.mutate(request, {
-        onSuccess: (result) => {
-          const verb = request.mode === "MOVE" ? "Moved" : "Added";
-          notify(
-            `${verb} ${result.assignedCount} place${result.assignedCount === 1 ? "" : "s"} to ${result.targetListName}`,
-          );
-        },
-        onError: () => notify("Could not update list memberships"),
-        onSettled,
-      }),
-    updatePlaceLists: (
-      place: AtlasPlaceView,
-      lists: readonly PlaceListEntryRequest[],
-      onUpdated: (result: PlaceListsStateView) => void = () => undefined,
-    ) =>
-      updateSingleMutation.mutate(
-        { placeId: place.id, lists },
-        {
-          onSuccess: (result) => {
-            onUpdated(result);
-            notify(`Updated lists for ${place.canonicalName}`);
-          },
-          onError: () => notify(`Could not update lists for ${place.canonicalName}`),
-        },
-      ),
-    mergeList: (request: MergeListRequest, onMerged: () => void = () => undefined) =>
-      mergeMutation.mutate(request, {
-        onSuccess: (result) => {
-          onMerged();
-          notify(
-            `Moved ${result.movedPlaceCount} place${result.movedPlaceCount === 1 ? "" : "s"} from ${result.sourceListName} to ${result.targetListName}`,
-          );
-        },
-        onError: () => notify(`Could not merge ${request.sourceListName}`),
-      }),
-    deleteList: (request: DeleteListRequest, onDeleted: () => void = () => undefined) =>
-      deleteListMutation.mutate(request, {
-        onSuccess: (result) => {
-          onDeleted();
-          notify(
-            result.mode === "DELETE_PLACES"
-              ? `Deleted ${result.listName} and ${result.deletedPlaceCount} place${result.deletedPlaceCount === 1 ? "" : "s"}`
-              : `Removed list ${result.listName}`,
-          );
-        },
-        onError: () => notify(`Could not delete ${request.listName}`),
-      }),
-  };
-}
-
-export function useVisitActions(notify: NotifyVisitChange) {
-  const queryClient = useQueryClient();
-  const single = useUpdatePlaceVisitStatus();
+function usePlaceMutationActions(notify: NotifyVisitChange) {
+  const visitStatus = useUpdatePlaceVisitStatus();
   const category = useUpdatePlaceCategory();
   const note = useUpdatePlaceNote();
-  const bulk = useBulkUpdateVisitStatus();
+  const bulkVisit = useBulkUpdateVisitStatus();
   const restore = useRestoreVisitStates();
-  const removePlace = useMutation({
-    mutationFn: (placeId: string) => deletePlace(placeId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["atlas"] });
-    },
-  });
+  const removePlace = useAtlasMutation((placeId: string) => deletePlace(placeId));
   return {
     isMutating:
-      single.isPending ||
+      visitStatus.isPending ||
       category.isPending ||
       note.isPending ||
-      bulk.isPending ||
+      bulkVisit.isPending ||
       restore.isPending ||
       removePlace.isPending,
-    isBulkUpdating: bulk.isPending,
+    isBulkUpdating: bulkVisit.isPending,
     isRestoring: restore.isPending,
     deletePlace: (place: AtlasPlaceView, onDeleted: () => void) =>
-      removePlace.mutate(place.id, {
-        onSuccess: () => {
-          onDeleted();
-          notify(`Deleted ${place.canonicalName}`);
-        },
-        onError: () => notify(`Could not delete ${place.canonicalName}`),
+      runAtlasAction(removePlace, notify, place.id, {
+        onDone: onDeleted,
+        message: () => `Deleted ${place.canonicalName}`,
+        failure: `Could not delete ${place.canonicalName}`,
       }),
     updateCategory: (
       place: AtlasPlaceView,
       nextCategory: PlaceCategory,
       onUpdated: (result: PlaceCategoryStateView) => void = () => undefined,
     ) =>
-      category.mutate(
+      runAtlasAction(
+        category,
+        notify,
         { placeId: place.id, category: nextCategory },
         {
-          onSuccess: (result) => {
-            onUpdated(result);
-            notify(`Updated ${place.canonicalName} category to ${categoryLabel(nextCategory)}`);
-          },
-          onError: () => notify(`Could not update category for ${place.canonicalName}`),
+          onDone: onUpdated,
+          message: () =>
+            `Updated ${place.canonicalName} category to ${categoryLabel(nextCategory)}`,
+          failure: `Could not update category for ${place.canonicalName}`,
         },
       ),
     updateNote: (
@@ -358,14 +288,14 @@ export function useVisitActions(notify: NotifyVisitChange) {
       personalNote: string,
       onUpdated: (result: PlaceNoteStateView) => void = () => undefined,
     ) =>
-      note.mutate(
+      runAtlasAction(
+        note,
+        notify,
         { placeId: place.id, personalNote },
         {
-          onSuccess: (result) => {
-            onUpdated(result);
-            notify(`Saved note for ${place.canonicalName}`);
-          },
-          onError: () => notify(`Could not save note for ${place.canonicalName}`),
+          onDone: onUpdated,
+          message: () => `Saved note for ${place.canonicalName}`,
+          failure: `Could not save note for ${place.canonicalName}`,
         },
       ),
     updatePlace: (
@@ -373,35 +303,112 @@ export function useVisitActions(notify: NotifyVisitChange) {
       status: VisitStatus,
       onUpdated: (result: PlaceVisitStateView) => void = () => undefined,
     ) =>
-      single.mutate(
+      runAtlasAction(
+        visitStatus,
+        notify,
         { placeId: place.id, status },
         {
-          onSuccess: (result) => {
-            onUpdated(result);
-            notify(`Marked ${place.canonicalName} as ${visitLabel(status)}`, [
-              result.previousState,
-            ]);
-          },
-          onError: () => notify(`Could not update ${place.canonicalName}`),
+          onDone: onUpdated,
+          message: () => `Marked ${place.canonicalName} as ${visitLabel(status)}`,
+          undoSnapshots: (result) => [result.previousState],
+          failure: `Could not update ${place.canonicalName}`,
         },
       ),
     updatePlaces: (placeIds: string[], targetStatus: VisitStatus, onSettled: () => void) =>
-      bulk.mutate(
+      runAtlasAction(
+        bulkVisit,
+        notify,
         { placeIds, targetStatus },
         {
-          onSuccess: ({ updatedCount, previousStates }) =>
-            notify(
-              `Marked ${updatedCount} place${updatedCount === 1 ? "" : "s"} as ${visitLabel(targetStatus)}`,
-              previousStates,
-            ),
-          onError: () => notify("Could not update selected places"),
-          onSettled,
+          message: (result) =>
+            `Marked ${result.updatedCount} place${plural(result.updatedCount)} as ${visitLabel(
+              targetStatus,
+            )}`,
+          undoSnapshots: (result) => result.previousStates,
+          failure: "Could not update selected places",
+          after: onSettled,
         },
       ),
     undo: (snapshots: readonly VisitStateSnapshotView[], onRestored: () => void) =>
-      restore.mutate(snapshots, {
-        onSuccess: onRestored,
-        onError: () => notify("Could not undo visit changes"),
+      runAtlasAction(restore, notify, snapshots, {
+        onDone: onRestored,
+        failure: "Could not undo visit changes",
       }),
+  };
+}
+
+function useListMutationActions(notify: NotifyVisitChange) {
+  const bulkAssignList = useAtlasMutation(postBulkAssignList, "settled");
+  const placeLists = useAtlasMutation(
+    ({ placeId, lists }: { placeId: string; lists: readonly PlaceListEntryRequest[] }) =>
+      putPlaceLists(placeId, lists),
+  );
+  const mergeList = useAtlasMutation(postMergeList);
+  const removeList = useAtlasMutation(postDeleteList);
+  const savePreference = useAtlasMutation(putListPreference);
+  return {
+    isMutating:
+      bulkAssignList.isPending ||
+      placeLists.isPending ||
+      mergeList.isPending ||
+      removeList.isPending,
+    isBulkAssigning: bulkAssignList.isPending,
+    isManagingLists: mergeList.isPending || removeList.isPending || savePreference.isPending,
+    bulkAssign: (request: BulkAssignListRequest, onSettled: () => void) =>
+      runAtlasAction(bulkAssignList, notify, request, {
+        message: (result) =>
+          `${request.mode === "MOVE" ? "Moved" : "Added"} ${result.assignedCount} place${plural(
+            result.assignedCount,
+          )} to ${result.targetListName}`,
+        failure: "Could not update list memberships",
+        after: onSettled,
+      }),
+    updatePlaceLists: (
+      place: AtlasPlaceView,
+      lists: readonly PlaceListEntryRequest[],
+      onUpdated: (result: PlaceListsStateView) => void = () => undefined,
+    ) =>
+      runAtlasAction(
+        placeLists,
+        notify,
+        { placeId: place.id, lists },
+        {
+          onDone: onUpdated,
+          message: () => `Updated lists for ${place.canonicalName}`,
+          failure: `Could not update lists for ${place.canonicalName}`,
+        },
+      ),
+    mergeList: (request: MergeListRequest, onMerged: () => void = () => undefined) =>
+      runAtlasAction(mergeList, notify, request, {
+        onDone: onMerged,
+        message: (result) =>
+          `Moved ${result.movedPlaceCount} place${plural(result.movedPlaceCount)} from ${
+            result.sourceListName
+          } to ${result.targetListName}`,
+        failure: `Could not merge ${request.sourceListName}`,
+      }),
+    deleteList: (request: DeleteListRequest, onDeleted: () => void = () => undefined) =>
+      runAtlasAction(removeList, notify, request, {
+        onDone: onDeleted,
+        message: (result) =>
+          result.mode === "DELETE_PLACES"
+            ? `Deleted ${result.listName} and ${result.deletedPlaceCount} place${plural(
+                result.deletedPlaceCount,
+              )}`
+            : `Removed list ${result.listName}`,
+        failure: `Could not delete ${request.listName}`,
+      }),
+    updatePreference: (request: ListPreferenceRequest) => savePreference.mutate(request),
+  };
+}
+
+export function useAtlasMutations(notify: NotifyVisitChange) {
+  const placeActions = usePlaceMutationActions(notify);
+  const listActions = useListMutationActions(notify);
+  return {
+    ...placeActions,
+    ...listActions,
+    isMutating: placeActions.isMutating || listActions.isMutating,
+    isBulkUpdating: placeActions.isBulkUpdating || listActions.isBulkAssigning,
   };
 }

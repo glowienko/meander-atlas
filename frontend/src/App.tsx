@@ -14,6 +14,7 @@ import type {
   CategoryStatView,
   DeleteListRequest,
   ListFacetView,
+  ListPreferenceRequest,
   MergeListRequest,
   RegionDossierView,
   RegionLevel,
@@ -43,17 +44,15 @@ import { PlaceSelectionDialog } from "./features/atlas/PlaceSelectionDialog";
 import { RegionDossierDrawer } from "./features/atlas/RegionDossierDrawer";
 import { TravelStatsPanel } from "./features/atlas/TravelStatsPanel";
 import { UndoToast } from "./features/atlas/UndoToast";
-import { useAtlasHealth } from "./features/atlas/useAtlasHealth";
 import {
   regionDossierQuery,
   toFilterParams,
+  useAtlasHealth,
+  useAtlasMutations,
   useAtlasPlaces,
   useAtlasStats,
-  useListActions,
   useRegionDossier,
   useRegionSummaries,
-  useUpdateListPreference,
-  useVisitActions,
   withCategoryState,
   withListsState,
   withNoteState,
@@ -224,9 +223,7 @@ interface AtlasHeaderChromeProps {
   onToggleAreaSelect: () => void;
   onSyncImports: () => void;
   onSelectOmniboxResult: (result: SearchResultView) => void;
-  onUpdatePreference: (
-    request: Parameters<ReturnType<typeof useUpdateListPreference>["mutate"]>[0],
-  ) => void;
+  onUpdatePreference: (request: ListPreferenceRequest) => void;
   onMergeList: (request: MergeListRequest) => void;
   onDeleteList: (request: DeleteListRequest) => void;
   onClearFilters: () => void;
@@ -323,8 +320,7 @@ interface FocusDetailOverlayProps {
   visiblePinCount: number;
   listFacets: readonly ListFacetView[];
   statsOpen: boolean;
-  visits: ReturnType<typeof useVisitActions>;
-  listActions: ReturnType<typeof useListActions>;
+  mutations: ReturnType<typeof useAtlasMutations>;
   onClosePlace: () => void;
   onUpdatePlace: <T>(
     updater: (place: AtlasPlaceView, result: T) => AtlasPlaceView,
@@ -339,8 +335,7 @@ function FocusDetailOverlay({
   visiblePinCount,
   listFacets,
   statsOpen,
-  visits,
-  listActions,
+  mutations,
   onClosePlace,
   onUpdatePlace,
   onOpenCountry,
@@ -352,22 +347,22 @@ function FocusDetailOverlay({
         key={`${selectedPlace.id}:${selectedPlace.personalNote ?? ""}`}
         place={selectedPlace}
         lists={listFacets}
-        isMutating={visits.isMutating || listActions.isMutating}
+        isMutating={mutations.isMutating}
         offsetForStats={statsOpen}
         onClose={onClosePlace}
         onUpdateVisitStatus={(place, status) =>
-          visits.updatePlace(place, status, onUpdatePlace(withVisitState))
+          mutations.updatePlace(place, status, onUpdatePlace(withVisitState))
         }
         onUpdateCategory={(place, nextCategory) =>
-          visits.updateCategory(place, nextCategory, onUpdatePlace(withCategoryState))
+          mutations.updateCategory(place, nextCategory, onUpdatePlace(withCategoryState))
         }
         onUpdateNote={(place, personalNote) =>
-          visits.updateNote(place, personalNote, onUpdatePlace(withNoteState))
+          mutations.updateNote(place, personalNote, onUpdatePlace(withNoteState))
         }
         onUpdateLists={(place, nextLists) =>
-          listActions.updatePlaceLists(place, nextLists, onUpdatePlace(withListsState))
+          mutations.updatePlaceLists(place, nextLists, onUpdatePlace(withListsState))
         }
-        onDeletePlace={(place) => visits.deletePlace(place, onClosePlace)}
+        onDeletePlace={(place) => mutations.deletePlace(place, onClosePlace)}
       />
     );
   }
@@ -391,8 +386,7 @@ interface BulkActionsOverlayProps {
   toast: ToastState | null;
   listFacets: readonly ListFacetView[];
   defaultSourceList: string;
-  visits: ReturnType<typeof useVisitActions>;
-  listActions: ReturnType<typeof useListActions>;
+  mutations: ReturnType<typeof useAtlasMutations>;
   onOpenBulkDialog: (dialog: Omit<BulkDialogState, "id">) => void;
   onCloseBulkDialog: () => void;
   onDismissToast: () => void;
@@ -404,8 +398,7 @@ function BulkActionsOverlay({
   toast,
   listFacets,
   defaultSourceList,
-  visits,
-  listActions,
+  mutations,
   onOpenBulkDialog,
   onCloseBulkDialog,
   onDismissToast,
@@ -418,7 +411,7 @@ function BulkActionsOverlay({
     <>
       <ViewportBulkPill
         count={viewportBulkCount}
-        disabled={visits.isMutating}
+        disabled={mutations.isMutating}
         onMarkVisible={() =>
           onOpenBulkDialog({ title: "Mark visible places as visited", places: unvisitedPlaces })
         }
@@ -430,17 +423,17 @@ function BulkActionsOverlay({
           title={bulkDialog.title}
           subtitle={bulkDialog.subtitle}
           places={bulkDialog.places}
-          isSubmitting={visits.isBulkUpdating || listActions.isBulkAssigning}
+          isSubmitting={mutations.isBulkUpdating}
           onClose={onCloseBulkDialog}
-          onMarkVisited={(ids) => visits.updatePlaces(ids, "VISITED", onCloseBulkDialog)}
-          onMarkUnvisited={(ids) => visits.updatePlaces(ids, "UNVISITED", onCloseBulkDialog)}
+          onMarkVisited={(ids) => mutations.updatePlaces(ids, "VISITED", onCloseBulkDialog)}
+          onMarkUnvisited={(ids) => mutations.updatePlaces(ids, "UNVISITED", onCloseBulkDialog)}
           secondaryActions={(selectedPlaceIds) => (
             <ListAssignActionBar
               selectedPlaceIds={selectedPlaceIds}
               lists={listFacets}
               defaultSourceList={defaultSourceList}
-              isSubmitting={visits.isBulkUpdating || listActions.isBulkAssigning}
-              onAssign={(request) => listActions.bulkAssign(request, onCloseBulkDialog)}
+              isSubmitting={mutations.isBulkUpdating}
+              onAssign={(request) => mutations.bulkAssign(request, onCloseBulkDialog)}
             />
           )}
         />
@@ -450,8 +443,8 @@ function BulkActionsOverlay({
         <UndoToast
           message={toast.message}
           canUndo={toast.snapshots.length > 0}
-          isRestoring={visits.isRestoring}
-          onUndo={() => visits.undo(toast.snapshots, onDismissToast)}
+          isRestoring={mutations.isRestoring}
+          onUndo={() => mutations.undo(toast.snapshots, onDismissToast)}
           onDismiss={onDismissToast}
         />
       )}
@@ -465,7 +458,7 @@ interface SidePanelsOverlayProps {
   statsQuery: ReturnType<typeof useAtlasStats>;
   importStatus: ReturnType<typeof useImportStatus>["data"];
   dossierQuery: ReturnType<typeof useRegionDossier>;
-  visits: ReturnType<typeof useVisitActions>;
+  mutations: ReturnType<typeof useAtlasMutations>;
   activeFilterCount: number | undefined;
   onCloseStats: () => void;
   onFilterCategory: (categories: readonly AtlasPlaceView["category"][]) => void;
@@ -483,7 +476,7 @@ function SidePanelsOverlay({
   statsQuery,
   importStatus,
   dossierQuery,
-  visits,
+  mutations,
   activeFilterCount,
   onCloseStats,
   onFilterCategory,
@@ -518,14 +511,14 @@ function SidePanelsOverlay({
           dossier={dossierQuery.data}
           isLoading={dossierQuery.isLoading}
           isError={dossierQuery.isError}
-          isMutating={visits.isMutating}
+          isMutating={mutations.isMutating}
           activeFilterCount={activeFilterCount}
           onClearFilters={onClearFilters}
           onResetView={onResetView}
           onClose={onCloseRegion}
           onSelectRegion={onSelectRegion}
           onSelectPlace={onSelectPlace}
-          onToggleVisitStatus={visits.updatePlace}
+          onToggleVisitStatus={mutations.updatePlace}
           onOpenBulkVisit={onOpenBulkVisit}
         />
       )}
@@ -611,9 +604,7 @@ function AtlasShell() {
     importStatusQuery,
   } = useAtlasQueriesBundle(viewState);
   const imports = useImportActions(notify);
-  const visits = useVisitActions(notify);
-  const listActions = useListActions(notify);
-  const preferences = useUpdateListPreference();
+  const mutations = useAtlasMutations(notify);
   const listFacets = useListFacetsForFiltering(statsQuery, setViewState);
   const places = placesQuery.data?.places ?? NO_PLACES;
   const dossierPlaces = dossierQuery.data?.places ?? NO_PLACES;
@@ -802,22 +793,22 @@ function AtlasShell() {
         listFacets={listFacets}
         categoryStats={statsQuery.data?.categories ?? NO_CATEGORY_STATS}
         totalCount={placesQuery.data?.totalCount}
-        isSavingPreferences={preferences.isPending || listActions.isManagingLists}
+        isSavingPreferences={mutations.isManagingLists}
         onViewStateChange={setViewState}
         onResetView={resetView}
         onToggleAreaSelect={() => setAreaSelectMode((previous) => !previous)}
         onSyncImports={() => imports.localImport.mutate()}
         onSelectOmniboxResult={selectOmniboxResult}
-        onUpdatePreference={(request) => preferences.mutate(request)}
+        onUpdatePreference={mutations.updatePreference}
         onMergeList={(request) =>
-          listActions.mergeList(request, () =>
+          mutations.mergeList(request, () =>
             setViewState((previous) =>
               replaceListFilter(previous, request.sourceListName, request.targetListName),
             ),
           )
         }
         onDeleteList={(request) =>
-          listActions.deleteList(request, () => {
+          mutations.deleteList(request, () => {
             if (request.mode === "DELETE_PLACES") {
               setSelection(null);
               setPendingPlaceId(null);
@@ -842,7 +833,7 @@ function AtlasShell() {
         statsQuery={statsQuery}
         importStatus={importStatusQuery.data}
         dossierQuery={dossierQuery}
-        visits={visits}
+        mutations={mutations}
         activeFilterCount={hasActiveFilters(viewState) ? places.length : undefined}
         onCloseStats={() => setViewState((previous) => ({ ...previous, statsOpen: false }))}
         onFilterCategory={(categories) => setViewState((prev) => ({ ...prev, categories }))}
@@ -860,8 +851,7 @@ function AtlasShell() {
         visiblePinCount={visiblePinCount}
         listFacets={listFacets}
         statsOpen={viewState.statsOpen}
-        visits={visits}
-        listActions={listActions}
+        mutations={mutations}
         onClosePlace={() => {
           setSelection(null);
           setPendingPlaceId(null);
@@ -879,8 +869,7 @@ function AtlasShell() {
         toast={toast}
         listFacets={listFacets}
         defaultSourceList={viewState.lists[0] ?? ""}
-        visits={visits}
-        listActions={listActions}
+        mutations={mutations}
         onOpenBulkDialog={openBulkDialog}
         onCloseBulkDialog={closeBulkDialog}
         onDismissToast={() => setToast(null)}

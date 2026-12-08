@@ -1,7 +1,7 @@
 import { Building2, Compass, Globe2, Loader2, Map as MapIcon, MapPin, X } from "lucide-react";
 import { type KeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { SearchKind, SearchResultView } from "../../api/client";
-import { MIN_OMNIBOX_QUERY_LENGTH, omniboxResultGroups, useUnifiedSearch } from "./useAtlasQueries";
+import { MIN_OMNIBOX_QUERY_LENGTH, useUnifiedSearch } from "./useAtlasQueries";
 import { usePopoverDismiss } from "./usePopoverDismiss";
 
 const OMNIBOX_DEBOUNCE_MS = 200;
@@ -45,6 +45,14 @@ function isEditableElement(target: EventTarget | null): boolean {
   }
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+
+export function omniboxResultGroups(results: readonly SearchResultView[]) {
+  const kinds = [...new Set(results.map((result) => result.kind))];
+  return kinds.map((kind) => ({
+    kind,
+    entries: results.filter((result) => result.kind === kind),
+  }));
 }
 
 function buildDisplayGroups(
