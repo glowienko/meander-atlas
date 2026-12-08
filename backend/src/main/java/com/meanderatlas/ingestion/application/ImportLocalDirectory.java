@@ -7,7 +7,6 @@ import com.meanderatlas.atlas.UpsertedPlaceView;
 import com.meanderatlas.ingestion.AccountImportSummaryView;
 import com.meanderatlas.ingestion.LocalImportSummaryView;
 import com.meanderatlas.ingestion.application.ImportedPlaceResolver.Resolution;
-import com.meanderatlas.ingestion.domain.TextNormalizer;
 import com.meanderatlas.ingestion.domain.source.DiscoveredImportFile;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository;
 import com.meanderatlas.ingestion.domain.source.GoogleAccountImportSource;
@@ -26,6 +25,7 @@ import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceId;
+import com.meanderatlas.shared.TextValues;
 import com.meanderatlas.shared.UserId;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -33,12 +33,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -74,7 +72,8 @@ public class ImportLocalDirectory {
             AtlasFacade atlasFacade,
             CurrentUserProvider currentUserProvider,
             TransactionOperations transactionOperations,
-            RunEnrichmentBatch runEnrichmentBatch) {
+            RunEnrichmentBatch runEnrichmentBatch,
+            ImportedPlaceResolver resolver) {
         this.importSourcePort = importSourcePort;
         this.importRepository = importRepository;
         this.enrichmentJobRepository = enrichmentJobRepository;
@@ -82,36 +81,40 @@ public class ImportLocalDirectory {
         this.currentUserProvider = currentUserProvider;
         this.transactionOperations = transactionOperations;
         this.runEnrichmentBatch = runEnrichmentBatch;
-        this.resolver = new ImportedPlaceResolver(atlasFacade);
+        this.resolver = resolver;
     }
 
     public LocalImportSummaryView execute(@Nullable String googleAccountFilter, boolean force) {
         UserId userId = currentUserProvider.currentUserId();
         List<GoogleAccountImportSource> accounts =
                 importSourcePort.discoverAccounts(googleAccountFilter);
-        List<PreparedAccount> prepared =
-                accounts.stream().map(account -> prepareAccount(userId, account, force)).toList();
+        List<ParsedAccount> activeAccounts =
+                accounts.stream()
+                        .filter(account ->
+                                force
+                                        || !importRepository.hasCompletedBatch(
+                                                userId,
+                                                account.googleAccount(),
+                                                account.contentSha256()))
+                        .map(ImportLocalDirectory::parseAccountFiles)
+                        .toList();
 
-        List<PreparedAccount> activeAccounts =
-                prepared.stream().filter(item -> !item.skipped()).toList();
         Map<String, AccountImportSummaryView> importedByAccount =
                 activeAccounts.isEmpty()
                         ? Map.of()
                         : Objects.requireNonNull(
                                 transactionOperations.execute(
-                                        _ -> executeTwoPassImport(userId, activeAccounts)));
+                                        _ -> executeImport(userId, activeAccounts)));
 
         List<AccountImportSummaryView> accountSummaries =
-                prepared.stream()
-                        .map(item ->
-                                item.skipped()
-                                        ? AccountImportSummaryView.skipped(
-                                                item.source().googleAccount(),
-                                                item.source().contentSha256(),
-                                                item.source().files().size())
-                                        : Objects.requireNonNull(
-                                                importedByAccount.get(
-                                                        item.source().googleAccount())))
+                accounts.stream()
+                        .map(account ->
+                                importedByAccount.getOrDefault(
+                                        account.googleAccount(),
+                                        AccountImportSummaryView.skipped(
+                                                account.googleAccount(),
+                                                account.contentSha256(),
+                                                account.files().size())))
                         .toList();
 
         LocalImportSummaryView summary = LocalImportSummaryView.fromAccounts(accountSummaries);
@@ -132,158 +135,99 @@ public class ImportLocalDirectory {
         return summary;
     }
 
-    private PreparedAccount prepareAccount(
-            UserId userId, GoogleAccountImportSource account, boolean force) {
-        if (!force
-                && importRepository.hasCompletedBatch(
-                        userId, account.googleAccount(), account.contentSha256())) {
-            return new PreparedAccount(account, true, null);
-        }
-        return new PreparedAccount(account, false, parseAccountFiles(account.files()));
-    }
+    private Map<String, AccountImportSummaryView> executeImport(
+            UserId userId, List<ParsedAccount> accounts) {
+        List<AccountImportState> upserted =
+                accounts.stream().map(account -> runUpsertPass(userId, account)).toList();
 
-    private Map<String, AccountImportSummaryView> executeTwoPassImport(
-            UserId userId, List<PreparedAccount> activeAccounts) {
-        List<Pass1AccountState> pass1States =
-                activeAccounts.stream().map(item -> runPass1(userId, item)).toList();
-
-        List<Pass2AccountState> pass2States =
-                pass1States.stream().map(state -> runPass2ReconcileLinks(userId, state)).toList();
+        List<AccountImportState> reconciled =
+                upserted.stream().map(state -> resolvePendingItems(userId, state)).toList();
 
         List<PlaceId> touchedPlaceIds =
-                Stream.concat(
-                                pass1States.stream()
-                                        .flatMap(state -> state.touchedPlaceIds().stream()),
-                                pass2States.stream()
-                                        .flatMap(state -> state.touchedPlaceIds().stream()))
+                reconciled.stream()
+                        .flatMap(state -> state.counts().touchedPlaceIds().stream())
                         .distinct()
                         .toList();
         enrichmentJobRepository.enqueueOpenCatalogEnrichments(
                 userId, atlasFacade.findPlaceIdsNeedingEnrichment(touchedPlaceIds));
 
-        return pass2States.stream()
-                .map(this::runPass2TimelineAndFinalize)
+        return reconciled.stream()
+                .map(this::finalizeAccount)
                 .collect(
                         Collectors.toUnmodifiableMap(
                                 AccountImportSummaryView::googleAccount, Function.identity()));
     }
 
-    private Pass1AccountState runPass1(UserId userId, PreparedAccount item) {
-        GoogleAccountImportSource account = item.source();
-        ParsedAccountData parsed = Objects.requireNonNull(item.parsed());
+    private AccountImportState runUpsertPass(UserId userId, ParsedAccount account) {
         UUID batchId =
                 importRepository.startOrRestartBatch(
                         userId,
-                        account.googleAccount(),
-                        account.contentSha256(),
+                        account.source().googleAccount(),
+                        account.source().contentSha256(),
                         SOURCE_TYPE_LOCAL);
-        importRepository.insertRecords(batchId, userId, account.googleAccount(), parsed.records());
+        importRepository.insertRecords(
+                batchId, userId, account.source().googleAccount(), account.records());
 
-        List<UpsertedPlaceView> savedPlaceResults =
-                parsed.savedPlaces().stream()
-                        .map(entry ->
-                                upsertTakeoutPlace(
-                                        savedDraft(entry),
-                                        entry.place().coordinates(),
-                                        entry.place().countryCode()))
-                        .toList();
-        List<UpsertedPlaceView> geocodedReviewResults =
-                parsed.reviews().stream()
-                        .map(ReviewEntry::review)
-                        .filter(review -> review.coordinates() != null)
-                        .map(review ->
-                                upsertTakeoutPlace(
-                                        reviewDraft(review),
-                                        Objects.requireNonNull(review.coordinates()),
-                                        review.countryCode()))
-                        .toList();
-
-        int totalUpserted = savedPlaceResults.size() + geocodedReviewResults.size();
-        int placesCreated =
-                (int)
-                        Stream.concat(savedPlaceResults.stream(), geocodedReviewResults.stream())
-                                .filter(UpsertedPlaceView::created)
-                                .count();
-        int placesMerged = totalUpserted - placesCreated;
-        List<PlaceId> touchedPlaceIds =
-                Stream.concat(savedPlaceResults.stream(), geocodedReviewResults.stream())
-                        .map(UpsertedPlaceView::placeId)
-                        .toList();
-        return new Pass1AccountState(
-                account, parsed, batchId, placesCreated, placesMerged, touchedPlaceIds);
+        ImportCounts counts =
+                account.items().stream()
+                        .filter(item -> item.exactCoordinates() != null)
+                        .map(this::upsertExact)
+                        .reduce(ImportCounts.ZERO, ImportCounts::withUpsert, ImportCounts::plus);
+        return new AccountImportState(account, batchId, counts);
     }
 
-    private Pass2AccountState runPass2ReconcileLinks(UserId userId, Pass1AccountState state) {
-        ParsedAccountData parsed = state.parsed();
+    private UpsertedPlaceView upsertExact(ParsedPlaceItem item) {
+        return atlasFacade.upsertImportedPlace(
+                item.draft()
+                        .toUpsertCommand(
+                                Objects.requireNonNull(item.exactCoordinates()),
+                                CoordSource.TAKEOUT,
+                                item.countryCode(),
+                                null));
+    }
 
-        List<ReconciledRecord> coordlessReviewOutcomes =
-                parsed.reviews().stream()
-                        .filter(entry -> entry.review().coordinates() == null)
-                        .map(entry ->
-                                new ReconciledRecord(
-                                        entry.recordId(),
-                                        resolver.resolve(reviewDraft(entry.review())).orElse(null)))
+    private AccountImportState resolvePendingItems(UserId userId, AccountImportState state) {
+        List<ParsedPlaceItem> pendingItems =
+                state.account().items().stream()
+                        .filter(item -> item.exactCoordinates() == null)
+                        .sorted(Comparator.comparing(ParsedPlaceItem::isCsv))
                         .toList();
-        List<ReconciledRecord> csvOutcomes =
-                parsed.csvRows().stream()
-                        .map(entry ->
-                                new ReconciledRecord(
-                                        entry.recordId(),
-                                        resolver.resolve(csvDraft(entry.row())).orElse(null)))
+        List<ResolvedPlaceItem> resolved =
+                pendingItems.stream()
+                        .map(item ->
+                                new ResolvedPlaceItem(
+                                        item, resolver.resolve(item.draft()).orElse(null)))
                         .toList();
-        List<ReconciledRecord> allOutcomes =
-                Stream.concat(coordlessReviewOutcomes.stream(), csvOutcomes.stream()).toList();
-
         List<NewResolutionJob> pendingJobs =
-                allOutcomes.stream()
-                        .filter(outcome -> outcome.resolution() == null)
-                        .map(outcome -> new NewResolutionJob(UUID.randomUUID(), outcome.recordId()))
+                resolved.stream()
+                        .filter(item -> item.resolution() == null)
+                        .map(item ->
+                                new NewResolutionJob(UUID.randomUUID(), item.item().recordId()))
                         .toList();
         importRepository.enqueueCoordinateLookups(userId, pendingJobs);
 
-        List<PlaceId> touchedPlaceIds =
-                allOutcomes.stream()
-                        .map(ReconciledRecord::resolution)
-                        .filter(Objects::nonNull)
-                        .map(Resolution::placeId)
-                        .toList();
-        return new Pass2AccountState(
-                state,
-                count(coordlessReviewOutcomes, Resolution.CidMatched.class::isInstance),
-                count(csvOutcomes, Resolution.CidMatched.class::isInstance),
-                count(
-                        allOutcomes,
-                        resolution ->
-                                resolution instanceof Resolution.Materialized materialized
-                                        && materialized.place().created()),
-                count(
-                        allOutcomes,
-                        resolution ->
-                                resolution instanceof Resolution.Materialized materialized
-                                        && !materialized.place().created()),
-                pendingJobs.size(),
-                touchedPlaceIds);
+        ImportCounts counts =
+                resolved.stream()
+                        .filter(item -> item.resolution() != null)
+                        .reduce(
+                                ImportCounts.ZERO,
+                                (acc, item) ->
+                                        acc.withResolution(
+                                                Objects.requireNonNull(item.resolution()),
+                                                item.item().isCsv()),
+                                ImportCounts::plus)
+                        .withQueuedJobs(pendingJobs.size());
+        return new AccountImportState(
+                state.account(), state.batchId(), state.counts().plus(counts));
     }
 
-    private static int count(List<ReconciledRecord> outcomes, Predicate<Resolution> predicate) {
-        return (int)
-                outcomes.stream()
-                        .map(ReconciledRecord::resolution)
-                        .filter(Objects::nonNull)
-                        .filter(predicate)
-                        .count();
-    }
-
-    private AccountImportSummaryView runPass2TimelineAndFinalize(Pass2AccountState state) {
-        Pass1AccountState pass1 = state.pass1();
-        GoogleAccountImportSource account = pass1.account();
-        ParsedAccountData parsed = pass1.parsed();
-
+    private AccountImportSummaryView finalizeAccount(AccountImportState state) {
+        ParsedAccount account = state.account();
         List<ParsedTimelineVisit> autoReconciledVisits =
-                parsed.timelineVisits().stream()
+                account.timelineVisits().stream()
                         .filter(ImportLocalDirectory::shouldAutoReconcile)
                         .toList();
-        int skippedVisits = parsed.timelineVisits().size() - autoReconciledVisits.size();
+        int skippedVisits = account.timelineVisits().size() - autoReconciledVisits.size();
         List<TimelineReconciliationOutcome> timelineOutcomes =
                 autoReconciledVisits.stream()
                         .sorted(
@@ -298,18 +242,19 @@ public class ImportLocalDirectory {
                                                 visit.startTime())))
                         .toList();
 
-        importRepository.markBatchCompleted(pass1.batchId(), parsed.records().size());
+        importRepository.markBatchCompleted(state.batchId(), account.records().size());
 
+        ImportCounts counts = state.counts();
         return new AccountImportSummaryView(
-                account.googleAccount(),
-                account.contentSha256(),
+                account.source().googleAccount(),
+                account.source().contentSha256(),
                 false,
-                account.files().size(),
-                parsed.records().size(),
-                pass1.placesCreated() + state.csvPlacesCreated(),
-                pass1.placesMerged() + state.coordlessReviewsMatched() + state.csvPlacesMerged(),
-                state.csvCidMatched(),
-                state.queuedResolutionJobs(),
+                account.source().files().size(),
+                account.records().size(),
+                counts.created(),
+                counts.merged() + counts.coordlessReviewsMatched(),
+                counts.csvCidMatched(),
+                counts.queuedJobs(),
                 countOutcome(timelineOutcomes, TimelineReconciliationOutcome.MATCHED_VISITED),
                 countOutcome(timelineOutcomes, TimelineReconciliationOutcome.MARKED_NEEDS_TRIAGE),
                 countOutcome(timelineOutcomes, TimelineReconciliationOutcome.UNMATCHED),
@@ -325,19 +270,12 @@ public class ImportLocalDirectory {
         return hasDwellTime && hasConfidence;
     }
 
-    private UpsertedPlaceView upsertTakeoutPlace(
-            ImportedPlaceDraft draft, GeoPoint coordinates, @Nullable String countryCode) {
-        return atlasFacade.upsertImportedPlace(
-                draft.toUpsertCommand(coordinates, CoordSource.TAKEOUT, countryCode, null));
-    }
-
-    private static ImportedPlaceDraft savedDraft(SavedPlaceEntry entry) {
-        ParsedSavedPlace place = entry.place();
+    private static ImportedPlaceDraft savedDraft(String listName, ParsedSavedPlace place) {
         return ImportedPlaceDraft.saved(
                 place.name(),
                 place.googleMapsUrl(),
                 ImportedPlaceDraft.cidBits(place.googleCid()),
-                entry.listName(),
+                listName,
                 place.listKind(),
                 place.comment(),
                 null,
@@ -365,30 +303,22 @@ public class ImportLocalDirectory {
                 review.reviewedAt());
     }
 
-    private static ParsedAccountData parseAccountFiles(List<DiscoveredImportFile> files) {
+    private static ParsedAccount parseAccountFiles(GoogleAccountImportSource account) {
         Stream.Builder<NewImportRecord> records = Stream.builder();
-        Stream.Builder<SavedPlaceEntry> savedPlaces = Stream.builder();
-        Stream.Builder<ReviewEntry> reviews = Stream.builder();
-        Stream.Builder<CsvRowEntry> csvRows = Stream.builder();
+        Stream.Builder<ParsedPlaceItem> items = Stream.builder();
         Stream.Builder<ParsedTimelineVisit> timelineVisits = Stream.builder();
-
-        files.forEach(file ->
-                parseSingleFile(file, records, savedPlaces, reviews, csvRows, timelineVisits));
-
-        return new ParsedAccountData(
+        account.files().forEach(file -> parseSingleFile(file, records, items, timelineVisits));
+        return new ParsedAccount(
+                account,
                 records.build().toList(),
-                savedPlaces.build().toList(),
-                reviews.build().toList(),
-                csvRows.build().toList(),
+                items.build().toList(),
                 timelineVisits.build().toList());
     }
 
     private static void parseSingleFile(
             DiscoveredImportFile file,
             Stream.Builder<NewImportRecord> records,
-            Stream.Builder<SavedPlaceEntry> savedPlaces,
-            Stream.Builder<ReviewEntry> reviews,
-            Stream.Builder<CsvRowEntry> csvRows,
+            Stream.Builder<ParsedPlaceItem> items,
             Stream.Builder<ParsedTimelineVisit> timelineVisits) {
         try {
             switch (file.kind()) {
@@ -396,8 +326,16 @@ public class ImportLocalDirectory {
                     String listName = deriveListName(file.absolutePath());
                     TakeoutGeoJsonParser.parseSavedPlaces(file.absolutePath())
                             .forEach(place -> {
-                                records.add(toSavedPlaceRecord(file.relativePath(), place));
-                                savedPlaces.add(new SavedPlaceEntry(listName, place));
+                                NewImportRecord record =
+                                        toSavedPlaceRecord(file.relativePath(), place);
+                                records.add(record);
+                                items.add(
+                                        new ParsedPlaceItem(
+                                                record.id(),
+                                                savedDraft(listName, place),
+                                                place.coordinates(),
+                                                place.countryCode(),
+                                                false));
                             });
                 }
                 case REVIEW_GEOJSON ->
@@ -406,14 +344,22 @@ public class ImportLocalDirectory {
                                     NewImportRecord record =
                                             toReviewRecord(file.relativePath(), review);
                                     records.add(record);
-                                    reviews.add(new ReviewEntry(record.id(), review));
+                                    items.add(
+                                            new ParsedPlaceItem(
+                                                    record.id(),
+                                                    reviewDraft(review),
+                                                    review.coordinates(),
+                                                    review.countryCode(),
+                                                    false));
                                 });
                 case SAVED_CSV ->
                         TakeoutCsvParser.parse(file.absolutePath())
                                 .forEach(row -> {
                                     NewImportRecord record = toCsvRecord(file.relativePath(), row);
                                     records.add(record);
-                                    csvRows.add(new CsvRowEntry(record.id(), row));
+                                    items.add(
+                                            new ParsedPlaceItem(
+                                                    record.id(), csvDraft(row), null, null, true));
                                 });
                 case TIMELINE_JSON ->
                         TimelineParser.parse(file.absolutePath())
@@ -477,12 +423,9 @@ public class ImportLocalDirectory {
         if (fileName == null) {
             return ImportedPlaceDraft.LIST_NAME_SAVED_DEFAULT;
         }
-        String raw = fileName.toString();
-        String trimmed =
-                raw.toLowerCase(Locale.ROOT).endsWith(JSON_EXTENSION)
-                        ? raw.substring(0, raw.length() - JSON_EXTENSION.length())
-                        : raw;
-        String normalized = TextNormalizer.trimToNull(trimmed);
+        String normalized =
+                TextValues.trimToNull(
+                        TextValues.stripSuffixIgnoreCase(fileName.toString(), JSON_EXTENSION));
         return normalized != null ? normalized : ImportedPlaceDraft.LIST_NAME_SAVED_DEFAULT;
     }
 
@@ -491,40 +434,83 @@ public class ImportLocalDirectory {
         return (int) outcomes.stream().filter(outcome -> outcome == target).count();
     }
 
-    private record PreparedAccount(
+    private record ParsedAccount(
             GoogleAccountImportSource source,
-            boolean skipped,
-            @Nullable ParsedAccountData parsed) {}
-
-    private record Pass1AccountState(
-            GoogleAccountImportSource account,
-            ParsedAccountData parsed,
-            UUID batchId,
-            int placesCreated,
-            int placesMerged,
-            List<PlaceId> touchedPlaceIds) {}
-
-    private record Pass2AccountState(
-            Pass1AccountState pass1,
-            int coordlessReviewsMatched,
-            int csvCidMatched,
-            int csvPlacesCreated,
-            int csvPlacesMerged,
-            int queuedResolutionJobs,
-            List<PlaceId> touchedPlaceIds) {}
-
-    private record SavedPlaceEntry(String listName, ParsedSavedPlace place) {}
-
-    private record ReviewEntry(UUID recordId, ParsedReview review) {}
-
-    private record CsvRowEntry(UUID recordId, ParsedSavedCsvRow row) {}
-
-    private record ParsedAccountData(
             List<NewImportRecord> records,
-            List<SavedPlaceEntry> savedPlaces,
-            List<ReviewEntry> reviews,
-            List<CsvRowEntry> csvRows,
+            List<ParsedPlaceItem> items,
             List<ParsedTimelineVisit> timelineVisits) {}
 
-    private record ReconciledRecord(UUID recordId, @Nullable Resolution resolution) {}
+    private record ParsedPlaceItem(
+            UUID recordId,
+            ImportedPlaceDraft draft,
+            @Nullable GeoPoint exactCoordinates,
+            @Nullable String countryCode,
+            boolean isCsv) {}
+
+    private record AccountImportState(ParsedAccount account, UUID batchId, ImportCounts counts) {}
+
+    private record ResolvedPlaceItem(ParsedPlaceItem item, @Nullable Resolution resolution) {}
+
+    private record ImportCounts(
+            int created,
+            int merged,
+            int csvCidMatched,
+            int coordlessReviewsMatched,
+            int queuedJobs,
+            List<PlaceId> touchedPlaceIds) {
+
+        private static final ImportCounts ZERO = new ImportCounts(0, 0, 0, 0, 0, List.of());
+
+        ImportCounts withUpsert(UpsertedPlaceView place) {
+            return plus(
+                    place.created()
+                            ? delta(1, 0, 0, 0, place.placeId())
+                            : delta(0, 1, 0, 0, place.placeId()));
+        }
+
+        ImportCounts withResolution(Resolution resolution, boolean csv) {
+            return plus(
+                    switch (resolution) {
+                        case Resolution.CidMatched matched ->
+                                csv
+                                        ? delta(0, 0, 1, 0, matched.placeId())
+                                        : delta(0, 0, 0, 1, matched.placeId());
+                        case Resolution.Materialized materialized ->
+                                materialized.place().created()
+                                        ? delta(1, 0, 0, 0, materialized.place().placeId())
+                                        : delta(0, 1, 0, 0, materialized.place().placeId());
+                    });
+        }
+
+        ImportCounts withQueuedJobs(int added) {
+            return new ImportCounts(
+                    created,
+                    merged,
+                    csvCidMatched,
+                    coordlessReviewsMatched,
+                    queuedJobs + added,
+                    touchedPlaceIds);
+        }
+
+        ImportCounts plus(ImportCounts other) {
+            return new ImportCounts(
+                    created + other.created,
+                    merged + other.merged,
+                    csvCidMatched + other.csvCidMatched,
+                    coordlessReviewsMatched + other.coordlessReviewsMatched,
+                    queuedJobs + other.queuedJobs,
+                    Stream.concat(touchedPlaceIds.stream(), other.touchedPlaceIds.stream())
+                            .toList());
+        }
+
+        private static ImportCounts delta(
+                int created,
+                int merged,
+                int csvCidMatched,
+                int coordlessReviewsMatched,
+                PlaceId placeId) {
+            return new ImportCounts(
+                    created, merged, csvCidMatched, coordlessReviewsMatched, 0, List.of(placeId));
+        }
+    }
 }

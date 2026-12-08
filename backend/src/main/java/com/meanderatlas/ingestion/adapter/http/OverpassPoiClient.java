@@ -8,6 +8,7 @@ import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.Enrichmen
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiMatcher;
 import com.meanderatlas.shared.GeoPoint;
+import com.meanderatlas.shared.TextValues;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -16,7 +17,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.slf4j.Logger;
@@ -232,8 +232,7 @@ class OverpassPoiClient {
 
     private static Stream<List<AnchoredEnrichmentTarget>> sliceIntoChunks(
             List<AnchoredEnrichmentTarget> items, int chunkSize) {
-        return IntStream.iterate(0, i -> i < items.size(), i -> i + chunkSize)
-                .mapToObj(start -> items.subList(start, Math.min(start + chunkSize, items.size())));
+        return TextValues.chunk(items, chunkSize).stream();
     }
 
     private record SpatialCell(int latBucket, int lngBucket) implements Comparable<SpatialCell> {

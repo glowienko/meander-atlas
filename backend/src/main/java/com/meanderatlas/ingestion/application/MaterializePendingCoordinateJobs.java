@@ -36,12 +36,13 @@ public class MaterializePendingCoordinateJobs {
             EnrichmentJobRepository enrichmentJobRepository,
             AtlasFacade atlasFacade,
             CurrentUserProvider currentUserProvider,
-            TransactionOperations transactionOperations) {
+            TransactionOperations transactionOperations,
+            ImportedPlaceResolver resolver) {
         this.enrichmentJobRepository = enrichmentJobRepository;
         this.atlasFacade = atlasFacade;
         this.currentUserProvider = currentUserProvider;
         this.transactionOperations = transactionOperations;
-        this.resolver = new ImportedPlaceResolver(atlasFacade);
+        this.resolver = resolver;
     }
 
     public OfflineMaterializationSummaryView execute() {

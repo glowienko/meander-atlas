@@ -1,5 +1,6 @@
 package com.meanderatlas.ingestion.domain.timeline;
 
+import com.meanderatlas.ingestion.domain.JsonValues;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
 import com.meanderatlas.shared.CoordinateTextParser;
 import com.meanderatlas.shared.GeoPoint;
@@ -8,8 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,42 +53,24 @@ public final class TimelineParser {
         if (!visit.isObject()) {
             return Optional.empty();
         }
-        Instant startTime = parseInstant(textOrNull(segment.path("startTime")));
-        Instant endTime = parseInstant(textOrNull(segment.path("endTime")));
+        Instant startTime =
+                JsonValues.parseInstant(JsonValues.textOrNull(segment.path("startTime")));
+        Instant endTime = JsonValues.parseInstant(JsonValues.textOrNull(segment.path("endTime")));
         if (startTime == null || endTime == null) {
             return Optional.empty();
         }
         JsonNode topCandidate = visit.path("topCandidate");
-        String rawLatLng = textOrNull(topCandidate.path("placeLocation").path("latLng"));
+        String rawLatLng = JsonValues.textOrNull(topCandidate.path("placeLocation").path("latLng"));
         return parseDegreeLatLng(rawLatLng)
                 .map(coords ->
                         new ParsedTimelineVisit(
                                 sourceFile,
-                                textOrNull(topCandidate.path("placeId")),
+                                JsonValues.textOrNull(topCandidate.path("placeId")),
                                 coords,
                                 startTime,
                                 endTime,
-                                textOrNull(topCandidate.path("semanticType")),
-                                doubleOrNull(visit.path(FIELD_PROBABILITY)),
-                                doubleOrNull(topCandidate.path(FIELD_PROBABILITY))));
-    }
-
-    private static @Nullable String textOrNull(JsonNode node) {
-        return node.isString() ? TextNormalizer.trimToNull(node.stringValue()) : null;
-    }
-
-    private static @Nullable Double doubleOrNull(JsonNode node) {
-        return node.isNumber() ? node.doubleValue() : null;
-    }
-
-    private static @Nullable Instant parseInstant(@Nullable String raw) {
-        if (raw == null) {
-            return null;
-        }
-        try {
-            return OffsetDateTime.parse(raw).toInstant();
-        } catch (DateTimeParseException ignored) {
-            return null;
-        }
+                                JsonValues.textOrNull(topCandidate.path("semanticType")),
+                                JsonValues.doubleOrNull(visit.path(FIELD_PROBABILITY)),
+                                JsonValues.doubleOrNull(topCandidate.path(FIELD_PROBABILITY))));
     }
 }

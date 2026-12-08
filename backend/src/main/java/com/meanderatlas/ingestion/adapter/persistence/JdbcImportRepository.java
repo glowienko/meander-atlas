@@ -5,6 +5,7 @@ import com.meanderatlas.ingestion.domain.source.ImportStatusSummary;
 import com.meanderatlas.ingestion.domain.source.NewImportRecord;
 import com.meanderatlas.ingestion.domain.source.NewResolutionJob;
 import com.meanderatlas.shared.GeoPoint;
+import com.meanderatlas.shared.TextValues;
 import com.meanderatlas.shared.UserId;
 import java.sql.Array;
 import java.sql.Types;
@@ -15,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.IntStream;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
@@ -106,9 +106,7 @@ class JdbcImportRepository implements ImportRepository {
         if (records.isEmpty()) {
             return;
         }
-        IntStream.iterate(0, i -> i < records.size(), i -> i + BATCH_SIZE)
-                .mapToObj(start ->
-                        records.subList(start, Math.min(start + BATCH_SIZE, records.size())))
+        TextValues.chunk(records, BATCH_SIZE)
                 .forEach(chunk -> insertRecordChunk(batchId, userId, googleAccount, chunk));
     }
 
@@ -117,9 +115,7 @@ class JdbcImportRepository implements ImportRepository {
         if (jobs.isEmpty()) {
             return;
         }
-        IntStream.iterate(0, i -> i < jobs.size(), i -> i + BATCH_SIZE)
-                .mapToObj(start -> jobs.subList(start, Math.min(start + BATCH_SIZE, jobs.size())))
-                .forEach(chunk -> insertJobChunk(userId, chunk));
+        TextValues.chunk(jobs, BATCH_SIZE).forEach(chunk -> insertJobChunk(userId, chunk));
     }
 
     @Override

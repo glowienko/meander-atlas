@@ -1,5 +1,6 @@
 package com.meanderatlas.atlas.domain;
 
+import com.meanderatlas.shared.TextValues;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
@@ -13,10 +14,6 @@ public final class RegionCodeNormalizer {
     }
 
     public static @Nullable String trimToNull(@Nullable String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String trimmed = raw.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        return TextValues.trimToNull(raw);
     }
 }

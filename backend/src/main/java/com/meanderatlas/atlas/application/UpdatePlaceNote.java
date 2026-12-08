@@ -5,9 +5,9 @@ import com.meanderatlas.atlas.UpdatePlaceNoteRequest;
 import com.meanderatlas.atlas.domain.places.PlaceRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.PlaceId;
+import com.meanderatlas.shared.TextValues;
 import com.meanderatlas.shared.UserId;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,11 +28,7 @@ public class UpdatePlaceNote {
     public PlaceNoteStateView execute(UUID rawPlaceId, UpdatePlaceNoteRequest request) {
         Objects.requireNonNull(rawPlaceId, "placeId must not be null");
         Objects.requireNonNull(request, "request must not be null");
-        String normalizedNote =
-                Optional.ofNullable(request.personalNote())
-                        .map(String::trim)
-                        .filter(note -> !note.isEmpty())
-                        .orElse(null);
+        String normalizedNote = TextValues.trimToNull(request.personalNote());
         if (normalizedNote != null
                 && normalizedNote.length() > UpdatePlaceNoteRequest.MAX_PERSONAL_NOTE_LENGTH) {
             throw new IllegalArgumentException(

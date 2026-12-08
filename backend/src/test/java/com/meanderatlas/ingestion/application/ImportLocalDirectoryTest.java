@@ -381,7 +381,8 @@ class ImportLocalDirectoryTest {
                 atlasFacade,
                 userProvider,
                 TransactionOperations.withoutTransaction(),
-                runEnrichmentBatch);
+                runEnrichmentBatch,
+                new ImportedPlaceResolver(atlasFacade));
     }
 
     private static final class NoOpOpenPoiCatalogPort implements OpenPoiCatalogPort {

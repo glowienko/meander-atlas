@@ -298,7 +298,9 @@ class TransactionRollbackE2eTest implements PostgisContainer {
                         atlasFacade,
                         () -> USER_ID,
                         transactionOperations,
-                        runEnrichmentBatch);
+                        runEnrichmentBatch,
+                        new com.meanderatlas.ingestion.application.ImportedPlaceResolver(
+                                atlasFacade));
 
         assertThatThrownBy(() -> useCase.execute(null, false))
                 .isInstanceOf(IllegalStateException.class)

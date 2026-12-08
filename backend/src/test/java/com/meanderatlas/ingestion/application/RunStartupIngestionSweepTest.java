@@ -93,7 +93,8 @@ class RunStartupIngestionSweepTest {
                         jobRepo,
                         atlasFacade,
                         userProvider,
-                        TransactionOperations.withoutTransaction());
+                        TransactionOperations.withoutTransaction(),
+                        new ImportedPlaceResolver(atlasFacade));
         RunEnrichmentBatch runEnrichmentBatch =
                 new RunEnrichmentBatch(
                         properties(enrichmentEnabled, 10, 2),

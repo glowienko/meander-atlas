@@ -5,6 +5,7 @@ import com.meanderatlas.ingestion.domain.source.ImportRecordKind;
 import com.meanderatlas.ingestion.domain.source.ResolutionJobType;
 import com.meanderatlas.ingestion.domain.source.ResolutionOutcome;
 import com.meanderatlas.shared.PlaceId;
+import com.meanderatlas.shared.TextValues;
 import com.meanderatlas.shared.UserId;
 import java.sql.Array;
 import java.sql.Types;
@@ -16,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.SqlTypeValue;
@@ -124,10 +124,7 @@ class JdbcEnrichmentJobRepository implements EnrichmentJobRepository {
             return 0;
         }
         List<PlaceId> distinctPlaceIds = placeIds.stream().distinct().toList();
-        return IntStream.iterate(0, i -> i < distinctPlaceIds.size(), i -> i + BATCH_SIZE)
-                .mapToObj(start ->
-                        distinctPlaceIds.subList(
-                                start, Math.min(start + BATCH_SIZE, distinctPlaceIds.size())))
+        return TextValues.chunk(distinctPlaceIds, BATCH_SIZE).stream()
                 .mapToInt(chunk -> enqueueEnrichmentChunk(userId, chunk))
                 .sum();
     }

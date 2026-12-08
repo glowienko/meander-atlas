@@ -2,12 +2,12 @@ package com.meanderatlas.atlas.adapter.persistence;
 
 import com.meanderatlas.atlas.domain.cities.City;
 import com.meanderatlas.atlas.domain.cities.CityRepository;
+import com.meanderatlas.shared.TextValues;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
@@ -45,10 +45,7 @@ class JdbcCityRepository implements CityRepository {
         if (cities.isEmpty()) {
             return 0;
         }
-        return IntStream.iterate(
-                        0, start -> start < cities.size(), start -> start + INSERT_BATCH_SIZE)
-                .mapToObj(start ->
-                        cities.subList(start, Math.min(start + INSERT_BATCH_SIZE, cities.size())))
+        return TextValues.chunk(cities, INSERT_BATCH_SIZE).stream()
                 .mapToInt(this::insertBatch)
                 .sum();
     }

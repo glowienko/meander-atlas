@@ -9,6 +9,7 @@ import com.meanderatlas.atlas.domain.places.PlaceRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.PlaceId;
+import com.meanderatlas.shared.TextValues;
 import com.meanderatlas.shared.UserId;
 import java.util.List;
 import java.util.Objects;
@@ -41,7 +42,7 @@ public class BulkAssignPlacesToList {
         Objects.requireNonNull(request, "request must not be null");
         String targetListName = requireNonBlank(request.targetListName(), "targetListName");
         ListKind targetKind = resolveEditableListKind(request.listKind());
-        String sourceListName = trimToNull(request.sourceListName());
+        String sourceListName = TextValues.trimToNull(request.sourceListName());
 
         UserId userId = currentUserProvider.currentUserId();
         List<PlaceId> distinctPlaceIds =
@@ -95,18 +96,10 @@ public class BulkAssignPlacesToList {
     }
 
     static String requireNonBlank(@Nullable String raw, String field) {
-        String trimmed = trimToNull(raw);
+        String trimmed = TextValues.trimToNull(raw);
         if (trimmed == null) {
             throw new IllegalArgumentException(field + " must not be blank");
         }
         return trimmed;
-    }
-
-    static @Nullable String trimToNull(@Nullable String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String trimmed = raw.trim();
-        return trimmed.isEmpty() ? null : trimmed;
     }
 }

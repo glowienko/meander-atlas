@@ -7,12 +7,14 @@ import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceId;
 import java.util.Optional;
+import org.springframework.stereotype.Component;
 
-final class ImportedPlaceResolver {
+@Component
+public final class ImportedPlaceResolver {
 
     private final AtlasFacade atlasFacade;
 
-    ImportedPlaceResolver(AtlasFacade atlasFacade) {
+    public ImportedPlaceResolver(AtlasFacade atlasFacade) {
         this.atlasFacade = atlasFacade;
     }
 
