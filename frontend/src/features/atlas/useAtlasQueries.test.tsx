@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as client from "../../api/client";
 import {
+  useAtlasMutations,
   useBulkUpdateVisitStatus,
   useRestoreVisitStates,
   useUpdatePlaceNote,
@@ -88,6 +89,26 @@ describe("useAtlasQueries bulk mutation cache invalidation", () => {
 
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["atlas"] });
+    });
+  });
+
+  it("notifies when a list preference update fails", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const notify = vi.fn();
+    vi.spyOn(client, "putListPreference").mockRejectedValueOnce(new Error("Preference failed"));
+
+    const { result } = renderHook(() => useAtlasMutations(notify), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await act(async () => {
+      result.current.updatePreference({ listName: "Starred", colorHex: "#123456", hidden: false });
+    });
+
+    await waitFor(() => {
+      expect(notify).toHaveBeenCalledWith("Could not update Starred");
     });
   });
 });

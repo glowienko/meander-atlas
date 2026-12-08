@@ -6,6 +6,7 @@ import {
   useEffect,
   useEffectEvent,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type {
@@ -147,7 +148,7 @@ function useAtlasSelection({
           if (previous.kind !== "place") {
             return previous;
           }
-          const base = previous.snapshot ?? selectedPlace;
+          const base = selectedPlace?.id === previous.id ? selectedPlace : previous.snapshot;
           return base ? { ...previous, snapshot: updater(base, result) } : previous;
         }),
   };
@@ -193,6 +194,7 @@ export function useAtlasWorkspace({
   const queryClient = useQueryClient();
   const selection = useAtlasSelection({ places, dossierPlaces });
   const dialogs = useWorkspaceDialogs();
+  const fitRequestIdRef = useRef(0);
   const dossierOpen = viewState.regionLevel !== "" && viewState.regionCode.length > 0;
 
   const mapOverlays = (overrides: Partial<MapOverlays> = {}): MapOverlays => ({
@@ -203,16 +205,22 @@ export function useAtlasWorkspace({
     ...overrides,
   });
 
-  const closeRegion = () =>
+  const closeRegion = () => {
+    fitRequestIdRef.current += 1;
     setViewState((previous) => ({ ...previous, regionLevel: "", regionCode: "" }));
+  };
 
   const fitRegion = (level: RegionLevel, code: string) => {
+    const requestId = ++fitRequestIdRef.current;
     queryClient.fetchQuery(regionDossierQuery(level, code)).then(
-      ({ region }) =>
-        mapRef.current?.fitBounds(
-          region,
-          mapOverlays({ dossierOpen: true, placeDetailOpen: false }),
-        ),
+      ({ region }) => {
+        if (fitRequestIdRef.current === requestId) {
+          mapRef.current?.fitBounds(
+            region,
+            mapOverlays({ dossierOpen: true, placeDetailOpen: false }),
+          );
+        }
+      },
       () => undefined,
     );
   };
@@ -225,11 +233,13 @@ export function useAtlasWorkspace({
   useEffect(() => fitInitialRegion(), []);
 
   const focusPlace = (place: AtlasPlaceView) => {
+    fitRequestIdRef.current += 1;
     selection.adoptPlace(place);
     mapRef.current?.flyTo(place, mapOverlays({ placeDetailOpen: true }));
   };
 
   const focusCity = (city: FocusedCity, targetZoom: number) => {
+    fitRequestIdRef.current += 1;
     closeRegion();
     selection.adoptCity(city);
     mapRef.current?.flyTo(
@@ -275,6 +285,7 @@ export function useAtlasWorkspace({
   };
 
   const resetView = () => {
+    fitRequestIdRef.current += 1;
     selection.clearFocus();
     dialogs.setAreaSelectMode(false);
     closeRegion();

@@ -434,9 +434,11 @@ export function showAdmin1Country(
 ): void {
   const admin1Active = countryCode.length > 0 && hasAdmin1Regions;
   if (admin1Active) {
-    map
-      .getSource<VectorTileSource>(ADMIN1_SOURCE_ID)
-      ?.setTiles([regionTileUrl("ADMIN1", countryCode)]);
+    const source = map.getSource<VectorTileSource>(ADMIN1_SOURCE_ID);
+    const nextTileUrl = regionTileUrl("ADMIN1", countryCode);
+    if (source && source.tiles?.[0] !== nextTileUrl) {
+      source.setTiles([nextTileUrl]);
+    }
   }
   for (const layerId of ADMIN1_LAYERS.filter((id) => map.getLayer(id))) {
     map.setLayoutProperty(layerId, "visibility", admin1Active ? "visible" : "none");

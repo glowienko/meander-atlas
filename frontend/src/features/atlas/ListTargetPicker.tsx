@@ -26,13 +26,22 @@ export function useListTargetPicker(
     createLabel === undefined ? (editableLists[0]?.listName ?? "") : CREATE_NEW_LIST_SENTINEL,
   );
   const [newListName, setNewListName] = useState("");
-  const creatingNew = createLabel !== undefined && selectedOption === CREATE_NEW_LIST_SENTINEL;
+  const hasSelectedOption = editableLists.some((facet) => facet.listName === selectedOption);
+  const effectiveOption =
+    createLabel === undefined
+      ? hasSelectedOption
+        ? selectedOption
+        : (editableLists[0]?.listName ?? "")
+      : selectedOption === CREATE_NEW_LIST_SENTINEL || hasSelectedOption
+        ? selectedOption
+        : CREATE_NEW_LIST_SENTINEL;
+  const creatingNew = createLabel !== undefined && effectiveOption === CREATE_NEW_LIST_SENTINEL;
   const targetListName =
     createLabel === undefined
-      ? (newListName.trim() || selectedOption).trim()
+      ? (newListName.trim() || effectiveOption).trim()
       : creatingNew
         ? newListName.trim()
-        : selectedOption;
+        : effectiveOption;
   const target = resolveListTarget(editableLists, targetListName);
   const selectList = (listName: string) => {
     setSelectedOption(listName);
@@ -44,7 +53,7 @@ export function useListTargetPicker(
     editableLists,
     creatingNew,
     target,
-    selectValue: selectedOption,
+    selectValue: effectiveOption,
     selectList,
     newNameValue: newListName,
     typeNewName: setNewListName,

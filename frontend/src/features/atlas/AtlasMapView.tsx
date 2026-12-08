@@ -8,7 +8,6 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import type { AtlasPlaceView, ListFacetView, RegionLevel } from "../../api/client";
 import { PAPER } from "./atlasPalette";
@@ -112,14 +111,14 @@ function clearMapDataset(container: HTMLElement): void {
   delete container.dataset.zoom;
   delete container.dataset.colorBy;
   delete container.dataset.iconVisibility;
+  delete container.dataset.countryFill;
 }
 
 function styledMap(
   mapRef: RefObject<MapLibreMap | null>,
   styleLoadedRef: RefObject<boolean>,
-  styleRevision: number,
 ): MapLibreMap | null {
-  return styleRevision > 0 && styleLoadedRef.current ? mapRef.current : null;
+  return styleLoadedRef.current ? mapRef.current : null;
 }
 
 function createMapHandle(mapRef: RefObject<MapLibreMap | null>): AtlasMapHandle {
@@ -245,7 +244,6 @@ function useAtlasMapInstance(props: AtlasMapViewProps) {
   const mapRef = useRef<MapLibreMap | null>(null);
   const styleLoadedRef = useRef(false);
   const suppressNextClickRef = useRef(false);
-  const [styleRevision, setStyleRevision] = useState(0);
   const syncState = useAtlasSyncState(props);
 
   const emitViewport = useEffectEvent((map: MapLibreMap) => {
@@ -289,7 +287,6 @@ function useAtlasMapInstance(props: AtlasMapViewProps) {
   const hydrateStyle = useEffectEvent((map: MapLibreMap) => {
     styleLoadedRef.current = true;
     hydrateAtlasStyle(map, syncState, emitViewport);
-    setStyleRevision((revision) => revision + 1);
   });
 
   useImperativeHandle(props.ref, () => createMapHandle(mapRef), []);
@@ -328,11 +325,11 @@ function useAtlasMapInstance(props: AtlasMapViewProps) {
   }, [props.basemap]);
 
   useEffect(() => {
-    const map = styledMap(mapRef, styleLoadedRef, styleRevision);
+    const map = styledMap(mapRef, styleLoadedRef);
     if (map) {
       syncAtlasMap(map, syncState);
     }
-  }, [syncState, styleRevision]);
+  }, [syncState]);
 
   const selectionRect = useAreaDragBox({
     containerRef,

@@ -58,6 +58,38 @@ describe("showAdmin1Country", () => {
     expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-fill", "visibility", "none");
     expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-outline", "visibility", "none");
   });
+
+  it("keeps cached admin1 tiles when the url is unchanged and swaps on country change", () => {
+    const setTiles = vi.fn();
+    let tiles: string[] = [];
+    setTiles.mockImplementation((next: string[]) => {
+      tiles = next;
+    });
+    const map = {
+      getLayer: vi.fn(() => ({})),
+      getSource: vi.fn(() => ({
+        setTiles,
+        setData: vi.fn(),
+        get tiles() {
+          return tiles;
+        },
+      })),
+      setFilter: vi.fn(),
+      setLayoutProperty: vi.fn(),
+    } as unknown as MapLibreMap;
+
+    showAdmin1Country(map, "TR", true);
+    expect(setTiles).toHaveBeenCalledTimes(1);
+
+    showAdmin1Country(map, "TR", true);
+    expect(setTiles).toHaveBeenCalledTimes(1);
+
+    showAdmin1Country(map, "IT", true);
+    expect(setTiles).toHaveBeenCalledTimes(2);
+    expect(setTiles).toHaveBeenLastCalledWith([
+      `${window.location.origin}/api/v1/atlas/tiles/regions/ADMIN1/{z}/{x}/{y}.mvt?countryCode=IT`,
+    ]);
+  });
 });
 
 describe("category icon visibility rule", () => {

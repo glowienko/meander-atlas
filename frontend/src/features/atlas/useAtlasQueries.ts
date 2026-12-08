@@ -398,7 +398,10 @@ function useListMutationActions(notify: NotifyVisitChange) {
             : `Removed list ${result.listName}`,
         failure: `Could not delete ${request.listName}`,
       }),
-    updatePreference: (request: ListPreferenceRequest) => savePreference.mutate(request),
+    updatePreference: (request: ListPreferenceRequest) =>
+      runAtlasAction(savePreference, notify, request, {
+        failure: `Could not update ${request.listName}`,
+      }),
   };
 }
 
