@@ -110,7 +110,7 @@ class CompositeOpenPoiCatalogAdapterTest {
     private final MockRestServiceServer wikiServer =
             MockRestServiceServer.bindTo(wikiBuilder).build();
     private final CompositeOpenPoiCatalogAdapter adapter =
-            adapter(properties(), new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO));
+            adapter(properties(), new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO));
 
     @Test
     void usesOverpassFirstAttachesPhotoAndFallsBackToPhotonWithoutGeosearchCalls() {
@@ -280,7 +280,7 @@ class CompositeOpenPoiCatalogAdapterTest {
         CompositeOpenPoiCatalogAdapter pacedAdapter =
                 adapter(
                         properties(),
-                        new OverpassRequestBudget(Clock.systemUTC(), Duration.ofMinutes(5)));
+                        new RequestIntervalBudget(Clock.systemUTC(), Duration.ofMinutes(5)));
         AnchoredEnrichmentTarget wawel =
                 anchoredTarget("Wawel Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
         AnchoredEnrichmentTarget eiffel =
@@ -599,7 +599,7 @@ class CompositeOpenPoiCatalogAdapterTest {
         CompositeOpenPoiCatalogAdapter geoapifyAdapter =
                 adapter(
                         propertiesWithGeoapify("test-key"),
-                        new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO));
+                        new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO));
 
         Map<?, EnrichmentLookupOutcome> outcomes =
                 geoapifyAdapter.enrichAnchoredBatch(List.of(wawel));
@@ -637,7 +637,7 @@ class CompositeOpenPoiCatalogAdapterTest {
         CompositeOpenPoiCatalogAdapter geoapifyAdapter =
                 adapter(
                         propertiesWithGeoapify("test-key"),
-                        new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO));
+                        new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO));
 
         EnrichmentLookupOutcome outcome =
                 geoapifyAdapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
@@ -676,7 +676,7 @@ class CompositeOpenPoiCatalogAdapterTest {
         CompositeOpenPoiCatalogAdapter geoapifyAdapter =
                 adapter(
                         propertiesWithGeoapify("test-key"),
-                        new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO));
+                        new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO));
 
         EnrichmentLookupOutcome outcome =
                 geoapifyAdapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
@@ -746,7 +746,7 @@ class CompositeOpenPoiCatalogAdapterTest {
         CompositeOpenPoiCatalogAdapter geoapifyAdapter =
                 adapter(
                         propertiesWithGeoapify("test-key"),
-                        new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO));
+                        new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO));
 
         EnrichmentLookupOutcome rejectedKey =
                 geoapifyAdapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
@@ -782,7 +782,7 @@ class CompositeOpenPoiCatalogAdapterTest {
         EnrichmentLookupOutcome outcome =
                 adapter(
                                 propertiesWithGeoapify("test-key"),
-                                new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO))
+                                new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO))
                         .enrichAnchoredBatch(List.of(droppedPin))
                         .get(droppedPin.placeId());
 
@@ -816,11 +816,11 @@ class CompositeOpenPoiCatalogAdapterTest {
                         new OverpassPoiClient(
                                 overpassBuilder,
                                 props,
-                                new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO)),
+                                new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO)),
                         new PhotonPoiClient(
                                 photonBuilder,
                                 props,
-                                new PhotonRequestBudget(FIXED_CLOCK, Duration.ofSeconds(1))),
+                                new RequestIntervalBudget(FIXED_CLOCK, Duration.ofSeconds(1))),
                         new GeoapifyPoiClient(
                                 geoapifyBuilder,
                                 props,
@@ -846,14 +846,48 @@ class CompositeOpenPoiCatalogAdapterTest {
         }
     }
 
+    @Test
+    void defersWithCooldownWhenFallbackProvidersReturnMalformedResponses() {
+        AnchoredEnrichmentTarget wawel =
+                anchoredTarget("Wawel Royal Castle", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
+        overpassServer
+                .expect(requestTo(OVERPASS_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        geoapifyServer
+                .expect(requestTo(GEOAPIFY_WAWEL_QUERY_EXACT))
+                .andRespond(withSuccess("{not-json", MediaType.APPLICATION_JSON));
+        photonServer
+                .expect(
+                        requestTo(
+                                "https://photon.example/api?q=Wawel%20Royal%20Castle&lat=50.054000&lon=19.935400&limit=5"))
+                .andRespond(withSuccess("", MediaType.APPLICATION_JSON));
+        CompositeOpenPoiCatalogAdapter geoapifyAdapter =
+                adapter(
+                        propertiesWithGeoapify("test-key"),
+                        new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO));
+
+        EnrichmentLookupOutcome outcome =
+                geoapifyAdapter.enrichAnchoredBatch(List.of(wawel)).get(wawel.placeId());
+
+        verifyAll();
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        EnrichmentLookupOutcome.Unavailable.class,
+                        unavailable -> {
+                            assertThat(unavailable.provider()).isEqualTo(EnrichmentProvider.PHOTON);
+                            assertThat(unavailable.retryAfter())
+                                    .isEqualTo(FIXED_NOW.plusSeconds(300));
+                        });
+    }
+
     private CompositeOpenPoiCatalogAdapter adapter(
-            EnrichmentProperties props, OverpassRequestBudget overpassBudget) {
+            EnrichmentProperties props, RequestIntervalBudget overpassBudget) {
         return new CompositeOpenPoiCatalogAdapter(
                 new OverpassPoiClient(overpassBuilder, props, overpassBudget),
                 new PhotonPoiClient(
                         photonBuilder,
                         props,
-                        new PhotonRequestBudget(Clock.systemUTC(), Duration.ZERO)),
+                        new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO)),
                 new GeoapifyPoiClient(
                         geoapifyBuilder,
                         props,

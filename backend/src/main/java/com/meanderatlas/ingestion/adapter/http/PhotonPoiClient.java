@@ -23,12 +23,12 @@ class PhotonPoiClient {
     private static final int REVERSE_LIMIT = 3;
     private final OpenDataHttp http;
     private final EnrichmentProperties properties;
-    private final PhotonRequestBudget budget;
+    private final RequestIntervalBudget budget;
 
     PhotonPoiClient(
             RestClient.Builder builder,
             EnrichmentProperties properties,
-            PhotonRequestBudget budget) {
+            RequestIntervalBudget budget) {
         this.http = new OpenDataHttp(builder, properties.wikimediaUserAgent());
         this.properties = properties;
         this.budget = budget;
@@ -66,14 +66,11 @@ class PhotonPoiClient {
         if (!budget.tryAcquire()) {
             throw new OpenDataHttp.RateLimitedException(EnrichmentProvider.PHOTON);
         }
-        return http.get(uri);
+        return http.get(uri, EnrichmentProvider.PHOTON);
     }
 
     static String resolveReverseUrl(String photonUrl) {
-        String trimmed =
-                photonUrl.endsWith("/")
-                        ? photonUrl.substring(0, photonUrl.length() - 1)
-                        : photonUrl;
+        String trimmed = OpenDataHttp.stripTrailingSlash(photonUrl);
         if (trimmed.endsWith("/api")) {
             return trimmed.substring(0, trimmed.length() - 4) + "/reverse";
         }
@@ -107,27 +104,24 @@ class PhotonPoiClient {
         }
         String name =
                 OpenDataHttp.firstNonBlank(
-                        textOrNull(props, "name"),
-                        textOrNull(props, "street"),
-                        textOrNull(props, "district"),
-                        textOrNull(props, "locality"),
-                        textOrNull(props, "city"),
-                        textOrNull(props, "county"));
+                        OpenDataHttp.textOrNull(props, "name"),
+                        OpenDataHttp.textOrNull(props, "street"),
+                        OpenDataHttp.textOrNull(props, "district"),
+                        OpenDataHttp.textOrNull(props, "locality"),
+                        OpenDataHttp.textOrNull(props, "city"),
+                        OpenDataHttp.textOrNull(props, "county"));
         if (name == null) {
             return Optional.empty();
         }
-        String osmId = formatOsmId(textOrNull(props, "osm_type"), props.get("osm_id"));
-        String osmKey = textOrNull(props, "osm_key");
-        String osmValue = textOrNull(props, "osm_value");
+        String osmId = formatOsmId(OpenDataHttp.textOrNull(props, "osm_type"), props.get("osm_id"));
+        String osmKey = OpenDataHttp.textOrNull(props, "osm_key");
+        String osmValue = OpenDataHttp.textOrNull(props, "osm_value");
         String cityName =
                 OpenDataHttp.firstNonBlank(
-                        textOrNull(props, "city"),
-                        textOrNull(props, "town"),
-                        textOrNull(props, "village"));
-        String countryCode =
-                Optional.ofNullable(textOrNull(props, "countrycode"))
-                        .map(code -> code.toUpperCase(Locale.ROOT))
-                        .orElse(null);
+                        OpenDataHttp.textOrNull(props, "city"),
+                        OpenDataHttp.textOrNull(props, "town"),
+                        OpenDataHttp.textOrNull(props, "village"));
+        String countryCode = OpenDataHttp.uppercaseOrNull(props, "countrycode");
 
         Map<String, String> tags =
                 osmKey == null
@@ -166,13 +160,5 @@ class PhotonPoiClient {
                     default -> null;
                 };
         return normalizedType == null ? null : normalizedType + "/" + id;
-    }
-
-    private static @Nullable String textOrNull(JsonNode node, String fieldName) {
-        JsonNode field = node.get(fieldName);
-        if (field == null || field.isNull() || !field.isString()) {
-            return null;
-        }
-        return TextNormalizer.trimToNull(field.stringValue());
     }
 }

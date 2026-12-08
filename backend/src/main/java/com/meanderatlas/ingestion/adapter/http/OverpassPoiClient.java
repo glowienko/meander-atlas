@@ -31,19 +31,18 @@ import tools.jackson.databind.JsonNode;
 class OverpassPoiClient {
 
     private static final Logger LOG = LoggerFactory.getLogger(OverpassPoiClient.class);
-    private static final int HTTP_TOO_MANY_REQUESTS = 429;
     private static final double SPATIAL_CELL_DEGREES = 2.0;
     private static final String POI_KEY_REGEX =
             "^(tourism|amenity|natural|historic|leisure|shop|craft|man_made|waterway|boundary|railway|aeroway|public_transport|aerialway)$";
 
     private final OpenDataHttp http;
     private final EnrichmentProperties properties;
-    private final OverpassRequestBudget budget;
+    private final RequestIntervalBudget budget;
 
     OverpassPoiClient(
             RestClient.Builder builder,
             EnrichmentProperties properties,
-            OverpassRequestBudget budget) {
+            RequestIntervalBudget budget) {
         this.http = new OpenDataHttp(builder, properties.wikimediaUserAgent());
         this.properties = properties;
         this.budget = budget;
@@ -83,8 +82,10 @@ class OverpassPoiClient {
         for (int i = 0; i < lastIndex; i++) {
             String endpoint = endpoints.get(i);
             try {
-                return parseResponse(http.postForm(endpoint, encodedBody));
-            } catch (RestClientException | OpenDataResponseException ex) {
+                return post(endpoint, encodedBody);
+            } catch (RestClientException
+                    | OpenDataResponseException
+                    | OpenDataHttp.RateLimitedException ex) {
                 if (!isFailoverEligible(ex)) {
                     throw ex;
                 }
@@ -94,28 +95,21 @@ class OverpassPoiClient {
                         Objects.requireNonNullElse(ex.getMessage(), ex.getClass().getSimpleName()));
             }
         }
-        return postToFinalMirror(endpoints.get(lastIndex), encodedBody);
+        return post(endpoints.get(lastIndex), encodedBody);
     }
 
-    private List<OpenPoiCandidate> postToFinalMirror(String endpoint, String encodedBody) {
-        try {
-            return parseResponse(http.postForm(endpoint, encodedBody));
-        } catch (HttpClientErrorException ex) {
-            if (ex.getStatusCode().value() == HTTP_TOO_MANY_REQUESTS) {
-                throw new OpenDataHttp.RateLimitedException(EnrichmentProvider.OVERPASS);
-            }
-            throw ex;
-        }
+    private List<OpenPoiCandidate> post(String endpoint, String encodedBody) {
+        return parseResponse(http.postForm(endpoint, encodedBody, EnrichmentProvider.OVERPASS));
     }
 
     private static boolean isFailoverEligible(RuntimeException ex) {
         if (ex instanceof HttpClientErrorException clientError) {
-            int status = clientError.getStatusCode().value();
-            return status == HTTP_TOO_MANY_REQUESTS || OpenDataHttp.isEndpointClientFailure(status);
+            return OpenDataHttp.isEndpointClientFailure(clientError.getStatusCode().value());
         }
         return ex instanceof ResourceAccessException
                 || ex instanceof HttpServerErrorException
-                || ex instanceof OpenDataResponseException;
+                || ex instanceof OpenDataResponseException
+                || ex instanceof OpenDataHttp.RateLimitedException;
     }
 
     static String buildOverpassQuery(List<AnchoredEnrichmentTarget> batch) {

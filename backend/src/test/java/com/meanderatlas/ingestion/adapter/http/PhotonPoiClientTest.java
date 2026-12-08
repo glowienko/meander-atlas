@@ -160,8 +160,8 @@ class PhotonPoiClientTest {
     void refusesToSpendMoreThanOneRequestPerInterval() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        PhotonRequestBudget budget =
-                new PhotonRequestBudget(Clock.systemUTC(), Duration.ofMinutes(10));
+        RequestIntervalBudget budget =
+                new RequestIntervalBudget(Clock.systemUTC(), Duration.ofMinutes(10));
         PhotonPoiClient client = new PhotonPoiClient(builder, properties(), budget);
 
         server.expect(requestTo("https://photon.example/api?q=Eiffel%20Tower&limit=5"))
@@ -174,7 +174,7 @@ class PhotonPoiClientTest {
                 .hasMessage("photon");
     }
 
-    private static PhotonRequestBudget unrestrictedBudget() {
-        return new PhotonRequestBudget(Clock.systemUTC(), Duration.ZERO);
+    private static RequestIntervalBudget unrestrictedBudget() {
+        return new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO);
     }
 }

@@ -1,6 +1,5 @@
 package com.meanderatlas.ingestion.adapter.http;
 
-import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.OpenDataResponseException;
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
 import com.meanderatlas.ingestion.domain.enrichment.GeoapifyCategoryMapper;
@@ -17,8 +16,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -76,15 +73,16 @@ class GeoapifyPoiClient {
                     EnrichmentProvider.GEOAPIFY, budget.retryAfter());
         }
         try {
-            return http.get(uri, Map.of(API_KEY_HEADER, properties.geoapifyApiKey()));
+            return http.get(
+                    uri,
+                    EnrichmentProvider.GEOAPIFY,
+                    Map.of(API_KEY_HEADER, properties.geoapifyApiKey()));
+        } catch (OpenDataHttp.RateLimitedException ex) {
+            budget.refund();
+            throw new OpenDataHttp.RateLimitedException(
+                    EnrichmentProvider.GEOAPIFY, budget.retryAfter());
         } catch (RestClientException ex) {
             budget.refund();
-            if (ex instanceof HttpClientErrorException clientError
-                    && clientError.getStatusCode().value()
-                            == HttpStatus.TOO_MANY_REQUESTS.value()) {
-                throw new OpenDataHttp.RateLimitedException(
-                        EnrichmentProvider.GEOAPIFY, budget.retryAfter());
-            }
             throw ex;
         }
     }
@@ -95,8 +93,8 @@ class GeoapifyPoiClient {
 
     static List<OpenPoiCandidate> parseResponse(JsonNode root) {
         JsonNode features = root.path("features");
-        if (!root.isObject() || !features.isArray()) {
-            throw new OpenDataResponseException("Missing features array in Geoapify response");
+        if (root.isMissingNode() || !root.isObject() || !features.isArray()) {
+            throw new OpenDataHttp.MalformedResponseException("Malformed Geoapify response");
         }
         return StreamSupport.stream(features.spliterator(), false)
                 .map(GeoapifyPoiClient::parseFeature)
@@ -109,15 +107,15 @@ class GeoapifyPoiClient {
         if (!props.isObject()) {
             return Optional.empty();
         }
-        String name = textOrNull(props, "name");
+        String name = OpenDataHttp.textOrNull(props, "name");
         Optional<GeoPoint> coordinates =
                 OpenDataHttp.validPoint(props.get("lat"), props.get("lon"));
         if (name == null || coordinates.isEmpty()) {
             return Optional.empty();
         }
-        String openingHours = textOrNull(props, "opening_hours");
-        String cityName = textOrNull(props, "city");
-        String countryCode = uppercaseOrNull(textOrNull(props, "country_code"));
+        String openingHours = OpenDataHttp.textOrNull(props, "opening_hours");
+        String cityName = OpenDataHttp.textOrNull(props, "city");
+        String countryCode = OpenDataHttp.uppercaseOrNull(props, "country_code");
         return Optional.of(
                 new OpenPoiCandidate(
                         null,
@@ -178,17 +176,5 @@ class GeoapifyPoiClient {
                 .map(element -> TextNormalizer.trimToNull(element.stringValue()))
                 .filter(Objects::nonNull)
                 .toList();
-    }
-
-    private static @Nullable String uppercaseOrNull(@Nullable String value) {
-        return value == null ? null : value.toUpperCase(Locale.ROOT);
-    }
-
-    private static @Nullable String textOrNull(JsonNode node, String fieldName) {
-        JsonNode field = node.get(fieldName);
-        if (field == null || field.isNull() || !field.isString()) {
-            return null;
-        }
-        return TextNormalizer.trimToNull(field.stringValue());
     }
 }

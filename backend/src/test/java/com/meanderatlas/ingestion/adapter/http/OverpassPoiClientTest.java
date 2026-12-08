@@ -265,8 +265,8 @@ class OverpassPoiClientTest {
     void refusesToSpendMoreThanOneRequestPerBudgetInterval() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        OverpassRequestBudget budget =
-                new OverpassRequestBudget(Clock.systemUTC(), Duration.ofMinutes(10));
+        RequestIntervalBudget budget =
+                new RequestIntervalBudget(Clock.systemUTC(), Duration.ofMinutes(10));
         OverpassPoiClient client = new OverpassPoiClient(builder, properties(), budget);
         AnchoredEnrichmentTarget target =
                 anchoredTarget("Wawel", 50.0540, 19.9354, CoordSource.TAKEOUT, "PL");
@@ -282,7 +282,7 @@ class OverpassPoiClientTest {
                         ex -> assertThat(ex.provider()).isEqualTo(EnrichmentProvider.OVERPASS));
     }
 
-    private static OverpassRequestBudget unrestrictedBudget() {
-        return new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO);
+    private static RequestIntervalBudget unrestrictedBudget() {
+        return new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO);
     }
 }
