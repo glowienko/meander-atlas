@@ -28,15 +28,15 @@ Use this map for entity lifecycles and cross-layer navigation. Code and generate
 
 | Concept | Backend entry point | Frontend entry point |
 |---|---|---|
-| Place query and filters | `backend/src/main/java/com/meanderatlas/atlas/application/QueryAtlasPlaces.java` | `frontend/src/features/atlas/useAtlasQueries.ts` |
-| Workspace selection and focus | `backend/src/main/java/com/meanderatlas/atlas/application/SearchAtlas.java` | `frontend/src/features/atlas/useAtlasWorkspace.ts` |
-| Map rendering and area selection | `backend/src/main/java/com/meanderatlas/atlas/application/QueryAtlasPlaces.java` | `frontend/src/features/atlas/AtlasMapView.tsx` |
-| Visit state edits | `backend/src/main/java/com/meanderatlas/atlas/application/ManagePlaceVisitStates.java` | `frontend/src/features/atlas/PlaceDetailCard.tsx` |
-| List membership and preferences | `backend/src/main/java/com/meanderatlas/atlas/application/ManagePlaceLists.java` | `frontend/src/features/atlas/ListPreferencesPanel.tsx` |
+| Place query and filters | `backend/src/main/java/com/meanderatlas/atlas/application/QueryAtlasPlaces.java` | `frontend/src/features/atlas/state/useAtlasQueries.ts` |
+| Workspace selection and focus | `backend/src/main/java/com/meanderatlas/atlas/application/SearchAtlas.java` | `frontend/src/features/atlas/state/useAtlasWorkspace.ts` |
+| Map rendering and area selection | `backend/src/main/java/com/meanderatlas/atlas/application/QueryAtlasPlaces.java` | `frontend/src/features/atlas/map/AtlasMapView.tsx` |
+| Visit state edits | `backend/src/main/java/com/meanderatlas/atlas/application/ManagePlaceVisitStates.java` | `frontend/src/features/atlas/panels/PlaceDetailCard.tsx` |
+| List membership and preferences | `backend/src/main/java/com/meanderatlas/atlas/application/ManagePlaceLists.java` | `frontend/src/features/atlas/lists/ListPreferencesPanel.tsx` |
 | Place import and merge | `backend/src/main/java/com/meanderatlas/atlas/application/ImportAtlasPlace.java` | `frontend/src/features/ingestion/useLocalImport.ts` |
 | Local source ingestion | `backend/src/main/java/com/meanderatlas/ingestion/application/ImportLocalDirectory.java` | `frontend/src/features/ingestion/SyncImportsButton.tsx` |
 | Resolution status and retry | `backend/src/main/java/com/meanderatlas/ingestion/application/GetImportStatus.java` | `frontend/src/features/ingestion/ImportStatusBadge.tsx` |
-| Region dossiers and travel stats | `backend/src/main/java/com/meanderatlas/atlas/application/QueryAtlasRegions.java` | `frontend/src/features/atlas/RegionDossierDrawer.tsx` |
-| City/place/region omnibox | `backend/src/main/java/com/meanderatlas/atlas/application/SearchAtlas.java` | `frontend/src/features/atlas/AtlasOmnibox.tsx` |
-| Category enrichment | `backend/src/main/java/com/meanderatlas/atlas/application/ManagePlaceEnrichment.java` | `frontend/src/features/atlas/PlaceDetailCard.tsx` |
+| Region dossiers and travel stats | `backend/src/main/java/com/meanderatlas/atlas/application/QueryAtlasRegions.java` | `frontend/src/features/atlas/panels/RegionDossierDrawer.tsx` |
+| City/place/region omnibox | `backend/src/main/java/com/meanderatlas/atlas/application/SearchAtlas.java` | `frontend/src/features/atlas/search/AtlasOmnibox.tsx` |
+| Category enrichment | `backend/src/main/java/com/meanderatlas/atlas/application/ManagePlaceEnrichment.java` | `frontend/src/features/atlas/panels/PlaceDetailCard.tsx` |
 | Shared source/status enums | `backend/src/main/java/com/meanderatlas/shared/` | `frontend/src/api/client.ts` |

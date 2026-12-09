@@ -8,25 +8,29 @@ import type {
   RegionDossierView,
   RegionSummaryView,
 } from "./api/client";
-import { AtlasFilterBar } from "./features/atlas/AtlasFilterBar";
-import { AtlasHealthPill } from "./features/atlas/AtlasHealthPill";
-import { type AtlasMapHandle, AtlasMapView, type MapViewport } from "./features/atlas/AtlasMapView";
-import { AtlasOmnibox } from "./features/atlas/AtlasOmnibox";
-import { BrandMarkButton } from "./features/atlas/BrandMarkButton";
-import { CityFocusPill } from "./features/atlas/CityFocusPill";
-import { ListAssignActionBar } from "./features/atlas/ListAssignActionBar";
-import { filterableListFacets } from "./features/atlas/listFilters";
-import { MapLegend } from "./features/atlas/MapLegend";
+import { ListAssignActionBar } from "./features/atlas/lists/ListAssignActionBar";
+import { filterableListFacets } from "./features/atlas/lists/listFilters";
+import {
+  type AtlasMapHandle,
+  AtlasMapView,
+  type MapViewport,
+} from "./features/atlas/map/AtlasMapView";
+import { MapLegend } from "./features/atlas/map/MapLegend";
 import {
   OVERLAY_OFFSET_STYLE,
   visiblePlacesInViewport,
   visibleUnvisitedPlaces,
-} from "./features/atlas/mapGeometry";
-import { PlaceDetailCard } from "./features/atlas/PlaceDetailCard";
-import { PlaceSelectionDialog } from "./features/atlas/PlaceSelectionDialog";
-import { RegionDossierDrawer } from "./features/atlas/RegionDossierDrawer";
-import { TravelStatsPanel } from "./features/atlas/TravelStatsPanel";
-import { UndoToast } from "./features/atlas/UndoToast";
+} from "./features/atlas/map/mapGeometry";
+import { AtlasFilterBar } from "./features/atlas/panels/AtlasFilterBar";
+import { AtlasHealthPill } from "./features/atlas/panels/AtlasHealthPill";
+import { CityFocusPill } from "./features/atlas/panels/CityFocusPill";
+import { PlaceDetailCard } from "./features/atlas/panels/PlaceDetailCard";
+import { PlaceSelectionDialog } from "./features/atlas/panels/PlaceSelectionDialog";
+import { RegionDossierDrawer } from "./features/atlas/panels/RegionDossierDrawer";
+import { TravelStatsPanel } from "./features/atlas/panels/TravelStatsPanel";
+import { UndoToast } from "./features/atlas/panels/UndoToast";
+import { AtlasOmnibox } from "./features/atlas/search/AtlasOmnibox";
+import { BrandMarkButton } from "./features/atlas/state/BrandMarkButton";
 import {
   toFilterParams,
   useAtlasHealth,
@@ -39,14 +43,14 @@ import {
   withListsState,
   withNoteState,
   withVisitState,
-} from "./features/atlas/useAtlasQueries";
-import { useAtlasWorkspace } from "./features/atlas/useAtlasWorkspace";
+} from "./features/atlas/state/useAtlasQueries";
+import { useAtlasWorkspace } from "./features/atlas/state/useAtlasWorkspace";
 import {
   hasActiveFilters,
   removeListFilter,
   replaceListFilter,
   useAtlasViewState,
-} from "./features/atlas/viewState";
+} from "./features/atlas/state/viewState";
 import { ImportStatusBadge } from "./features/ingestion/ImportStatusBadge";
 import { SyncImportsButton } from "./features/ingestion/SyncImportsButton";
 import { useImportActions, useImportStatus } from "./features/ingestion/useLocalImport";
