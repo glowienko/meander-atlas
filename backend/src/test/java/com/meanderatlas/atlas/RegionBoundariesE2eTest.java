@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meanderatlas.PostgisContainer;
 import com.meanderatlas.TestEnvironment;
+import com.meanderatlas.atlas.adapter.web.dto.BoundarySeedResultView;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
 import java.io.IOException;
 import java.nio.file.Path;

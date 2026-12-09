@@ -19,7 +19,7 @@
 ## Architecture & Module Map (`com.meanderatlas`)
 - Active modules: `shared` (open primitives/enums), `atlas`, `ingestion`. Scheduled: `memories` (v0.2), `planning` (v0.3–v0.4). Direction: `ingestion`/`memories`/`planning` → `atlas` → `shared`.
 - Add a module only with its first real use case (no empty placeholder facades).
-- Layout: `com.meanderatlas.<module>/{*Facade, *View, domain/, application/, adapter/{web, persistence, http, fs}}` (split growing `..domain..` into cohesive subpackages); mirror modules under `frontend/src/features/<module>/`.
+- Layout: `com.meanderatlas.<module>/{*Facade, cross-module DTOs, domain/, application/, adapter/{web, persistence, http, fs}}` (HTTP-only DTOs live in `adapter/web/`; split growing `..domain..` into cohesive subpackages); mirror modules under `frontend/src/features/<module>/`.
 - Keep root `*Facade` classes strictly for cross-module calls — within a module, adapters invoke `application/` use cases directly (add a facade only when another module calls in).
 - Group cohesive aggregate operations into focused application modules (e.g., `ManagePlaceLists`, `ManagePlaceVisitStates`, `ImportAtlasPlace`), keeping single-purpose use cases standalone when their dependencies diverge.
 - Keep geometry in PostGIS SQL via `NamedParameterJdbcTemplate`.
@@ -33,6 +33,7 @@
 - **Empty lists:** Include preference-only `place_count = 0` lists in list facets and the Lists panel so emptied/hidden lists stay restorable; omit `place_count = 0` from the filter dropdown.
 
 ## Code, Testing & Privacy
+- Zero code comments in `backend/src/`, `frontend/src/`, or `frontend/e2e/` (put design rationale in `docs/adr/`).
 - Extract `static final` constants for reused values, thresholds, and pinned versions (`libs.versions.toml` → `TestEnvironment`); inline single-use messages and field names.
 - Use a small private scanner for genuinely stateful lexers.
 - Record design rationale in `docs/adr/NNNN-title.md` (`Context`, `Decision`, `Consequences`).

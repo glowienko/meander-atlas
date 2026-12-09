@@ -1,7 +1,7 @@
 package com.meanderatlas.atlas.adapter.web;
 
-import com.meanderatlas.atlas.BoundarySeedResultView;
-import com.meanderatlas.atlas.RegionScope;
+import com.meanderatlas.atlas.adapter.web.dto.BoundarySeedResultView;
+import com.meanderatlas.atlas.adapter.web.dto.RegionScope;
 import com.meanderatlas.atlas.application.QueryAtlasRegions;
 import com.meanderatlas.atlas.application.SeedRegionBoundaries;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -40,7 +40,12 @@ class AtlasBoundariesController {
 
     @PostMapping(value = "/boundaries/seed", produces = MediaType.APPLICATION_JSON_VALUE)
     BoundarySeedResultView seedBoundaries(@RequestParam(defaultValue = "false") boolean force) {
-        return seedRegionBoundaries.execute(force);
+        SeedRegionBoundaries.Result result = seedRegionBoundaries.execute(force);
+        return new BoundarySeedResultView(
+                result.countriesUpserted(),
+                result.admin1Upserted(),
+                result.placesTagged(),
+                result.skipped());
     }
 
     @ApiResponses({
@@ -72,7 +77,9 @@ class AtlasBoundariesController {
             @PathVariable int x,
             @PathVariable int y,
             @RequestParam(required = false) @Nullable String countryCode) {
-        byte[] tile = queryAtlasRegions.mvtTile(level, z, x, y, countryCode);
+        byte[] tile =
+                queryAtlasRegions.mvtTile(
+                        AtlasWebMapper.toRegionLevel(level), z, x, y, countryCode);
         if (tile.length == 0) {
             return ResponseEntity.noContent().build();
         }

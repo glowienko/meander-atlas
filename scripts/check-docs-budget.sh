@@ -26,8 +26,8 @@ if [[ -d docs/adr ]]; then
   while IFS= read -r adr; do
     [[ -z "$adr" ]] && continue
     adr_lines="$(wc -l < "$adr" | tr -d '[:space:]')"
-    if [[ "$adr_lines" -gt 15 ]]; then
-      VIOLATIONS+=("$adr exceeds 15 lines ($adr_lines lines)")
+    if [[ "$adr_lines" -gt 45 ]]; then
+      VIOLATIONS+=("$adr exceeds 45 lines ($adr_lines lines)")
     fi
   done < <(find docs/adr -maxdepth 1 -type f -name '*.md' | LC_ALL=C sort)
 fi

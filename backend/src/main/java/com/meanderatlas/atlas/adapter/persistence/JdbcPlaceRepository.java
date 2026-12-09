@@ -17,12 +17,12 @@ import com.meanderatlas.shared.VisitStatus;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -44,7 +44,7 @@ class JdbcPlaceRepository implements PlaceRepository {
     @Override
     public List<StoredPlace> findPlaces(UserId userId, PlaceQueryFilter filter) {
         MapSqlParameterSource params = new MapSqlParameterSource("userId", userId.value());
-        Stream.Builder<String> predicates = Stream.builder();
+        List<String> predicates = new ArrayList<>();
         predicates.add("p.user_id = :userId");
         predicates.add("p.geom IS NOT NULL");
         AtlasPlaceFilterSql.appendCommonPredicates(
@@ -86,7 +86,7 @@ class JdbcPlaceRepository implements PlaceRepository {
                 WHERE %s
                 ORDER BY p.canonical_name ASC, p.id ASC
                 """
-                        .formatted(predicates.build().collect(Collectors.joining("\n  AND ")));
+                        .formatted(String.join("\n  AND ", predicates));
         List<StoredPlace> rows =
                 jdbcTemplate.query(sql, params, JdbcPlaceRepository::mapStoredPlace);
         if (rows.isEmpty()) {
@@ -198,9 +198,7 @@ class JdbcPlaceRepository implements PlaceRepository {
     }
 
     private static void appendPlaceSpecificPredicates(
-            Stream.Builder<String> predicates,
-            MapSqlParameterSource params,
-            PlaceQueryFilter filter) {
+            List<String> predicates, MapSqlParameterSource params, PlaceQueryFilter filter) {
         VisitStatus visitStatus = filter.visitStatus();
         if (visitStatus == VisitStatus.UNVISITED) {
             predicates.add("(pvs.status IS NULL OR pvs.status = 'UNVISITED')");

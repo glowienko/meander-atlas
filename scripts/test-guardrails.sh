@@ -252,6 +252,20 @@ if run_docs_check; then
   printf 'FAIL: document budgets must reject 71-line guardrails index\n' >&2
   exit 1
 fi
+write_doc_lines "$DOCS_REPO/docs/guardrails-index.md" 70
+
+mkdir -p "$DOCS_REPO/docs/adr"
+write_doc_lines "$DOCS_REPO/docs/adr/0001-test.md" 45
+if ! run_docs_check; then
+  printf 'FAIL: document budgets must allow 45-line ADR\n' >&2
+  exit 1
+fi
+
+write_doc_lines "$DOCS_REPO/docs/adr/0001-test.md" 46
+if run_docs_check; then
+  printf 'FAIL: document budgets must reject 46-line ADR\n' >&2
+  exit 1
+fi
 
 DOCS_LINKS_SCRIPT="$REPO_ROOT/scripts/check-docs-links.sh"
 "$BASH_BIN" -n "$DOCS_LINKS_SCRIPT"

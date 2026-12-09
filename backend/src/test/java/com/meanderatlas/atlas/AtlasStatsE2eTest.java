@@ -5,6 +5,14 @@ import static org.assertj.core.api.Assertions.within;
 
 import com.meanderatlas.PostgisContainer;
 import com.meanderatlas.TestEnvironment;
+import com.meanderatlas.atlas.adapter.web.dto.AtlasStatsView;
+import com.meanderatlas.atlas.adapter.web.dto.BulkAssignListRequest;
+import com.meanderatlas.atlas.adapter.web.dto.CountryStatView;
+import com.meanderatlas.atlas.adapter.web.dto.EarthLandCoverageView;
+import com.meanderatlas.atlas.adapter.web.dto.ListAssignMode;
+import com.meanderatlas.atlas.adapter.web.dto.ListFacetView;
+import com.meanderatlas.atlas.adapter.web.dto.PlaceListEntryRequest;
+import com.meanderatlas.atlas.adapter.web.dto.UpdatePlaceListsRequest;
 import com.meanderatlas.shared.ListKind;
 import java.util.List;
 import java.util.Map;

@@ -1,19 +1,6 @@
 package com.meanderatlas.atlas.application;
 
-import com.meanderatlas.atlas.BulkAssignListRequest;
-import com.meanderatlas.atlas.BulkAssignListResultView;
-import com.meanderatlas.atlas.DeleteListMode;
-import com.meanderatlas.atlas.DeleteListRequest;
-import com.meanderatlas.atlas.DeleteListResultView;
-import com.meanderatlas.atlas.ListAssignMode;
-import com.meanderatlas.atlas.ListPreferenceRequest;
-import com.meanderatlas.atlas.ListPreferenceView;
-import com.meanderatlas.atlas.MergeListRequest;
-import com.meanderatlas.atlas.MergeListResultView;
-import com.meanderatlas.atlas.PlaceListEntryRequest;
-import com.meanderatlas.atlas.PlaceListsStateView;
 import com.meanderatlas.atlas.PlaceMembershipView;
-import com.meanderatlas.atlas.UpdatePlaceListsRequest;
 import com.meanderatlas.atlas.domain.lists.ListPreference;
 import com.meanderatlas.atlas.domain.lists.ListPreferenceRepository;
 import com.meanderatlas.atlas.domain.places.PlaceListMembershipTarget;
@@ -55,15 +42,15 @@ public class ManagePlaceLists {
     }
 
     @Transactional
-    public PlaceListsStateView updateLists(UUID rawPlaceId, UpdatePlaceListsRequest request) {
+    public PlaceListsResult updateLists(UUID rawPlaceId, List<ListEntryInput> entries) {
         Objects.requireNonNull(rawPlaceId, "placeId must not be null");
-        Objects.requireNonNull(request, "request must not be null");
+        Objects.requireNonNull(entries, "entries must not be null");
         UserId userId = currentUserProvider.currentUserId();
         PlaceId placeId = new PlaceId(rawPlaceId);
         placeRepository.requireOwned(userId, placeId);
 
         List<PlaceListMembershipTarget> deduplicatedTargets =
-                request.lists().stream()
+                entries.stream()
                         .map(ManagePlaceLists::toTarget)
                         .collect(
                                 Collectors.toUnmodifiableMap(
@@ -90,28 +77,28 @@ public class ManagePlaceLists {
                         .map(AtlasViewMapper::toMembershipView)
                         .toList();
 
-        return new PlaceListsStateView(placeId.value(), derivedRole, memberships);
+        return new PlaceListsResult(placeId.value(), derivedRole, memberships);
     }
 
     @Transactional
-    public BulkAssignListResultView bulkAssign(BulkAssignListRequest request) {
-        Objects.requireNonNull(request, "request must not be null");
-        String targetListName = requireNonBlank(request.targetListName(), "targetListName");
-        ListKind targetKind = resolveEditableListKind(request.listKind());
-        String sourceListName = TextValues.trimToNull(request.sourceListName());
+    public BulkAssignResult bulkAssign(BulkAssignCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        String targetListName = requireNonBlank(command.targetListName(), "targetListName");
+        ListKind targetKind = resolveEditableListKind(command.listKind());
+        String sourceListName = TextValues.trimToNull(command.sourceListName());
 
         UserId userId = currentUserProvider.currentUserId();
         List<PlaceId> distinctPlaceIds =
-                request.placeIds().stream().distinct().map(PlaceId::new).toList();
+                command.placeIds().stream().distinct().map(PlaceId::new).toList();
         placeRepository.requireAllOwned(userId, distinctPlaceIds);
 
         List<String> movedListNames =
-                request.mode() == ListAssignMode.MOVE
+                command.mode() == AssignMode.MOVE
                         ? membershipRepository.findNonReviewListNamesForPlaces(
                                 userId, distinctPlaceIds)
                         : List.of();
         int removedCount =
-                request.mode() == ListAssignMode.MOVE
+                command.mode() == AssignMode.MOVE
                         ? membershipRepository.deleteNonReviewMemberships(
                                 userId, distinctPlaceIds, sourceListName, targetListName)
                         : 0;
@@ -122,22 +109,24 @@ public class ManagePlaceLists {
             preserveEmptiedLists(userId, movedListNames, Set.of(targetListName));
         }
 
-        return new BulkAssignListResultView(
+        return new BulkAssignResult(
                 distinctPlaceIds.size(), removedCount, targetListName, targetKind);
     }
 
     @Transactional
-    public MergeListResultView merge(MergeListRequest request) {
-        Objects.requireNonNull(request, "request must not be null");
-        String source = requireNonBlank(request.sourceListName(), "sourceListName");
-        String target = requireNonBlank(request.targetListName(), "targetListName");
+    public MergeResult merge(
+            String rawSourceListName,
+            String rawTargetListName,
+            @Nullable ListKind rawTargetListKind) {
+        String source = requireNonBlank(rawSourceListName, "sourceListName");
+        String target = requireNonBlank(rawTargetListName, "targetListName");
         if (source.equals(target)) {
             throw new IllegalArgumentException(
                     "sourceListName and targetListName must be different");
         }
         UserId userId = currentUserProvider.currentUserId();
         List<PlaceId> affectedPlaces = membershipRepository.findPlaceIdsInList(userId, source);
-        ListKind targetKind = resolveTargetKind(userId, target, request.targetListKind());
+        ListKind targetKind = resolveTargetKind(userId, target, rawTargetListKind);
         int removedCount =
                 affectedPlaces.isEmpty()
                         ? 0
@@ -147,37 +136,32 @@ public class ManagePlaceLists {
         if (!affectedPlaces.isEmpty()) {
             membershipRepository.recomputeDerivedRoles(userId, affectedPlaces);
         }
-        return new MergeListResultView(
-                source, target, targetKind, affectedPlaces.size(), removedCount);
+        return new MergeResult(source, target, targetKind, affectedPlaces.size(), removedCount);
     }
 
     @Transactional
-    public DeleteListResultView delete(DeleteListRequest request) {
-        Objects.requireNonNull(request, "request must not be null");
-        String listName = requireNonBlank(request.listName(), "listName");
-        DeleteListMode mode = Objects.requireNonNull(request.mode(), "mode must not be null");
+    public DeleteResult delete(String rawListName, DeleteMode mode) {
+        String listName = requireNonBlank(rawListName, "listName");
+        Objects.requireNonNull(mode, "mode must not be null");
         UserId userId = currentUserProvider.currentUserId();
         List<PlaceId> affectedPlaces = membershipRepository.findPlaceIdsInList(userId, listName);
         listPreferenceRepository.deleteByListName(userId, listName);
-        if (mode == DeleteListMode.DELETE_PLACES) {
+        if (mode == DeleteMode.DELETE_PLACES) {
             int deletedPlaces = placeRepository.deletePlaces(userId, affectedPlaces);
-            return new DeleteListResultView(listName, mode, deletedPlaces, deletedPlaces);
+            return new DeleteResult(listName, mode, deletedPlaces, deletedPlaces);
         }
         int removedMemberships = membershipRepository.deleteListMemberships(userId, listName);
         if (!affectedPlaces.isEmpty()) {
             membershipRepository.recomputeDerivedRoles(userId, affectedPlaces);
         }
-        return new DeleteListResultView(listName, mode, removedMemberships, 0);
+        return new DeleteResult(listName, mode, removedMemberships, 0);
     }
 
     @Transactional
-    public ListPreferenceView updatePreference(ListPreferenceRequest request) {
-        Objects.requireNonNull(request, "request must not be null");
-        ListPreference preference =
-                new ListPreference(request.listName(), request.colorHex(), request.hidden());
+    public ListPreference updatePreference(ListPreference preference) {
+        Objects.requireNonNull(preference, "preference must not be null");
         listPreferenceRepository.upsert(currentUserProvider.currentUserId(), preference);
-        return new ListPreferenceView(
-                preference.listName(), preference.colorHex(), preference.hidden());
+        return preference;
     }
 
     private ListKind resolveTargetKind(
@@ -200,7 +184,7 @@ public class ManagePlaceLists {
                 .forEach(listName -> listPreferenceRepository.ensureDefault(userId, listName));
     }
 
-    private static PlaceListMembershipTarget toTarget(PlaceListEntryRequest entry) {
+    private static PlaceListMembershipTarget toTarget(ListEntryInput entry) {
         return new PlaceListMembershipTarget(
                 requireNonBlank(entry.listName(), "listName"),
                 resolveEditableListKind(entry.listKind()));
@@ -220,4 +204,49 @@ public class ManagePlaceLists {
         }
         return trimmed;
     }
+
+    public enum AssignMode {
+        ADD,
+        MOVE
+    }
+
+    public enum DeleteMode {
+        REMOVE_LIST_ONLY,
+        DELETE_PLACES
+    }
+
+    public record ListEntryInput(String listName, @Nullable ListKind listKind) {}
+
+    public record PlaceListsResult(
+            UUID placeId, DerivedRole derivedRole, List<PlaceMembershipView> memberships) {
+
+        public PlaceListsResult {
+            memberships = List.copyOf(memberships);
+        }
+    }
+
+    public record BulkAssignCommand(
+            List<UUID> placeIds,
+            String targetListName,
+            @Nullable ListKind listKind,
+            AssignMode mode,
+            @Nullable String sourceListName) {
+
+        public BulkAssignCommand {
+            placeIds = List.copyOf(placeIds);
+        }
+    }
+
+    public record BulkAssignResult(
+            int assignedCount, int removedCount, String targetListName, ListKind listKind) {}
+
+    public record MergeResult(
+            String sourceListName,
+            String targetListName,
+            ListKind targetListKind,
+            int updatedPlaceCount,
+            int removedSourceMemberships) {}
+
+    public record DeleteResult(
+            String listName, DeleteMode mode, int affectedMemberships, int deletedPlaces) {}
 }

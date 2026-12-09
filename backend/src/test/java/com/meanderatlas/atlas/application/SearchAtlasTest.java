@@ -2,9 +2,8 @@ package com.meanderatlas.atlas.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.meanderatlas.atlas.SearchKind;
-import com.meanderatlas.atlas.SearchResultView;
-import com.meanderatlas.atlas.UnifiedSearchResponse;
+import com.meanderatlas.atlas.application.SearchAtlas.ResultKind;
+import com.meanderatlas.atlas.application.SearchAtlas.SearchResult;
 import com.meanderatlas.atlas.domain.RegionLevel;
 import com.meanderatlas.atlas.domain.places.BoundingBox;
 import com.meanderatlas.atlas.domain.search.CityMatch;
@@ -27,10 +26,10 @@ class SearchAtlasTest {
         FakeSearchRepository searchRepository = new FakeSearchRepository();
         SearchAtlas useCase = new SearchAtlas(searchRepository, () -> USER_ID);
 
-        assertThat(useCase.execute(null, 20).results()).isEmpty();
-        assertThat(useCase.execute("   ", 20).results()).isEmpty();
-        assertThat(useCase.execute("k", 20).results()).isEmpty();
-        assertThat(useCase.execute(" k ", 20).results()).isEmpty();
+        assertThat(useCase.execute(null, 20)).isEmpty();
+        assertThat(useCase.execute("   ", 20)).isEmpty();
+        assertThat(useCase.execute("k", 20)).isEmpty();
+        assertThat(useCase.execute(" k ", 20)).isEmpty();
         assertThat(searchRepository.queries).isZero();
     }
 
@@ -61,19 +60,19 @@ class SearchAtlasTest {
         searchRepository.countries.add(regionMatch("PL", "Poland", "PL", true));
         SearchAtlas useCase = new SearchAtlas(searchRepository, () -> USER_ID);
 
-        UnifiedSearchResponse response = useCase.execute("krak", 20);
+        List<SearchResult> results = useCase.execute("krak", 20);
 
-        assertThat(response.results())
-                .extracting(SearchResultView::kind)
+        assertThat(results)
+                .extracting(SearchResult::kind)
                 .containsExactly(
-                        SearchKind.PLACE,
-                        SearchKind.CITY,
-                        SearchKind.CITY,
-                        SearchKind.CITY,
-                        SearchKind.ADMIN1,
-                        SearchKind.COUNTRY);
-        assertThat(response.results())
-                .extracting(SearchResultView::label)
+                        ResultKind.PLACE,
+                        ResultKind.CITY,
+                        ResultKind.CITY,
+                        ResultKind.CITY,
+                        ResultKind.ADMIN1,
+                        ResultKind.COUNTRY);
+        assertThat(results)
+                .extracting(SearchResult::label)
                 .containsExactly(
                         "Krakow Flat", "Kraków", "Krakovia", "Kraki", "Małopolskie", "Poland");
     }
@@ -86,19 +85,19 @@ class SearchAtlasTest {
         searchRepository.admin1Regions.add(regionMatch("FR-IDF", "Île-de-France", "France", true));
         SearchAtlas useCase = new SearchAtlas(searchRepository, () -> USER_ID);
 
-        UnifiedSearchResponse response = useCase.execute("paris", 20);
+        List<SearchResult> results = useCase.execute("paris", 20);
 
-        SearchResultView place = response.results().getFirst();
+        SearchResult place = results.getFirst();
         assertThat(place.zoom()).isEqualTo(SearchAtlas.PLACE_ZOOM);
         assertThat(place.bbox()).isNull();
         assertThat(place.id()).isEqualTo("11111111-1111-1111-1111-111111111111");
 
-        SearchResultView city = response.results().get(1);
-        assertThat(city.kind()).isEqualTo(SearchKind.CITY);
+        SearchResult city = results.get(1);
+        assertThat(city.kind()).isEqualTo(ResultKind.CITY);
         assertThat(city.zoom()).isEqualTo(SearchAtlas.CITY_ZOOM);
         assertThat(city.sublabel()).isEqualTo("FR");
 
-        SearchResultView region = response.results().get(2);
+        SearchResult region = results.get(2);
         assertThat(region.zoom()).isNull();
         assertThat(region.bbox()).isNotNull();
         assertThat(region.bbox().minLng()).isEqualTo(2.0);
@@ -113,12 +112,12 @@ class SearchAtlasTest {
         searchRepository.countries.add(regionMatch("PL", "Poland", "PL", false));
         SearchAtlas useCase = new SearchAtlas(searchRepository, () -> USER_ID);
 
-        UnifiedSearchResponse response = useCase.execute("paris", 2);
+        List<SearchResult> results = useCase.execute("paris", 2);
 
-        assertThat(response.results()).hasSize(2);
-        assertThat(response.results())
-                .extracting(SearchResultView::kind)
-                .containsExactly(SearchKind.PLACE, SearchKind.CITY);
+        assertThat(results).hasSize(2);
+        assertThat(results)
+                .extracting(SearchResult::kind)
+                .containsExactly(ResultKind.PLACE, ResultKind.CITY);
     }
 
     @Test
@@ -132,16 +131,16 @@ class SearchAtlasTest {
         searchRepository.countries.add(regionMatch("PL", "Poland", "PL", true));
         SearchAtlas useCase = new SearchAtlas(searchRepository, () -> USER_ID);
 
-        UnifiedSearchResponse response = useCase.execute("Poland", 20);
+        List<SearchResult> results = useCase.execute("Poland", 20);
 
-        assertThat(response.results()).hasSize(20);
-        assertThat(response.results())
-                .extracting(SearchResultView::kind)
-                .contains(SearchKind.PLACE, SearchKind.CITY, SearchKind.ADMIN1, SearchKind.COUNTRY);
+        assertThat(results).hasSize(20);
+        assertThat(results)
+                .extracting(SearchResult::kind)
+                .contains(ResultKind.PLACE, ResultKind.CITY, ResultKind.ADMIN1, ResultKind.COUNTRY);
         assertThat(
-                        response.results().stream()
-                                .filter(r -> r.kind() == SearchKind.COUNTRY)
-                                .map(SearchResultView::label))
+                        results.stream()
+                                .filter(r -> r.kind() == ResultKind.COUNTRY)
+                                .map(SearchResult::label))
                 .containsExactly("Poland");
     }
 
@@ -151,9 +150,9 @@ class SearchAtlasTest {
         searchRepository.cities.add(cityMatch("Kraków", 779115, true));
         SearchAtlas useCase = new SearchAtlas(searchRepository, () -> USER_ID);
 
-        UnifiedSearchResponse response = useCase.execute("  Kraków  ", 20);
+        List<SearchResult> results = useCase.execute("  Kraków  ", 20);
 
-        assertThat(response.results()).hasSize(1);
+        assertThat(results).hasSize(1);
         assertThat(searchRepository.lastQuery).isEqualTo("Kraków");
         assertThat(searchRepository.lastUserId).isEqualTo(USER_ID);
     }

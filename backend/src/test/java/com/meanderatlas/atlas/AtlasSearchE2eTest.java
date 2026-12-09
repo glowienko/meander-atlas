@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.PostgisContainer;
 import com.meanderatlas.TestEnvironment;
+import com.meanderatlas.atlas.adapter.web.dto.BoundarySeedResultView;
+import com.meanderatlas.atlas.adapter.web.dto.SearchKind;
+import com.meanderatlas.atlas.adapter.web.dto.SearchResultView;
+import com.meanderatlas.atlas.adapter.web.dto.UnifiedSearchResponse;
 import com.meanderatlas.atlas.application.SeedCities;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
 import com.meanderatlas.atlas.domain.cities.CityTestData;

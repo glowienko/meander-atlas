@@ -202,8 +202,20 @@ run_step "docs-budget" ./scripts/check-docs-budget.sh
 run_step "docs-links" ./scripts/check-docs-links.sh
 run_step "guardrail-tests" ./scripts/test-guardrails.sh
 
+run_backend_dup() {
+  if [[ -x frontend/node_modules/.bin/jscpd ]]; then
+    if ! command -v node >/dev/null 2>&1 && [[ -x /opt/homebrew/bin/node ]]; then
+      export PATH="/opt/homebrew/bin:$PATH"
+    fi
+    if command -v node >/dev/null 2>&1; then
+      ./frontend/node_modules/.bin/jscpd --silent --min-tokens 50 --threshold 2.75 backend/src/main/java
+    fi
+  fi
+}
+
 run_backend_fast() {
   ./backend/gradlew -p backend --console=plain checkstyleMain checkstyleTest unitTest
+  run_backend_dup
 }
 
 run_frontend_fast() {
@@ -313,6 +325,7 @@ if [[ "${CI:-}" == "true" ]]; then
   fi
 fi
 CHECKS+=("contracts-and-docs-sync")
+run_step "backend-dup" run_backend_dup
 
 if [[ "$BACKEND_ONLY" == true ]]; then
   ELAPSED="$(( $(date +%s) - START_TS ))"

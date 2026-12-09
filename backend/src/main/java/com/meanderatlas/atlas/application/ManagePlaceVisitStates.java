@@ -1,12 +1,5 @@
 package com.meanderatlas.atlas.application;
 
-import com.meanderatlas.atlas.BulkVisitStatusRequest;
-import com.meanderatlas.atlas.BulkVisitStatusResultView;
-import com.meanderatlas.atlas.PlaceVisitStateView;
-import com.meanderatlas.atlas.RestoreVisitStatesRequest;
-import com.meanderatlas.atlas.RestoreVisitStatesResultView;
-import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
-import com.meanderatlas.atlas.VisitStateSnapshotView;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
 import com.meanderatlas.atlas.domain.places.PlaceRepository;
 import com.meanderatlas.atlas.domain.places.PlaceVisitStateRepository;
@@ -14,6 +7,7 @@ import com.meanderatlas.shared.CurrentUserProvider;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
 import com.meanderatlas.shared.VisitSource;
+import com.meanderatlas.shared.VisitStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +16,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,10 +40,9 @@ public class ManagePlaceVisitStates {
     }
 
     @Transactional
-    public PlaceVisitStateView updateStatus(
-            UUID rawPlaceId, UpdatePlaceVisitStatusRequest request) {
+    public SingleUpdateResult updateStatus(UUID rawPlaceId, VisitStatus targetStatus) {
         Objects.requireNonNull(rawPlaceId, "placeId must not be null");
-        Objects.requireNonNull(request, "request must not be null");
+        Objects.requireNonNull(targetStatus, "status must not be null");
         UserId userId = currentUserProvider.currentUserId();
         PlaceId placeId = new PlaceId(rawPlaceId);
         placeRepository.requireOwned(userId, placeId);
@@ -57,27 +51,20 @@ public class ManagePlaceVisitStates {
                 visitStateRepository
                         .findVisitState(userId, placeId)
                         .orElseGet(() -> PlaceVisitState.unvisited(placeId, userId));
-        VisitStateSnapshotView previousSnapshot = AtlasViewMapper.toVisitStateSnapshot(current);
         PlaceVisitState updated =
-                current.apply(request.status(), VisitSource.MANUAL_SINGLE, clock.instant());
+                current.apply(targetStatus, VisitSource.MANUAL_SINGLE, clock.instant());
         if (!updated.equals(current)) {
             visitStateRepository.upsertVisitStates(List.of(updated));
         }
 
-        return new PlaceVisitStateView(
-                updated.placeId().value(),
-                updated.status(),
-                updated.source(),
-                updated.visitCount(),
-                updated.firstVisitedAt(),
-                updated.lastVisitedAt(),
-                previousSnapshot);
+        return new SingleUpdateResult(updated, current);
     }
 
     @Transactional
-    public BulkVisitStatusResultView bulkUpdateStatus(BulkVisitStatusRequest request) {
-        Objects.requireNonNull(request, "request must not be null");
-        List<PlaceId> placeIds = request.placeIds().stream().distinct().map(PlaceId::new).toList();
+    public BulkUpdateResult bulkUpdateStatus(List<UUID> rawPlaceIds, VisitStatus targetStatus) {
+        Objects.requireNonNull(rawPlaceIds, "placeIds must not be null");
+        Objects.requireNonNull(targetStatus, "targetStatus must not be null");
+        List<PlaceId> placeIds = rawPlaceIds.stream().distinct().map(PlaceId::new).toList();
         UserId userId = currentUserProvider.currentUserId();
         placeRepository.requireAllOwned(userId, placeIds);
 
@@ -96,10 +83,7 @@ public class ManagePlaceVisitStates {
                         .map(current ->
                                 new StateTransition(
                                         current,
-                                        current.apply(
-                                                request.targetStatus(),
-                                                VisitSource.MANUAL_BULK,
-                                                now)))
+                                        current.apply(targetStatus, VisitSource.MANUAL_BULK, now)))
                         .filter(StateTransition::changed)
                         .toList();
 
@@ -108,20 +92,17 @@ public class ManagePlaceVisitStates {
         if (!updatedStates.isEmpty()) {
             visitStateRepository.upsertVisitStates(updatedStates);
         }
-        List<VisitStateSnapshotView> previousStates =
-                changedTransitions.stream()
-                        .map(StateTransition::current)
-                        .map(AtlasViewMapper::toVisitStateSnapshot)
-                        .toList();
-        return new BulkVisitStatusResultView(updatedStates.size(), previousStates);
+        List<PlaceVisitState> previousStates =
+                changedTransitions.stream().map(StateTransition::current).toList();
+        return new BulkUpdateResult(updatedStates.size(), previousStates);
     }
 
     @Transactional
-    public RestoreVisitStatesResultView restore(RestoreVisitStatesRequest request) {
-        Objects.requireNonNull(request, "request must not be null");
+    public int restore(List<VisitSnapshot> snapshots) {
+        Objects.requireNonNull(snapshots, "snapshots must not be null");
         UserId userId = currentUserProvider.currentUserId();
-        Map<PlaceId, VisitStateSnapshotView> snapshotsById =
-                request.snapshots().stream()
+        Map<PlaceId, VisitSnapshot> snapshotsById =
+                snapshots.stream()
                         .collect(
                                 Collectors.toUnmodifiableMap(
                                         snapshot -> new PlaceId(snapshot.placeId()),
@@ -132,16 +113,13 @@ public class ManagePlaceVisitStates {
                                                             + first.placeId());
                                         }));
         List<PlaceId> placeIds =
-                request.snapshots().stream()
-                        .map(snapshot -> new PlaceId(snapshot.placeId()))
-                        .toList();
+                snapshots.stream().map(snapshot -> new PlaceId(snapshot.placeId())).toList();
         placeRepository.requireAllOwned(userId, placeIds);
 
         List<PlaceVisitState> restoredStates =
                 placeIds.stream()
                         .map(id -> {
-                            VisitStateSnapshotView snapshot =
-                                    Objects.requireNonNull(snapshotsById.get(id));
+                            VisitSnapshot snapshot = Objects.requireNonNull(snapshotsById.get(id));
                             return new PlaceVisitState(
                                     id,
                                     userId,
@@ -153,8 +131,25 @@ public class ManagePlaceVisitStates {
                         })
                         .toList();
         visitStateRepository.upsertVisitStates(restoredStates);
-        return new RestoreVisitStatesResultView(restoredStates.size());
+        return restoredStates.size();
     }
+
+    public record SingleUpdateResult(PlaceVisitState current, PlaceVisitState previous) {}
+
+    public record BulkUpdateResult(int updatedCount, List<PlaceVisitState> previousStates) {
+
+        public BulkUpdateResult {
+            previousStates = List.copyOf(previousStates);
+        }
+    }
+
+    public record VisitSnapshot(
+            UUID placeId,
+            VisitStatus status,
+            @Nullable VisitSource source,
+            int visitCount,
+            @Nullable Instant firstVisitedAt,
+            @Nullable Instant lastVisitedAt) {}
 
     private record StateTransition(PlaceVisitState current, PlaceVisitState updated) {
         boolean changed() {

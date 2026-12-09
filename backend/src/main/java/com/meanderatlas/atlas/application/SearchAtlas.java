@@ -1,9 +1,5 @@
 package com.meanderatlas.atlas.application;
 
-import com.meanderatlas.atlas.SearchBboxView;
-import com.meanderatlas.atlas.SearchKind;
-import com.meanderatlas.atlas.SearchResultView;
-import com.meanderatlas.atlas.UnifiedSearchResponse;
 import com.meanderatlas.atlas.domain.RegionLevel;
 import com.meanderatlas.atlas.domain.search.CityMatch;
 import com.meanderatlas.atlas.domain.search.MatchScoring;
@@ -52,15 +48,15 @@ public class SearchAtlas {
     }
 
     @Transactional(readOnly = true)
-    public UnifiedSearchResponse execute(@Nullable String query, int limit) {
+    public List<SearchResult> execute(@Nullable String query, int limit) {
         String normalized = normalizedQuery(query);
         if (normalized.length() < MIN_QUERY_LENGTH) {
-            return UnifiedSearchResponse.empty();
+            return List.of();
         }
         int boundedLimit = clampLimit(limit);
         UserId userId = currentUserProvider.currentUserId();
         searchRepository.prepareSearch();
-        return new UnifiedSearchResponse(rankedResults(normalized, boundedLimit, userId));
+        return rankedResults(normalized, boundedLimit, userId);
     }
 
     static String normalizedQuery(@Nullable String query) {
@@ -74,7 +70,7 @@ public class SearchAtlas {
         return Math.min(limit, MAX_LIMIT);
     }
 
-    private List<SearchResultView> rankedResults(String query, int limit, UserId userId) {
+    private List<SearchResult> rankedResults(String query, int limit, UserId userId) {
         List<List<RankedResult>> buckets =
                 List.of(
                         placeResults(userId, query, limit).sorted(RESULT_ORDER).toList(),
@@ -94,14 +90,14 @@ public class SearchAtlas {
                                 .map(bucket -> bucket.get(round)))
                 .limit(limit)
                 .sorted(RESULT_ORDER)
-                .map(RankedResult::view)
+                .map(RankedResult::result)
                 .toList();
     }
 
     private Stream<RankedResult> placeResults(UserId userId, String query, int limit) {
         return searchRepository.searchPlaces(userId, query, limit).stream()
                 .map(match ->
-                        ranked(PLACE_KIND_RANK, match, placeView(match), match.id().toString()));
+                        ranked(PLACE_KIND_RANK, match, placeResult(match), match.id().toString()));
     }
 
     private Stream<RankedResult> cityResults(String query, int limit) {
@@ -110,7 +106,7 @@ public class SearchAtlas {
                         ranked(
                                 CITY_KIND_RANK,
                                 match,
-                                cityView(match),
+                                cityResult(match),
                                 Long.toString(match.geonameId())));
     }
 
@@ -120,25 +116,25 @@ public class SearchAtlas {
                         ranked(
                                 level == RegionLevel.ADMIN1 ? ADMIN1_KIND_RANK : COUNTRY_KIND_RANK,
                                 match,
-                                regionView(level, match),
+                                regionResult(level, match),
                                 match.code()));
     }
 
     private static RankedResult ranked(
-            int kindRank, MatchScoring scoring, SearchResultView view, String id) {
+            int kindRank, MatchScoring scoring, SearchResult result, String id) {
         return new RankedResult(
                 kindRank,
                 scoring.prefixMatch(),
                 scoring.population(),
                 scoring.score(),
-                view.label(),
+                result.label(),
                 id,
-                view);
+                result);
     }
 
-    private static SearchResultView placeView(PlaceMatch match) {
-        return new SearchResultView(
-                SearchKind.PLACE,
+    private static SearchResult placeResult(PlaceMatch match) {
+        return new SearchResult(
+                ResultKind.PLACE,
                 match.id().toString(),
                 match.label(),
                 match.sublabel(),
@@ -149,9 +145,9 @@ public class SearchAtlas {
                 match.score());
     }
 
-    private static SearchResultView cityView(CityMatch match) {
-        return new SearchResultView(
-                SearchKind.CITY,
+    private static SearchResult cityResult(CityMatch match) {
+        return new SearchResult(
+                ResultKind.CITY,
                 Long.toString(match.geonameId()),
                 match.name(),
                 match.countryCode(),
@@ -162,22 +158,42 @@ public class SearchAtlas {
                 match.score());
     }
 
-    private static SearchResultView regionView(RegionLevel level, RegionMatch match) {
-        return new SearchResultView(
-                level == RegionLevel.ADMIN1 ? SearchKind.ADMIN1 : SearchKind.COUNTRY,
+    private static SearchResult regionResult(RegionLevel level, RegionMatch match) {
+        return new SearchResult(
+                level == RegionLevel.ADMIN1 ? ResultKind.ADMIN1 : ResultKind.COUNTRY,
                 match.code(),
                 match.name(),
                 match.sublabel(),
                 match.centroid().latitude(),
                 match.centroid().longitude(),
                 null,
-                new SearchBboxView(
+                new SearchBounds(
                         match.bounds().minLng(),
                         match.bounds().minLat(),
                         match.bounds().maxLng(),
                         match.bounds().maxLat()),
                 match.score());
     }
+
+    public enum ResultKind {
+        PLACE,
+        CITY,
+        ADMIN1,
+        COUNTRY
+    }
+
+    public record SearchBounds(double minLng, double minLat, double maxLng, double maxLat) {}
+
+    public record SearchResult(
+            ResultKind kind,
+            String id,
+            String label,
+            @Nullable String sublabel,
+            double lat,
+            double lng,
+            @Nullable Integer zoom,
+            @Nullable SearchBounds bbox,
+            double score) {}
 
     private record RankedResult(
             int kindRank,
@@ -186,5 +202,5 @@ public class SearchAtlas {
             double score,
             String label,
             String id,
-            SearchResultView view) {}
+            SearchResult result) {}
 }

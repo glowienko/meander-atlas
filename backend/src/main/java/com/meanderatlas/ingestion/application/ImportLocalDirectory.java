@@ -31,6 +31,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -318,22 +319,19 @@ public class ImportLocalDirectory {
     }
 
     private static ParsedAccount parseAccountFiles(GoogleAccountImportSource account) {
-        Stream.Builder<NewImportRecord> records = Stream.builder();
-        Stream.Builder<ParsedPlaceItem> items = Stream.builder();
-        Stream.Builder<ParsedTimelineVisit> timelineVisits = Stream.builder();
+        List<NewImportRecord> records = new ArrayList<>();
+        List<ParsedPlaceItem> items = new ArrayList<>();
+        List<ParsedTimelineVisit> timelineVisits = new ArrayList<>();
         account.files().forEach(file -> parseSingleFile(file, records, items, timelineVisits));
         return new ParsedAccount(
-                account,
-                records.build().toList(),
-                items.build().toList(),
-                timelineVisits.build().toList());
+                account, List.copyOf(records), List.copyOf(items), List.copyOf(timelineVisits));
     }
 
     private static void parseSingleFile(
             DiscoveredImportFile file,
-            Stream.Builder<NewImportRecord> records,
-            Stream.Builder<ParsedPlaceItem> items,
-            Stream.Builder<ParsedTimelineVisit> timelineVisits) {
+            List<NewImportRecord> records,
+            List<ParsedPlaceItem> items,
+            List<ParsedTimelineVisit> timelineVisits) {
         try {
             switch (file.kind()) {
                 case STARRED_GEOJSON -> {
