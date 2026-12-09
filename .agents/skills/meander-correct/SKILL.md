@@ -19,7 +19,7 @@ Turn every review finding or recurring bug into a permanent deterministic guard.
 
 | Failure Class | Where to Encode |
 | --- | --- |
-| Backend boundary, forbidden stack/API, blocking/clock, Mockito, Facade leak | `backend/src/test/java/com/meanderatlas/ArchitectureTest.java` (+ synthetic negative test) |
+| Backend boundary, forbidden stack/API, blocking/clock, Mockito, Facade leak | `backend/src/test/java/com/meanderatlas/ModuleBoundariesArchitectureTest.java`, `backend/src/test/java/com/meanderatlas/RuntimeSafetyArchitectureTest.java`, `backend/src/test/java/com/meanderatlas/DeadCodeArchitectureTest.java` (+ synthetic negative test) |
 | Java complexity, size, catch, illegal import, path/JSON regex | `backend/config/checkstyle/` (only shrink `suppressions.xml`) |
 | Shell, privacy, Flyway immutability, unexpanded path | `scripts/` + regression case in `scripts/test-guardrails.sh` (`/bin/bash`) |
 | TS/JSX comment checker edge case | `frontend/scripts/check-no-comments.test.mjs` |

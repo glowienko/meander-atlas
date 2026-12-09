@@ -12,7 +12,7 @@ Keep each PR to one focused vertical slice (<400 lines changed) following `AGENT
 
 1. Write failing pure JUnit tests first for domain logic, parsers, and use cases using in-memory Fakes.
 2. Add a real HTTP + PostGIS Testcontainers `@SpringBootTest(RANDOM_PORT)` E2E test for every endpoint and query.
-3. Iterate with `./scripts/verify.sh --fast`, then run `./backend/gradlew -p backend spotlessApply test` to regenerate `contracts/openapi.json` and `docs/modules/`.
+3. Iterate with `./scripts/verify.sh --fast` (or `--backend-only` / `--frontend-only` for a full single-side gate), then run `./backend/gradlew -p backend spotlessApply test` to regenerate `contracts/openapi.json`, `contracts/endpoints.md`, `contracts/schema.sql`, and `docs/modules/`.
 
 Done when unit and E2E tests are green, `--fast` passes, and generated OpenAPI/module docs are synced.
 
