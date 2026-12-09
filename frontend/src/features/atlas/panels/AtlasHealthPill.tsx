@@ -1,8 +1,8 @@
 import { BarChart3, Globe, Home, Map as MapIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AtlasHealthView } from "../../../api/client";
-import { SegmentedToggle, type SegmentedToggleOption } from "../state/SegmentedToggle";
 import type { AtlasBasemap, AtlasProjection } from "../state/viewState";
+import { SegmentedToggle, type SegmentedToggleOption } from "./SegmentedToggle";
 
 interface AtlasHealthPillProps {
   health: AtlasHealthView | undefined;

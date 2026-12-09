@@ -1,4 +1,4 @@
-import { SegmentedToggle, type SegmentedToggleOption } from "../state/SegmentedToggle";
+import { SegmentedToggle, type SegmentedToggleOption } from "../panels/SegmentedToggle";
 import type { AtlasColorBy } from "../state/viewState";
 
 const OPTIONS: readonly SegmentedToggleOption<AtlasColorBy>[] = [

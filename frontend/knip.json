@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["scripts/*.mjs", "e2e/**/*.spec.ts"],
-  "project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,css}!", "!e2e/helpers.ts!"],
+  "project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,css}!", "!e2e/**!"],
   "ignore": ["src/api/schema.d.ts"]
 }

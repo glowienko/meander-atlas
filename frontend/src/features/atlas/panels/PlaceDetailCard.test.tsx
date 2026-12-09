@@ -46,19 +46,15 @@ describe("PlaceDetailCard", () => {
         hidden: false,
       },
     ];
-    const { rerender } = render(
-      <PlaceDetailCard
-        place={SAMPLE_PLACE}
-        lists={listFacets}
-        isMutating={false}
-        onClose={vi.fn()}
-        onUpdateVisitStatus={onUpdateVisitStatus}
-        onUpdateCategory={onUpdateCategory}
-        onUpdateNote={onUpdateNote}
-        onUpdateLists={onUpdateLists}
-        onDeletePlace={onDeletePlace}
-      />,
-    );
+    const sharedProps = {
+      lists: listFacets,
+      onUpdateVisitStatus,
+      onUpdateCategory,
+      onUpdateNote,
+      onUpdateLists,
+      onDeletePlace,
+    };
+    const { rerender } = render(detailCardElement(SAMPLE_PLACE, sharedProps));
 
     const card = screen.getByTestId("place-detail-card");
     expect(card).toHaveTextContent("Wawel Royal Castle");
@@ -116,19 +112,7 @@ describe("PlaceDetailCard", () => {
         },
       ],
     };
-    rerender(
-      <PlaceDetailCard
-        place={unsafePlace}
-        lists={listFacets}
-        isMutating={false}
-        onClose={vi.fn()}
-        onUpdateVisitStatus={onUpdateVisitStatus}
-        onUpdateCategory={onUpdateCategory}
-        onUpdateNote={onUpdateNote}
-        onUpdateLists={onUpdateLists}
-        onDeletePlace={onDeletePlace}
-      />,
-    );
+    rerender(detailCardElement(unsafePlace, sharedProps));
 
     expect(screen.queryByRole("link", { name: /Google Maps/i })).not.toBeInTheDocument();
     expect(screen.getByTestId("place-detail-card")).toHaveTextContent("2 visits");

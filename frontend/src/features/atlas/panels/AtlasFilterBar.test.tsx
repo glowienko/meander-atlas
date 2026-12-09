@@ -30,6 +30,7 @@ function renderFilterBar(
   overrides: Partial<AtlasViewState> = {},
   onFitFiltered?: () => void,
   onBulkEditFiltered?: () => void,
+  totalCount = 5,
 ) {
   const onChange = vi.fn();
   const onUpdatePreference = vi.fn();
@@ -41,7 +42,7 @@ function renderFilterBar(
       viewState={viewState}
       lists={LIST_FACETS}
       categoryStats={CATEGORY_STATS}
-      totalCount={5}
+      totalCount={totalCount}
       isSavingPreferences={false}
       onChange={onChange}
       onUpdatePreference={onUpdatePreference}
@@ -239,5 +240,13 @@ describe("AtlasFilterBar multi-select popovers", () => {
       listName: "Secret Plans",
       mode: "DELETE_PLACES",
     });
+  });
+
+  it("renders total pin count badge and updates visit status filter", () => {
+    const { onChange } = renderFilterBar({}, undefined, undefined, 12);
+
+    expect(screen.getByTestId("places-count-badge")).toHaveTextContent("12 pins");
+    fireEvent.change(screen.getByTestId("filter-status"), { target: { value: "VISITED" } });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ visitStatus: "VISITED" }));
   });
 });

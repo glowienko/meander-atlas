@@ -23,6 +23,7 @@ import {
 } from "./features/atlas/map/mapGeometry";
 import { AtlasFilterBar } from "./features/atlas/panels/AtlasFilterBar";
 import { AtlasHealthPill } from "./features/atlas/panels/AtlasHealthPill";
+import { BrandMarkButton } from "./features/atlas/panels/BrandMarkButton";
 import { CityFocusPill } from "./features/atlas/panels/CityFocusPill";
 import { PlaceDetailCard } from "./features/atlas/panels/PlaceDetailCard";
 import { PlaceSelectionDialog } from "./features/atlas/panels/PlaceSelectionDialog";
@@ -30,7 +31,6 @@ import { RegionDossierDrawer } from "./features/atlas/panels/RegionDossierDrawer
 import { TravelStatsPanel } from "./features/atlas/panels/TravelStatsPanel";
 import { UndoToast } from "./features/atlas/panels/UndoToast";
 import { AtlasOmnibox } from "./features/atlas/search/AtlasOmnibox";
-import { BrandMarkButton } from "./features/atlas/state/BrandMarkButton";
 import {
   toFilterParams,
   useAtlasHealth,

@@ -1,7 +1,7 @@
 import { FolderPlus } from "lucide-react";
 import { useState } from "react";
 import type { BulkAssignListRequest, ListAssignMode, ListFacetView } from "../../../api/client";
-import { SegmentedToggle, type SegmentedToggleOption } from "../state/SegmentedToggle";
+import { SegmentedToggle, type SegmentedToggleOption } from "../panels/SegmentedToggle";
 import { ListTargetNewNameInput, ListTargetPicker, useListTargetPicker } from "./ListTargetPicker";
 
 interface ListAssignActionBarProps {
