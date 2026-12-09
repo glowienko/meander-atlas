@@ -1,0 +1,97 @@
+PARKING	parking	q-park|qpark|parking|car park|parkhaus|parkplatz|parkeergarage|park and ride|aparcamiento|estacionamiento|parcheggio|garaz
+PHARMACY	pharmacy	apteka|pharmacy|farmacia|apotheek|apotheke|pharmacie|drogeria|drugstore|chemist|rossmann|hebe
+PHARMACY	clinic	klinika|clinic|clinica|przychodnia
+PHARMACY	hospital	szpital|hospital|krankenhaus|ziekenhuis|hopital|ospedale
+RESTROOM	restroom	toaleta|toilet|toilets|restroom|restrooms|public toilet|wc|sanitariat|lavabo|bano publico|toiletten|bagno pubblico
+GROCERIES	supermarket	supermercado|supermarket|supermarche|supermarkt|supermercato|hipermercado|hypermarket|biedronka|lidl|aldi|albert heijn|carrefour|mercadona|hiperdino|eurospar|spar|market dino|sklep dino|supermercado dia|dia market|consum|eroski|penny|hofer|coop|delhaize|pingo doce|continente|zabka|auchan|leclerc|rewe|edeka|jumbo|esselunga|conad|intermarche|monoprix|tesco|sainsbury|waitrose|migros|kaufland|netto
+GROCERIES	grocery	grocery|groceries|sklep spozywczy|spozywczy|delikatesy|minimarket|mini market|convenience store
+HOTEL	mountain_hut	hutte	SUFFIXES
+HOTEL	mountain_hut	schronisko|mountain hut|refugio|rifugio|chalet
+HOTEL	hostel	hostel|hostal|albergue|auberge
+HOTEL	resort	resort
+HOTEL	campground	kemping|camping|campground
+HOTEL	hotel	hotel|motel|pensjonat|guesthouse|guest house|apartament|apartments|noclegi|agroturystyka|ryokan|riad|lodge|bed and breakfast|posada|pousada|pensione
+MUSEUM	museum	museum|muzeum	SUFFIXES
+MUSEUM	museum	museums|museo|museos|musee|musees|museu|museus|musei
+MUSEUM	gallery	galeria sztuki|art gallery|gallery|galerie|galleria|skansen|planetarium|exhibition|wystawa
+SACRAL	cathedral	katedra|cathedral|duomo|catedral|catedrale|cathedrale|kathedrale
+SACRAL	basilica	bazylika|basilica
+SACRAL	chapel	kaplica|chapel|capilla|cappella|chapelle|kapelle
+SACRAL	mosque	meczet|mosque|masjid|mezquita|moschee|mosquee
+SACRAL	synagogue	synagoga|synagogue
+SACRAL	monastery	klasztor|monastery|opactwo|abbey|monasterio|monastero|monastere|kloster
+SACRAL	shrine	shrine|taisha|jinja
+SACRAL	temple	swiatynia|temple|templo|tempio|wat|pagoda
+SACRAL	sanctuary	sanktuarium|sanctuary
+SACRAL	church	kirche|kirkja	SUFFIXES
+SACRAL	church	kosciol|church|cerkiew|parafia|iglesia|chiesa|eglise|igreja|cerkev
+VIEWPOINT	viewpoint	punkt widokowy|taras widokowy|wieza widokowa|viewpoint|view point|lookout|overlook|scenic overlook|belvedere|mirador|miradouro|aussichtspunkt|punto panoramico|panorama|observation deck|skydeck|vista point
+MOUNTAIN	glacier	lodowiec|glacier|glaciar|ghiacciaio|gletscher
+MOUNTAIN	volcano	wulkan|volcano|volcan|vulcano|vulkan
+MOUNTAIN	pass	przelecz|mountain pass|alpenpass
+MOUNTAIN	canyon	kanion|canyon|wawoz|gorge|garganta|schlucht|gorges
+MOUNTAIN	cave	jaskinia|grota|cave|cueva|grotte|grotta|hohle
+MOUNTAIN	valley	dolina|valley|valle|vallee
+MOUNTAIN	cliff	klif|cliff
+MOUNTAIN	peak	szczyt|peak|mount|mt|turnia|cerro|pico|monte|montagna|montagne|gipfel|spitze|berg|pic du|pic de
+MOUNTAIN	mountain	gora|gory|mountain|polonina|ridge|grzbiet
+WATER	waterfall	foss	SUFFIXES
+WATER	waterfall	wodospad|waterfall|falls|cascada|cascade|cascata|wasserfall
+WATER	river	rzeka|river|rio|fiume|fleuve|fluss
+WATER	lake	jezioro|lake|staw|lagoon|laguna|lago|lac|lagoa
+WATER	beach	plaża	RAW_WORDS
+WATER	beach	beach|playa|spiaggia|plage|praia|strand
+WATER	fjord	fiord|fjord
+WATER	hot_spring	zrodla termalne|termy|hot spring|hot springs|onsen|therme|thermen|terme|geyser|gejzer
+WATER	canal	kanal|canal
+NATURE_PARK	national_park	park narodowy|national park|nationalpark|parque nacional|parco nazionale|parc national
+NATURE_PARK	botanical_garden	ogrod botaniczny|botanical garden|arboretum|jardin botanico|jardin botanique|giardino botanico
+NATURE_PARK	nature_reserve	rezerwat|nature reserve|park krajobrazowy|state park|regional park|reserva natural|riserva naturale|reserve naturelle|naturschutzgebiet
+NATURE_PARK	forest	lasy|puszcza|forest|woods|bosque|foret|wald|bosco
+NATURE_PARK	trail	camino natural|szlak|sendero|hiking trail|nature trail
+NATURE_PARK	park	park|ogrod|garden|parque|parco|parc|jardin|giardino|garten
+RESTAURANT	milk_bar	bar mleczny
+RESTAURANT	pizzeria	pizzeria
+RESTAURANT	bistro	bistro
+RESTAURANT	ramen	ramen
+RESTAURANT	sushi	sushi|izakaya
+RESTAURANT	steakhouse	steakhouse|churrascaria
+RESTAURANT	burger	burger|burgerownia
+RESTAURANT	tavern	karczma|gospoda|tawerna|taverna
+RESTAURANT	restaurant	restauracja|restaurant|restaurante|ristorante|trattoria|osteria|brasserie|taqueria|pierogarnia|jadlodajnia|diner|eatery|tapas|smazalnia|seafood
+CAFE_BAR	cafe	kawiarnia|cafe|cafeteria|coffee|espresso|roastery|palarnia kawy|kaffeehaus
+CAFE_BAR	bakery	cukiernia|piekarnia|bakery|patisserie|boulangerie|pasteleria|pasticceria|lodziarnia|gelateria|gelato
+CAFE_BAR	brewery	browar|brewery|taproom|piwiarnia
+CAFE_BAR	winery	winiarnia|winery|wine bar
+CAFE_BAR	tea_house	herbaciarnia|tea house|teahouse
+CAFE_BAR	pub	pub
+CAFE_BAR	bar	bar|cocktail|koktajl
+WATER	bay	zatoka|bay|cove
+WATER	island	wyspa|island
+HOTEL	hotel	inn
+LANDMARK	castle	zamek|castle|chateau|schloss|castillo|castello|castelo|burg|festung|alcazar|twierdza|fortress|fort|cytadela|citadel
+LANDMARK	palace	palac|palace|palacio|palazzo|palais
+LANDMARK	bridge	most|bridge|wiadukt|viaduct|puente|ponte|pont|brucke
+LANDMARK	archaeological_site	gobekli|hoyuk|archaeological site|stanowisko archeologiczne|megalith|necropolis|pyramid of giza|pyramids of giza|great pyramid|pyramid complex|ancient city|oren yeri
+LANDMARK	tower	wieza|tower|torre|turm
+LANDMARK	gate	brama|gate|arch|puerta|porta|porte
+LANDMARK	square	praça	RAW_WORDS
+LANDMARK	square	rynek|plac|square|piazza|plaza
+LANDMARK	monument	pomnik|monument|statue|memorial
+LANDMARK	ruins	ruiny|ruins|ruinas|ruine|ruines|acropolis|akropol|amphitheatre|amfiteatr
+LANDMARK	opera_house	opera|filharmonia|teatr|theatre|theater
+LANDMARK	lighthouse	latarnia|lighthouse|faro|phare|leuchtturm
+LANDMARK	town_hall	ratusz|town hall|rathaus|ayuntamiento
+LANDMARK	old_town	stare miasto|old town|altstadt|casco antiguo|centro storico
+LANDMARK	market	market|mercado|mercato|marche|markt|bazar|bazaar
+TRANSPORT	airport	port lotniczy|lotnisko|airport|aeropuerto|aeroport|aeroporto|flughafen|luchthaven|heliport
+TRANSPORT	car_rental	car rental|rent a car|wypozyczalnia samochodow|alquiler de coches
+TRANSPORT	ferry	ferry terminal|port promowy|ferry|prom
+TRANSPORT	cable_car	kolejka linowa|cable car|teleferico|funicular|seilbahn|gondola
+TRANSPORT	station	dworzec|train station|railway station|bus station|metro station|tram stop|estacion|gare|stazione|bahnhof|hauptbahnhof|centraal|station
+SHOPPING	mall	centrum handlowe|galeria handlowa|shopping mall|shopping center|shopping centre|outlet
+SHOPPING	outdoor_gear	decathlon|outdoor shop|gear shop
+SHOPPING	souvenir	souvenir|pamiatki|gift shop
+SHOPPING	bookstore	ksiegarnia|bookstore
+SHOPPING	shop	sklep|boutique|tienda|magasin|negozio|winkel
+LANDMARK	landmark	landmark|zabytek
