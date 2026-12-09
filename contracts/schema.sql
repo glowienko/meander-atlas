@@ -1,3 +1,6 @@
+CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE TABLE public.cities (
 geoname_id bigint NOT NULL,
 name text NOT NULL,
@@ -190,3 +193,58 @@ CREATE INDEX idx_resolution_jobs_type_status_next_run ON public.resolution_jobs 
 CREATE UNIQUE INDEX uq_places_user_google_cid ON public.places USING btree (user_id, google_cid) WHERE (google_cid IS NOT NULL);
 CREATE UNIQUE INDEX uq_places_user_google_place_id ON public.places USING btree (user_id, google_place_id) WHERE (google_place_id IS NOT NULL);
 CREATE UNIQUE INDEX uq_resolution_jobs_active_enrichment ON public.resolution_jobs USING btree (user_id, place_id) WHERE ((job_type = 'OPEN_CATALOG_ENRICH'::text) AND (status = ANY (ARRAY['PENDING'::text, 'IN_PROGRESS'::text, 'FAILED'::text])));
+CREATE FUNCTION public.compute_region_focus_bbox() RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+bbox RECORD;
+BEGIN
+IF NEW.simplified_geom IS NULL OR ST_IsEmpty(NEW.simplified_geom) THEN
+NEW.focus_min_lng := NULL;
+NEW.focus_min_lat := NULL;
+NEW.focus_max_lng := NULL;
+NEW.focus_max_lat := NULL;
+RETURN NEW;
+END IF;
+IF ST_NumGeometries(NEW.simplified_geom) <= 1 THEN
+NEW.focus_min_lng := ST_XMin(NEW.simplified_geom);
+NEW.focus_min_lat := ST_YMin(NEW.simplified_geom);
+NEW.focus_max_lng := ST_XMax(NEW.simplified_geom);
+NEW.focus_max_lat := ST_YMax(NEW.simplified_geom);
+RETURN NEW;
+END IF;
+WITH parts AS (
+SELECT (ST_Dump(NEW.simplified_geom)).geom AS part_geom
+),
+ranked AS (
+SELECT
+part_geom,
+ST_Centroid(part_geom)::geography AS part_centroid,
+ROW_NUMBER() OVER (ORDER BY ST_Area(part_geom::geography) DESC) AS rn
+FROM parts
+),
+primary_part AS (
+SELECT part_centroid AS main_centroid FROM ranked WHERE rn = 1
+),
+clustered AS (
+SELECT ST_Collect(r.part_geom) AS focused_geom
+FROM ranked r
+CROSS JOIN primary_part pp
+WHERE r.rn = 1
+OR ST_DWithin(r.part_centroid, pp.main_centroid, 2000000.0)
+)
+SELECT
+ST_XMin(focused_geom) AS min_lng,
+ST_YMin(focused_geom) AS min_lat,
+ST_XMax(focused_geom) AS max_lng,
+ST_YMax(focused_geom) AS max_lat
+INTO bbox
+FROM clustered;
+NEW.focus_min_lng := COALESCE(bbox.min_lng, ST_XMin(NEW.simplified_geom));
+NEW.focus_min_lat := COALESCE(bbox.min_lat, ST_YMin(NEW.simplified_geom));
+NEW.focus_max_lng := COALESCE(bbox.max_lng, ST_XMax(NEW.simplified_geom));
+NEW.focus_max_lat := COALESCE(bbox.max_lat, ST_YMax(NEW.simplified_geom));
+RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_region_boundaries_focus_bbox BEFORE INSERT OR UPDATE OF simplified_geom ON public.region_boundaries FOR EACH ROW EXECUTE FUNCTION public.compute_region_focus_bbox();

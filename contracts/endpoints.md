@@ -20,7 +20,7 @@
 | GET | /api/v1/atlas/regions/{level}/{code} | — | 200 RegionDossierView | regionDossier / AtlasRegionsController |
 | GET | /api/v1/atlas/search | limit, q | 200 UnifiedSearchResponse | search / AtlasSearchController |
 | GET | /api/v1/atlas/stats | — | 200 AtlasStatsView | stats / AtlasStatsController |
-| GET | /api/v1/atlas/tiles/regions/{level}/{z}/{x}/{y}.mvt | countryCode | 200 | regionTile / AtlasBoundariesController |
+| GET | /api/v1/atlas/tiles/regions/{level}/{z}/{x}/{y}.mvt | countryCode | 200 application/vnd.mapbox-vector-tile | regionTile / AtlasBoundariesController |
 | POST | /api/v1/imports/enrich | background, dryRun, limit | 200 EnrichmentBatchResultView | enrich / ImportController |
 | POST | /api/v1/imports/enrichment/retry | includeNoMatch | 200 ResolutionRetryView | retryRetryableEnrichments / ImportController |
 | POST | /api/v1/imports/local | force, googleAccount | 200 LocalImportSummaryView | importLocal / ImportController |

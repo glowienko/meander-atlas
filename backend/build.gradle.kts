@@ -190,7 +190,6 @@ tasks.register<Test>("unitTest") {
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     systemProperty("meanderatlas.syncModuleDocs", "false")
-    systemProperty("meanderatlas.syncSchema", "false")
     useJUnitPlatform {
         excludeTags("e2e")
     }
