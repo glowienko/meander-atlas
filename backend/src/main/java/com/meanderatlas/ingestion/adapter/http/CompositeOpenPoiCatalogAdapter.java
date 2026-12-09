@@ -11,6 +11,7 @@ import com.meanderatlas.ingestion.domain.enrichment.OpenPoiMatcher;
 import com.meanderatlas.shared.CoordinateTextParser;
 import com.meanderatlas.shared.PlaceId;
 import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -196,7 +197,7 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
 
     private Map<PlaceId, EnrichmentLookupOutcome> fallbackOutcomes(
             List<PlaceEnrichmentTargetView> batch, EnrichmentLookupOutcome whenUnmatched) {
-        Stream.Builder<Map.Entry<PlaceId, EnrichmentLookupOutcome>> entries = Stream.builder();
+        Map<PlaceId, EnrichmentLookupOutcome> outcomes = new LinkedHashMap<>();
         Optional<EnrichmentLookupOutcome> photonOutage = Optional.empty();
         for (PlaceEnrichmentTargetView target : batch) {
             EnrichmentLookupOutcome outcome =
@@ -208,12 +209,9 @@ public class CompositeOpenPoiCatalogAdapter implements OpenPoiCatalogPort {
                     && unavailable.provider() == EnrichmentProvider.PHOTON) {
                 photonOutage = Optional.of(unavailable);
             }
-            entries.add(Map.entry(target.placeId(), outcome));
+            outcomes.putIfAbsent(target.placeId(), outcome);
         }
-        return entries.build()
-                .collect(
-                        Collectors.toUnmodifiableMap(
-                                Map.Entry::getKey, Map.Entry::getValue, (a, _) -> a));
+        return Map.copyOf(outcomes);
     }
 
     private EnrichmentLookupOutcome resolveByReverse(PlaceEnrichmentTargetView target) {

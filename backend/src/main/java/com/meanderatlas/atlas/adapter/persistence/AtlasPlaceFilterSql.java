@@ -3,7 +3,6 @@ package com.meanderatlas.atlas.adapter.persistence;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
 import java.util.List;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 
@@ -12,7 +11,7 @@ final class AtlasPlaceFilterSql {
     private AtlasPlaceFilterSql() {}
 
     static void appendCommonPredicates(
-            Stream.Builder<String> predicates,
+            List<String> predicates,
             MapSqlParameterSource params,
             @Nullable String q,
             @Nullable DerivedRole derivedRole,

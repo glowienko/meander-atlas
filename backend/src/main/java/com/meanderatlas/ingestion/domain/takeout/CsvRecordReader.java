@@ -1,7 +1,7 @@
 package com.meanderatlas.ingestion.domain.takeout;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
 
 final class CsvRecordReader {
 
@@ -13,8 +13,8 @@ final class CsvRecordReader {
     private CsvRecordReader() {}
 
     static List<List<String>> readRecords(String content) {
-        Stream.Builder<List<String>> records = Stream.builder();
-        Stream.Builder<String> currentRow = Stream.builder();
+        List<List<String>> records = new ArrayList<>();
+        List<String> currentRow = new ArrayList<>();
         boolean rowHasFields = false;
         StringBuilder currentField = new StringBuilder();
         boolean inQuotes = false;
@@ -45,8 +45,8 @@ final class CsvRecordReader {
                 }
                 currentRow.add(currentField.toString());
                 currentField.setLength(0);
-                records.add(currentRow.build().toList());
-                currentRow = Stream.builder();
+                records.add(List.copyOf(currentRow));
+                currentRow = new ArrayList<>();
                 rowHasFields = false;
             } else {
                 currentField.append(ch);
@@ -54,8 +54,8 @@ final class CsvRecordReader {
         }
         if (!currentField.isEmpty() || rowHasFields) {
             currentRow.add(currentField.toString());
-            records.add(currentRow.build().toList());
+            records.add(List.copyOf(currentRow));
         }
-        return records.build().toList();
+        return List.copyOf(records);
     }
 }

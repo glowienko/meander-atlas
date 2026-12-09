@@ -10,11 +10,10 @@ import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.UserId;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -62,7 +61,7 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
             @Nullable String countryCode,
             RegionSummaryFilter filter) {
         MapSqlParameterSource params = new MapSqlParameterSource("userId", userId.value());
-        Stream.Builder<String> placePredicates = Stream.builder();
+        List<String> placePredicates = new ArrayList<>();
         placePredicates.add("p.user_id = :userId");
         placePredicates.add("p.geom IS NOT NULL");
         AtlasPlaceFilterSql.appendCommonPredicates(
@@ -131,7 +130,7 @@ class JdbcAtlasStatsRepository implements AtlasStatsRepository {
                                 VISITED_PLACES_SQL,
                                 UNVISITED_PLACES_SQL,
                                 NEEDS_TRIAGE_PLACES_SQL,
-                                placePredicates.build().collect(Collectors.joining("\n  AND ")),
+                                String.join("\n  AND ", placePredicates),
                                 grouping.keyColumn(),
                                 REGION_SUMMARY_PROJECTION.formatted(
                                         "rc.total_places",
