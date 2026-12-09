@@ -2,12 +2,19 @@
 
 ## Commands
 - Fast loop: `./scripts/verify.sh --fast`
+- Frontend-only full gate (zero Gradle/Docker): `./scripts/verify.sh --frontend-only`
 - Backend-only full gate (Java-only review fixes): `./scripts/verify.sh --backend-only`
 - Final pre-PR gate: run `.agents/skills/meander-pr-preflight/scripts/preflight.sh` alone (it runs `./scripts/verify.sh` + auto Docker smoke); run Gradle/`verify.sh` builds one at a time
 - Containerized stack smoke: `./scripts/verify-docker.sh` (or `./scripts/verify.sh --docker` with full suite)
 - Format BE / FE: `./backend/gradlew -p backend spotlessApply` / `pnpm --dir frontend run format`
 - Sync OpenAPI, module docs, and TS schema: `./backend/gradlew -p backend spotlessApply test` then `pnpm --dir frontend run gen:api`
 - Local dev stack / PostGIS / hooks: `./scripts/dev-up.sh` / `docker compose up -d` / `./scripts/install-hooks.sh`
+
+## Context Pointers
+- Read `CONTEXT.md` when changing domain rules, precedence ladders, or entity lifecycles.
+- Read `contracts/schema.sql` instead of `db/migration/V*.sql` when inspecting live tables, columns, or constraints.
+- Read `contracts/endpoints.md` instead of `openapi.json`/`schema.d.ts` when locating REST routes or DTOs.
+- Read `docs/guardrails-index.md` when Checkstyle, ArchUnit, Biome, or `verify.sh` fails.
 
 ## Architecture & Module Map (`com.meanderatlas`)
 - Active modules: `shared` (open primitives/enums), `atlas`, `ingestion`. Scheduled: `memories` (v0.2), `planning` (v0.3–v0.4). Direction: `ingestion`/`memories`/`planning` → `atlas` → `shared`.

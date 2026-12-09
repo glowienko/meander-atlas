@@ -214,3 +214,41 @@ if run_paths_check; then
   printf 'FAIL: unexpanded ~/ in application.yml must fail check-paths.sh\n' >&2
   exit 1
 fi
+
+DOCS_REPO="$(mktemp -d)"
+trap 'rm -rf "$TMP_REPO" "$FLYWAY_REPO" "$PATHS_REPO" "$DOCS_REPO"' EXIT
+mkdir -p "$DOCS_REPO/scripts" "$DOCS_REPO/docs"
+cp "$REPO_ROOT/scripts/check-docs-budget.sh" "$DOCS_REPO/scripts/check-docs-budget.sh"
+
+run_docs_check() {
+  (cd "$DOCS_REPO" && "$BASH_BIN" "$DOCS_REPO/scripts/check-docs-budget.sh") >/dev/null 2>&1
+}
+
+write_doc_lines() {
+  local path="$1"
+  local count="$2"
+  for ((line = 1; line <= count; line++)); do
+    printf 'line %d\n' "$line"
+  done > "$path"
+}
+
+write_doc_lines "$DOCS_REPO/AGENTS.md" 1
+write_doc_lines "$DOCS_REPO/CONTEXT.md" 90
+write_doc_lines "$DOCS_REPO/docs/guardrails-index.md" 70
+if ! run_docs_check; then
+  printf 'FAIL: document budgets must allow 90-line CONTEXT.md and 70-line guardrails index\n' >&2
+  exit 1
+fi
+
+write_doc_lines "$DOCS_REPO/CONTEXT.md" 91
+if run_docs_check; then
+  printf 'FAIL: document budgets must reject 91-line CONTEXT.md\n' >&2
+  exit 1
+fi
+write_doc_lines "$DOCS_REPO/CONTEXT.md" 90
+
+write_doc_lines "$DOCS_REPO/docs/guardrails-index.md" 71
+if run_docs_check; then
+  printf 'FAIL: document budgets must reject 71-line guardrails index\n' >&2
+  exit 1
+fi

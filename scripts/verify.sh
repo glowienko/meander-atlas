@@ -3,23 +3,29 @@ set -euo pipefail
 
 FAST=false
 BACKEND_ONLY=false
+FRONTEND_ONLY=false
 SKIP_E2E=false
 DOCKER_SMOKE=false
 for arg in "$@"; do
   case "$arg" in
     --fast) FAST=true ;;
     --backend-only) BACKEND_ONLY=true ;;
+    --frontend-only) FRONTEND_ONLY=true ;;
     --skip-e2e) SKIP_E2E=true ;;
     --docker) DOCKER_SMOKE=true ;;
     *)
-      printf 'Usage: %s [--fast] [--backend-only] [--skip-e2e] [--docker]\n' "$0" >&2
+      printf 'Usage: %s [--fast] [--backend-only] [--frontend-only] [--skip-e2e] [--docker]\n' "$0" >&2
       exit 2
       ;;
   esac
 done
 
-if [[ "$FAST" == true && ( "$BACKEND_ONLY" == true || "$DOCKER_SMOKE" == true ) ]]; then
-  printf 'FAIL: --fast cannot be combined with --backend-only or --docker\n' >&2
+if [[ "$FAST" == true && ( "$BACKEND_ONLY" == true || "$FRONTEND_ONLY" == true || "$DOCKER_SMOKE" == true ) ]]; then
+  printf 'FAIL: --fast cannot be combined with --backend-only, --frontend-only or --docker\n' >&2
+  exit 2
+fi
+if [[ "$FRONTEND_ONLY" == true && ( "$BACKEND_ONLY" == true || "$DOCKER_SMOKE" == true ) ]]; then
+  printf 'FAIL: --frontend-only cannot be combined with --backend-only or --docker\n' >&2
   exit 2
 fi
 
@@ -27,7 +33,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 source "$REPO_ROOT/scripts/lib/env.sh"
-resolve_docker_host
+if [[ "$FRONTEND_ONLY" != true ]]; then
+  resolve_docker_host
+fi
 if [[ -f frontend/package.json && "$BACKEND_ONLY" != true ]]; then
   resolve_node26
 fi
@@ -209,6 +217,20 @@ if [[ "$FAST" == true ]]; then
   fi
   ELAPSED="$(( $(date +%s) - START_TS ))"
   printf 'PASS: verify --fast (%s) [%ss]\n' "$(format_checks)" "$ELAPSED"
+  exit 0
+fi
+
+if [[ "$FRONTEND_ONLY" == true ]]; then
+  if [[ ! -f frontend/package.json ]]; then
+    printf 'FAIL: --frontend-only requires frontend/package.json\n' >&2
+    exit 1
+  fi
+  run_step "frontend-format" pnpm --dir frontend run format:check
+  run_step "frontend-check" pnpm --dir frontend run check
+  run_step "frontend-test" pnpm --dir frontend run test
+  run_step "frontend-build" pnpm --dir frontend run build
+  ELAPSED="$(( $(date +%s) - START_TS ))"
+  printf 'PASS: verify --frontend-only (%s) [%ss]\n' "$(format_checks)" "$ELAPSED"
   exit 0
 fi
 

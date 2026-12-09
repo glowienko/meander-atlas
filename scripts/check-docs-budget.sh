@@ -13,6 +13,20 @@ if [[ -f AGENTS.md ]]; then
   fi
 fi
 
+if [[ -f CONTEXT.md ]]; then
+  context_lines="$(wc -l < CONTEXT.md | tr -d '[:space:]')"
+  if [[ "$context_lines" -gt 90 ]]; then
+    VIOLATIONS+=("CONTEXT.md exceeds 90 lines ($context_lines lines)")
+  fi
+fi
+
+if [[ -f docs/guardrails-index.md ]]; then
+  guardrails_lines="$(wc -l < docs/guardrails-index.md | tr -d '[:space:]')"
+  if [[ "$guardrails_lines" -gt 70 ]]; then
+    VIOLATIONS+=("docs/guardrails-index.md exceeds 70 lines ($guardrails_lines lines)")
+  fi
+fi
+
 if [[ -d docs/adr ]]; then
   while IFS= read -r adr; do
     [[ -z "$adr" ]] && continue

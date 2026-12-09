@@ -13,6 +13,8 @@
     "preview": "vite preview",
     "lint": "biome check .",
     "format": "biome check --write .",
+    "format:check": "biome check .",
+    "check": "node scripts/run-parallel.mjs lint:react check:dead check:dup check:comments typecheck",
     "check:comments": "node --test scripts/check-no-comments.test.mjs && node scripts/check-no-comments.mjs",
     "typecheck": "tsc -b --noEmit && tsc --project tsconfig.test.json --noEmit",
     "gen:api": "openapi-typescript ../contracts/openapi.json -o src/api/schema.d.ts",

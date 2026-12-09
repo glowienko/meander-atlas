@@ -1,0 +1,30 @@
+# Guardrails Index
+
+Start with the narrowest re-run that reproduces a failure; use `.agents/skills/meander-pr-preflight/scripts/preflight.sh` for the final full gate.
+
+| Failure class | Enforcing configuration or test | Fastest targeted re-run |
+|---|---|---|
+| Checkstyle: comments, complexity, parameter/file length | `backend/config/checkstyle/checkstyle.xml`, `backend/config/checkstyle/suppressions.xml` | `./backend/gradlew -p backend checkstyleMain checkstyleTest` |
+| ArchUnit: module direction, facades, immutable collections, Mockito, dead code, null marking | `backend/src/test/java/com/meanderatlas/ArchitectureTest.java` | `./backend/gradlew -p backend test --tests com.meanderatlas.ArchitectureTest` |
+| Error Prone and NullAway | `backend/build.gradle.kts` (`JavaCompile` options) | `./backend/gradlew -p backend compileJava compileTestJava` |
+| Java formatting | `backend/build.gradle.kts` (`spotless`) | `./backend/gradlew -p backend spotlessApply spotlessCheck` |
+| Biome formatting and lint | `frontend/biome.json`, `frontend/package.json` | `pnpm --dir frontend run lint` |
+| Frontend zero-comments rule | `frontend/scripts/check-no-comments.mjs` | `pnpm --dir frontend run check:comments` |
+| React hooks and lint | `frontend/eslint.config.js`, `frontend/package.json` | `pnpm --dir frontend run lint:react` |
+| TypeScript drift or type errors | `frontend/tsconfig.app.json`, `frontend/tsconfig.test.json` | `pnpm --dir frontend run typecheck` |
+| Unused frontend exports and files (`knip`) | `frontend/package.json`, `frontend/knip.json` | `pnpm --dir frontend run check:dead` |
+| Frontend/backend duplication (`jscpd`) | `frontend/package.json` | `pnpm --dir frontend run check:dup` |
+| OpenAPI and endpoint index drift | `backend/src/test/java/com/meanderatlas/OpenApiExportTest.java` | `./backend/gradlew -p backend test --tests com.meanderatlas.OpenApiExportTest` |
+| Live PostGIS schema drift | `backend/src/test/java/com/meanderatlas/atlas/LivingAtlasSchemaE2eTest.java` | `./backend/gradlew -p backend test --tests com.meanderatlas.atlas.LivingAtlasSchemaE2eTest` |
+| Module documentation drift | `backend/src/test/java/com/meanderatlas/ArchitectureTest.java` | `./backend/gradlew -p backend test --tests com.meanderatlas.ArchitectureTest` |
+| Generated TypeScript API drift | `contracts/openapi.json`, `frontend/package.json` | `pnpm --dir frontend run gen:api` |
+| Flyway migration immutability | `scripts/check-flyway-immutability.sh` | `./scripts/check-flyway-immutability.sh` |
+| Document line budgets | `scripts/check-docs-budget.sh` | `./scripts/check-docs-budget.sh` |
+| Guardrail regressions | `scripts/test-guardrails.sh` | `./scripts/test-guardrails.sh` |
+| Privacy and secret leaks | `scripts/check-privacy.sh`, `.gitleaks.toml` | `./scripts/check-privacy.sh --staged` |
+| Private or machine-specific paths | `scripts/check-paths.sh` | `./scripts/check-paths.sh` |
+| Silently ignored source files | `scripts/verify.sh`, `.gitignore` | `./scripts/verify.sh --fast` |
+| Playwright behavior and visual proof | `frontend/e2e/`, `scripts/run-e2e-proof.sh`, `frontend/playwright.config.ts` | `./scripts/run-e2e-proof.sh` |
+| Full frontend gate | `scripts/verify.sh`, `frontend/package.json` | `./scripts/verify.sh --frontend-only` |
+| Full backend gate | `scripts/verify.sh`, `backend/build.gradle.kts` | `./scripts/verify.sh --backend-only` |
+| Containerized stack smoke | `scripts/verify-docker.sh`, `compose.yml` | `./scripts/verify-docker.sh` |
