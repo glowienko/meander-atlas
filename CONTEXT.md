@@ -1,28 +1,27 @@
 # MeanderAtlas Domain Context
 
-Use this map for entity lifecycles and cross-layer navigation. Code and generated contracts remain authoritative for signatures and columns.
+Use this map for entity lifecycles and cross-layer navigation. Code and generated contracts remain authoritative for signatures, enum members, and columns.
 
 ## Core entities
 
-- **Place:** A user-owned canonical location with coordinates, external IDs, category, derived role, and optional enrichment data.
-- **PlaceVisitState:** Per-user place status (`UNVISITED`, `VISITED`, `NEEDS_TRIAGE`), source, visit count, and first/last visit timestamps.
-- **PlaceMembership:** A user-level `(place_id, list_name)` list assignment with kind, note, tags, source URL, and saved timestamp.
-- **ListPreference:** Per-user `(list_name)` presentation state (`color_hex`, `hidden`); it never filters domain queries and preserves empty lists.
-- **RegionBoundary:** A `COUNTRY`, `ADMIN1`, or `CITY` boundary with full and simplified PostGIS geometry; country and admin1 coverage stay separate.
-- **City:** A GeoNames location with stable ID, names, country/admin1 codes, population, and geometry for unified search and focus.
-- **ImportBatch:** An idempotent ingestion run keyed by user, Google account, and content hash; it owns imported source records.
+- **Place:** User-owned canonical location with coordinates, external IDs, category, derived role, and optional enrichment data.
+- **PlaceVisitState:** Per-user visit lifecycle, source, count, and first/last visit timestamps.
+- **PlaceMembership:** User-level `(place_id, list_name)` list assignment with kind, note, tags, source URL, and saved timestamp.
+- **ListPreference:** Per-user `(list_name)` presentation state (`color_hex`, `hidden`); never filters domain queries and preserves empty lists.
+- **RegionBoundary:** `COUNTRY`, `ADMIN1`, or `CITY` boundary with full and simplified PostGIS geometry; country and admin1 coverage stay separate.
+- **City:** GeoNames location with stable ID, names, country/admin1 codes, population, and geometry for unified search and focus.
+- **ImportBatch:** Idempotent ingestion run keyed by user, Google account, and content hash; owns imported source records.
 - **ResolutionJob:** Persisted coordinate lookup or catalog enrichment work, including scheduling, attempts, outcome, and last error.
 
-## Precedence and lifecycle rules
+## Authoritative rules and precedence
 
-- **Visit source:** `MANUAL > REVIEW > TIMELINE` (`MANUAL_SINGLE` and `MANUAL_BULK` are manual); repeated timeline observations inside the stored interval are idempotent.
-- **List kind:** `REVIEW > FAVORITE > WANT_TO_GO > CUSTOM`; imports keep the strongest kind, while explicit place-list edits stay authoritative until a later import re-escalates them.
-- **Category source:** `MANUAL > OPEN_CATALOG > HEURISTIC`; enrichment cannot replace manual categorization or erase a catalog category with a different value.
-- **Coordinates:** `GOOGLE_TEMP` requires an explicit 30-day TTL; offline Takeout S2 decoding yields approximate `TAKEOUT_S2_APPROX` coordinates until an exact anchor is available.
-- **Visit states:** `UNVISITED` has zero visits and no timestamps; `VISITED` has a source and at least one visit; every non-unvisited state has a source.
-- **Memberships:** Explicit edits replace non-review memberships; review memberships remain separate, and deleted empty lists retain preferences for restoration.
-- **Enrichment outages:** Read `docs/adr/0006-enrichment-provider-resilience.md` before changing fallback, cooldown, retry, or provider-outage behavior.
-- **Schema history:** Read `contracts/schema.sql` for the live shape; use numbered Flyway migrations only when changing schema or auditing its evolution.
+- **Visit precedence & invariants:** `backend/src/main/java/com/meanderatlas/shared/VisitStatus.java`, `backend/src/main/java/com/meanderatlas/shared/VisitSource.java`, `backend/src/main/java/com/meanderatlas/atlas/domain/PlaceVisitState.java`
+- **List kind precedence:** `backend/src/main/java/com/meanderatlas/shared/ListKind.java`, `backend/src/main/java/com/meanderatlas/atlas/adapter/persistence/ListKindRankSql.java`
+- **Category precedence:** `backend/src/main/java/com/meanderatlas/shared/CategorySource.java`, `backend/src/main/java/com/meanderatlas/atlas/application/ManagePlaceEnrichment.java`, `backend/src/main/java/com/meanderatlas/atlas/application/EditAtlasPlace.java`
+- **Coordinate sources & TTL:** `backend/src/main/java/com/meanderatlas/shared/CoordSource.java`, `backend/src/main/java/com/meanderatlas/atlas/adapter/persistence/JdbcPlaceImportRepository.java`, `contracts/schema.sql`
+- **Derived roles:** `backend/src/main/java/com/meanderatlas/shared/DerivedRole.java`, `backend/src/main/java/com/meanderatlas/atlas/domain/DerivedRoleResolver.java`
+- **Enrichment outages:** `docs/adr/0006-enrichment-provider-resilience.md`
+- **Schema shape:** `contracts/schema.sql` (edit or audit evolution in `backend/src/main/resources/db/migration/` only when changing schema)
 
 ## Concept navigation
 

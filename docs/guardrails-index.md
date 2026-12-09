@@ -20,11 +20,12 @@ Start with the narrowest re-run that reproduces a failure; use `.agents/skills/m
 | Generated TypeScript API drift | `contracts/openapi.json`, `frontend/package.json` | `pnpm --dir frontend run gen:api` |
 | Flyway migration immutability | `scripts/check-flyway-immutability.sh` | `./scripts/check-flyway-immutability.sh` |
 | Document line budgets | `scripts/check-docs-budget.sh` | `./scripts/check-docs-budget.sh` |
+| Document path and script references | `scripts/check-docs-links.sh` | `./scripts/check-docs-links.sh` |
 | Guardrail regressions | `scripts/test-guardrails.sh` | `./scripts/test-guardrails.sh` |
 | Privacy and secret leaks | `scripts/check-privacy.sh`, `.gitleaks.toml` | `./scripts/check-privacy.sh --staged` |
 | Private or machine-specific paths | `scripts/check-paths.sh` | `./scripts/check-paths.sh` |
 | Silently ignored source files | `scripts/verify.sh`, `.gitignore` | `./scripts/verify.sh --fast` |
-| Playwright behavior and visual proof | `frontend/e2e/`, `scripts/run-e2e-proof.sh`, `frontend/playwright.config.ts` | `./scripts/run-e2e-proof.sh` |
+| Playwright behavior and visual proof (sequential shared-DB journey; retries disabled) | `frontend/e2e/`, `scripts/run-e2e-proof.sh`, `frontend/playwright.config.ts` | `./scripts/run-e2e-proof.sh` |
 | Full frontend gate | `scripts/verify.sh`, `frontend/package.json` | `./scripts/verify.sh --frontend-only` |
 | Full backend gate | `scripts/verify.sh`, `backend/build.gradle.kts` | `./scripts/verify.sh --backend-only` |
 | Containerized stack smoke | `scripts/verify-docker.sh`, `compose.yml` | `./scripts/verify-docker.sh` |

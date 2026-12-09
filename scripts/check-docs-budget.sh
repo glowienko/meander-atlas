@@ -6,26 +6,21 @@ cd "$REPO_ROOT"
 
 VIOLATIONS=()
 
-if [[ -f AGENTS.md ]]; then
-  agents_lines="$(wc -l < AGENTS.md | tr -d '[:space:]')"
-  if [[ "$agents_lines" -gt 120 ]]; then
-    VIOLATIONS+=("AGENTS.md exceeds 120 lines ($agents_lines lines)")
+check_file_budget() {
+  local file="$1"
+  local max_lines="$2"
+  if [[ -f "$file" ]]; then
+    local lines
+    lines="$(wc -l < "$file" | tr -d '[:space:]')"
+    if [[ "$lines" -gt "$max_lines" ]]; then
+      VIOLATIONS+=("$file exceeds $max_lines lines ($lines lines)")
+    fi
   fi
-fi
+}
 
-if [[ -f CONTEXT.md ]]; then
-  context_lines="$(wc -l < CONTEXT.md | tr -d '[:space:]')"
-  if [[ "$context_lines" -gt 90 ]]; then
-    VIOLATIONS+=("CONTEXT.md exceeds 90 lines ($context_lines lines)")
-  fi
-fi
-
-if [[ -f docs/guardrails-index.md ]]; then
-  guardrails_lines="$(wc -l < docs/guardrails-index.md | tr -d '[:space:]')"
-  if [[ "$guardrails_lines" -gt 70 ]]; then
-    VIOLATIONS+=("docs/guardrails-index.md exceeds 70 lines ($guardrails_lines lines)")
-  fi
-fi
+check_file_budget AGENTS.md 120
+check_file_budget CONTEXT.md 90
+check_file_budget docs/guardrails-index.md 70
 
 if [[ -d docs/adr ]]; then
   while IFS= read -r adr; do

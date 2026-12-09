@@ -7,7 +7,7 @@
 - Final pre-PR gate: run `.agents/skills/meander-pr-preflight/scripts/preflight.sh` alone (it runs `./scripts/verify.sh` + auto Docker smoke); run Gradle/`verify.sh` builds one at a time
 - Containerized stack smoke: `./scripts/verify-docker.sh` (or `./scripts/verify.sh --docker` with full suite)
 - Format BE / FE: `./backend/gradlew -p backend spotlessApply` / `pnpm --dir frontend run format`
-- Sync OpenAPI, module docs, and TS schema: `./backend/gradlew -p backend spotlessApply test` then `pnpm --dir frontend run gen:api`
+- Sync contracts (OpenAPI, endpoints, schema), module docs, and TS schema: `./backend/gradlew -p backend spotlessApply test` then `pnpm --dir frontend run gen:api`
 - Local dev stack / PostGIS / hooks: `./scripts/dev-up.sh` / `docker compose up -d` / `./scripts/install-hooks.sh`
 
 ## Context Pointers
