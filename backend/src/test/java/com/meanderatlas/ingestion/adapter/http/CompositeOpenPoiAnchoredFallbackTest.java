@@ -30,24 +30,18 @@ import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentLookupOutcome;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
-import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.UnanchoredLookupTarget;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.PlaceId;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
 
-class CompositeOpenPoiCatalogAdapterTest {
+class CompositeOpenPoiAnchoredFallbackTest extends CompositeOpenPoiCatalogTestSupport {
 
     private static final String WAWEL_COMMONS_QUERY =
             COMMONS_URL
@@ -94,23 +88,6 @@ class CompositeOpenPoiCatalogAdapterTest {
                     + "?name=Wawel%20Royal%20Castle"
                     + "&filter=circle:19.935400,50.054000,2500"
                     + "&bias=proximity:19.935400,50.054000&limit=5";
-
-    private static final Instant FIXED_NOW = Instant.parse("2026-01-01T00:00:00Z");
-    private static final Clock FIXED_CLOCK = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
-    private final RestClient.Builder overpassBuilder = RestClient.builder();
-    private final RestClient.Builder photonBuilder = RestClient.builder();
-    private final RestClient.Builder geoapifyBuilder = RestClient.builder();
-    private final RestClient.Builder wikiBuilder = RestClient.builder();
-    private final MockRestServiceServer overpassServer =
-            MockRestServiceServer.bindTo(overpassBuilder).build();
-    private final MockRestServiceServer photonServer =
-            MockRestServiceServer.bindTo(photonBuilder).build();
-    private final MockRestServiceServer geoapifyServer =
-            MockRestServiceServer.bindTo(geoapifyBuilder).build();
-    private final MockRestServiceServer wikiServer =
-            MockRestServiceServer.bindTo(wikiBuilder).build();
-    private final CompositeOpenPoiCatalogAdapter adapter =
-            adapter(properties(), new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO));
 
     @Test
     void usesOverpassFirstAttachesPhotoAndFallsBackToPhotonWithoutGeosearchCalls() {
@@ -511,63 +488,6 @@ class CompositeOpenPoiCatalogAdapterTest {
     }
 
     @Test
-    void reverseGeocodesCoordinateOnlyNamesAndResolvesUnanchoredTitlesViaPhotonWithoutGeosearch() {
-        PlaceEnrichmentTargetView coordOnly =
-                anchoredTarget(
-                        "52.226346,5.177603", 52.226346, 5.177603, CoordSource.TAKEOUT, "NL");
-        photonServer
-                .expect(
-                        requestTo(
-                                "https://photon.example/reverse?lat=52.226346&lon=5.177603&limit=3"))
-                .andRespond(
-                        withSuccess(
-                                photonResponse(
-                                        photonPoi(
-                                                "W/7001",
-                                                "historic=monument",
-                                                "Marktplein Hilversum",
-                                                "Hilversum",
-                                                "nl",
-                                                52.2263,
-                                                5.1776)),
-                                MediaType.APPLICATION_JSON));
-        photonServer
-                .expect(requestTo("https://photon.example/api?q=Colosseum&limit=5"))
-                .andRespond(
-                        withSuccess(
-                                photonResponse(
-                                        photonPoi(
-                                                "W/555",
-                                                "historic=monument",
-                                                "Colosseum",
-                                                "Rome",
-                                                "it",
-                                                41.8902,
-                                                12.4922)),
-                                MediaType.APPLICATION_JSON));
-
-        EnrichmentLookupOutcome reversed =
-                adapter.enrichAnchoredBatch(List.of(coordOnly)).get(coordOnly.placeId());
-        EnrichmentLookupOutcome global =
-                adapter.resolveUnanchored(
-                        new UnanchoredLookupTarget(UUID.randomUUID(), "Colosseum", null, "IT"));
-
-        verifyAll();
-        assertThat(reversed)
-                .isInstanceOfSatisfying(
-                        EnrichmentLookupOutcome.Matched.class,
-                        matched -> {
-                            assertThat(matched.match().candidate().name())
-                                    .isEqualTo("Marktplein Hilversum");
-                            assertThat(matched.match().cityName()).isEqualTo("Hilversum");
-                        });
-        assertThat(global)
-                .isInstanceOfSatisfying(
-                        EnrichmentLookupOutcome.Matched.class,
-                        matched -> assertThat(matched.match().cityName()).isEqualTo("Rome"));
-    }
-
-    @Test
     void fallsBackToGeoapifyWhenOverpassFailsAndGeoapifyHasThePlace() {
         PlaceEnrichmentTargetView wawel =
                 anchoredTarget(
@@ -878,29 +798,5 @@ class CompositeOpenPoiCatalogAdapterTest {
                             assertThat(unavailable.retryAfter())
                                     .isEqualTo(FIXED_NOW.plusSeconds(300));
                         });
-    }
-
-    private CompositeOpenPoiCatalogAdapter adapter(
-            EnrichmentProperties props, RequestIntervalBudget overpassBudget) {
-        return new CompositeOpenPoiCatalogAdapter(
-                new OverpassPoiClient(overpassBuilder, props, overpassBudget),
-                new PhotonPoiClient(
-                        photonBuilder,
-                        props,
-                        new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO)),
-                new GeoapifyPoiClient(
-                        geoapifyBuilder,
-                        props,
-                        new GeoapifyCreditBudget(Clock.systemUTC(), Duration.ZERO, 150)),
-                new WikimediaPhotoClient(wikiBuilder, props),
-                props,
-                FIXED_CLOCK);
-    }
-
-    private void verifyAll() {
-        overpassServer.verify();
-        photonServer.verify();
-        geoapifyServer.verify();
-        wikiServer.verify();
     }
 }
