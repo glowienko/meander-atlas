@@ -3,6 +3,8 @@ package com.meanderatlas.atlas.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.atlas.AttachCsvMembershipCommand;
+import com.meanderatlas.atlas.ImportedMembership;
+import com.meanderatlas.atlas.InitialVisit;
 import com.meanderatlas.shared.CategorySource;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.DerivedRole;
@@ -16,9 +18,10 @@ import com.meanderatlas.shared.VisitStatus;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-class AttachCsvMembershipByCidTest {
+class ImportAtlasPlaceCsvTest {
 
     private static final UserId USER_ID =
             new UserId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
@@ -26,13 +29,11 @@ class AttachCsvMembershipByCidTest {
     @Test
     void returnsEmptyOnMissingCidAndAttachesCsvOrReviewWhenMatched() {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        AttachCsvMembershipByCid useCase =
-                new AttachCsvMembershipByCid(
-                        repo, () -> USER_ID, new ImportedPlaceMerger(repo, repo, repo));
+        ImportAtlasPlace useCase = new ImportAtlasPlace(repo, repo, repo, () -> USER_ID);
 
         Optional<PlaceId> missing =
-                useCase.execute(
-                        new AttachCsvMembershipCommand(
+                useCase.attachCsv(
+                        attachCommand(
                                 999L,
                                 "Missing Place",
                                 null,
@@ -66,8 +67,8 @@ class AttachCsvMembershipByCidTest {
                         "Krakow");
 
         Optional<PlaceId> attachedCsv =
-                useCase.execute(
-                        new AttachCsvMembershipCommand(
+                useCase.attachCsv(
+                        attachCommand(
                                 777L,
                                 "Old Castle",
                                 new GeoPoint(51.0, 20.0),
@@ -93,8 +94,8 @@ class AttachCsvMembershipByCidTest {
 
         Instant reviewedAt = Instant.parse("2026-07-01T10:00:00Z");
         Optional<PlaceId> attachedReview =
-                useCase.execute(
-                        new AttachCsvMembershipCommand(
+                useCase.attachCsv(
+                        attachCommand(
                                 777L,
                                 "Old Castle",
                                 null,
@@ -120,9 +121,7 @@ class AttachCsvMembershipByCidTest {
     @Test
     void upgradesApproximateS2CoordinatesToExactTakeoutWhenExactCoordinatesProvided() {
         FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        AttachCsvMembershipByCid useCase =
-                new AttachCsvMembershipByCid(
-                        repo, () -> USER_ID, new ImportedPlaceMerger(repo, repo, repo));
+        ImportAtlasPlace useCase = new ImportAtlasPlace(repo, repo, repo, () -> USER_ID);
 
         PlaceId s2PlaceId =
                 repo.insertImportedPlace(
@@ -141,8 +140,8 @@ class AttachCsvMembershipByCidTest {
 
         GeoPoint exactCoords = new GeoPoint(47.9200833, 106.9055);
         Optional<PlaceId> upgraded =
-                useCase.execute(
-                        new AttachCsvMembershipCommand(
+                useCase.attachCsv(
+                        attachCommand(
                                 2002L,
                                 "47°55'12.3\"N 106°54'19.8\"E",
                                 exactCoords,
@@ -163,5 +162,32 @@ class AttachCsvMembershipByCidTest {
         assertThat(repo.place(s2PlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT);
         assertThat(repo.place(s2PlaceId).coordinates).isEqualTo(exactCoords);
         assertThat(repo.membershipsOf(s2PlaceId)).hasSize(1);
+    }
+
+    private static AttachCsvMembershipCommand attachCommand(
+            long googleCid,
+            String canonicalName,
+            @Nullable GeoPoint exactCoordinates,
+            PlaceCategory category,
+            @Nullable String subcategory,
+            CategorySource categorySource,
+            String listName,
+            ListKind listKind,
+            @Nullable String note,
+            @Nullable String tags,
+            @Nullable String sourceUrl,
+            @Nullable Instant savedAt,
+            @Nullable VisitStatus visitStatus,
+            @Nullable VisitSource visitSource,
+            @Nullable Instant observedAt) {
+        return new AttachCsvMembershipCommand(
+                googleCid,
+                canonicalName,
+                exactCoordinates,
+                category,
+                subcategory,
+                categorySource,
+                new ImportedMembership(listName, listKind, note, tags, sourceUrl, savedAt),
+                InitialVisit.ofNullable(visitStatus, visitSource, observedAt));
     }
 }

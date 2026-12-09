@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meanderatlas.atlas.AtlasFacade;
+import com.meanderatlas.atlas.ImportedMembership;
 import com.meanderatlas.atlas.ImportedPlaceUpsertCommand;
+import com.meanderatlas.atlas.InitialVisit;
 import com.meanderatlas.atlas.application.SeedRegionBoundaries;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
@@ -198,15 +200,17 @@ class TransactionRollbackE2eTest implements PostgisContainer {
                                             CategorySource.HEURISTIC,
                                             "PL",
                                             "Krakow",
-                                            "Starred",
-                                            ListKind.STARRED,
-                                            "Should roll back",
-                                            null,
-                                            "https://maps.google.com/?cid=999001",
-                                            observedAt,
-                                            VisitStatus.VISITED,
-                                            VisitSource.REVIEW,
-                                            observedAt));
+                                            new ImportedMembership(
+                                                    "Starred",
+                                                    ListKind.STARRED,
+                                                    "Should roll back",
+                                                    null,
+                                                    "https://maps.google.com/?cid=999001",
+                                                    observedAt),
+                                            new InitialVisit(
+                                                    VisitStatus.VISITED,
+                                                    VisitSource.REVIEW,
+                                                    observedAt)));
                             throw new IllegalStateException("Simulated cross-module failure");
                         }))
                 .isInstanceOf(IllegalStateException.class)
@@ -298,7 +302,9 @@ class TransactionRollbackE2eTest implements PostgisContainer {
                         atlasFacade,
                         () -> USER_ID,
                         transactionOperations,
-                        runEnrichmentBatch);
+                        runEnrichmentBatch,
+                        new com.meanderatlas.ingestion.application.ImportedPlaceResolver(
+                                atlasFacade));
 
         assertThatThrownBy(() -> useCase.execute(null, false))
                 .isInstanceOf(IllegalStateException.class)

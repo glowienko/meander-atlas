@@ -1,14 +1,16 @@
 package com.meanderatlas.ingestion.application;
 
 import com.meanderatlas.atlas.AttachCsvMembershipCommand;
+import com.meanderatlas.atlas.ImportedMembership;
 import com.meanderatlas.atlas.ImportedPlaceUpsertCommand;
+import com.meanderatlas.atlas.InitialVisit;
 import com.meanderatlas.ingestion.domain.GoogleCid;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
-import com.meanderatlas.ingestion.domain.TitleCoordinateParser;
 import com.meanderatlas.ingestion.domain.classification.PlaceCategoryClassifier;
 import com.meanderatlas.ingestion.domain.classification.PlaceClassification;
 import com.meanderatlas.ingestion.domain.takeout.CanonicalListName;
 import com.meanderatlas.shared.CoordSource;
+import com.meanderatlas.shared.CoordinateTextParser;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.ListKind;
 import com.meanderatlas.shared.VisitSource;
@@ -53,7 +55,7 @@ record ImportedPlaceDraft(
                 reviewText,
                 null,
                 PlaceCategoryClassifier.classify(canonicalName, reviewText, null),
-                TitleCoordinateParser.parse(rawName).orElse(null),
+                CoordinateTextParser.parse(rawName).orElse(null),
                 reviewedAt,
                 VisitStatus.VISITED,
                 VisitSource.REVIEW,
@@ -79,7 +81,7 @@ record ImportedPlaceDraft(
                 note,
                 tags,
                 PlaceCategoryClassifier.classify(canonicalTitle, note, tags),
-                TitleCoordinateParser.parse(title).orElse(null),
+                CoordinateTextParser.parse(title).orElse(null),
                 savedAt,
                 null,
                 null,
@@ -123,15 +125,8 @@ record ImportedPlaceDraft(
                 classification.source(),
                 countryCode,
                 cityName,
-                listName,
-                listKind,
-                note,
-                tags,
-                url,
-                savedAt,
-                visitStatus,
-                visitSource,
-                visitedAt);
+                membership(),
+                InitialVisit.ofNullable(visitStatus, visitSource, visitedAt));
     }
 
     AttachCsvMembershipCommand toAttachCommand(long googleCid) {
@@ -142,14 +137,11 @@ record ImportedPlaceDraft(
                 classification.category(),
                 classification.subcategory(),
                 classification.source(),
-                listName,
-                listKind,
-                note,
-                tags,
-                url,
-                savedAt,
-                visitStatus,
-                visitSource,
-                visitedAt);
+                membership(),
+                InitialVisit.ofNullable(visitStatus, visitSource, visitedAt));
+    }
+
+    private ImportedMembership membership() {
+        return new ImportedMembership(listName, listKind, note, tags, url, savedAt);
     }
 }

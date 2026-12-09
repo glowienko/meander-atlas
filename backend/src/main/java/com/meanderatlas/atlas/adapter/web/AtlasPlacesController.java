@@ -10,12 +10,10 @@ import com.meanderatlas.atlas.UpdatePlaceCategoryRequest;
 import com.meanderatlas.atlas.UpdatePlaceListsRequest;
 import com.meanderatlas.atlas.UpdatePlaceNoteRequest;
 import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
-import com.meanderatlas.atlas.application.DeletePlace;
+import com.meanderatlas.atlas.application.EditAtlasPlace;
+import com.meanderatlas.atlas.application.ManagePlaceLists;
+import com.meanderatlas.atlas.application.ManagePlaceVisitStates;
 import com.meanderatlas.atlas.application.QueryAtlasPlaces;
-import com.meanderatlas.atlas.application.UpdatePlaceCategory;
-import com.meanderatlas.atlas.application.UpdatePlaceLists;
-import com.meanderatlas.atlas.application.UpdatePlaceNote;
-import com.meanderatlas.atlas.application.UpdatePlaceVisitStatus;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.VisitStatus;
@@ -41,25 +39,19 @@ import org.springframework.web.bind.annotation.RestController;
 class AtlasPlacesController {
 
     private final QueryAtlasPlaces queryAtlasPlaces;
-    private final UpdatePlaceVisitStatus updatePlaceVisitStatus;
-    private final UpdatePlaceCategory updatePlaceCategory;
-    private final UpdatePlaceNote updatePlaceNote;
-    private final UpdatePlaceLists updatePlaceLists;
-    private final DeletePlace deletePlace;
+    private final ManagePlaceVisitStates managePlaceVisitStates;
+    private final EditAtlasPlace editAtlasPlace;
+    private final ManagePlaceLists managePlaceLists;
 
     AtlasPlacesController(
             QueryAtlasPlaces queryAtlasPlaces,
-            UpdatePlaceVisitStatus updatePlaceVisitStatus,
-            UpdatePlaceCategory updatePlaceCategory,
-            UpdatePlaceNote updatePlaceNote,
-            UpdatePlaceLists updatePlaceLists,
-            DeletePlace deletePlace) {
+            ManagePlaceVisitStates managePlaceVisitStates,
+            EditAtlasPlace editAtlasPlace,
+            ManagePlaceLists managePlaceLists) {
         this.queryAtlasPlaces = queryAtlasPlaces;
-        this.updatePlaceVisitStatus = updatePlaceVisitStatus;
-        this.updatePlaceCategory = updatePlaceCategory;
-        this.updatePlaceNote = updatePlaceNote;
-        this.updatePlaceLists = updatePlaceLists;
-        this.deletePlace = deletePlace;
+        this.managePlaceVisitStates = managePlaceVisitStates;
+        this.editAtlasPlace = editAtlasPlace;
+        this.managePlaceLists = managePlaceLists;
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
@@ -97,7 +89,7 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceVisitStateView updateVisitStatus(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceVisitStatusRequest request) {
-        return updatePlaceVisitStatus.execute(id, request);
+        return managePlaceVisitStates.updateStatus(id, request);
     }
 
     @PatchMapping(
@@ -106,7 +98,7 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceCategoryStateView updateCategory(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceCategoryRequest request) {
-        return updatePlaceCategory.execute(id, request);
+        return editAtlasPlace.updateCategory(id, request);
     }
 
     @PatchMapping(
@@ -115,7 +107,7 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceNoteStateView updateNote(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceNoteRequest request) {
-        return updatePlaceNote.execute(id, request);
+        return editAtlasPlace.updateNote(id, request);
     }
 
     @PutMapping(
@@ -124,12 +116,12 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceListsStateView updateLists(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceListsRequest request) {
-        return updatePlaceLists.execute(id, request);
+        return managePlaceLists.updateLists(id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deletePlace(@PathVariable UUID id) {
-        deletePlace.execute(id);
+        editAtlasPlace.deletePlace(id);
     }
 }

@@ -177,14 +177,7 @@ class JdbcPlaceRepository implements PlaceRepository {
 
     @Override
     public boolean deletePlace(UserId userId, PlaceId placeId) {
-        return jdbcTemplate.update(
-                        """
-                        DELETE FROM places
-                        WHERE id = :placeId
-                          AND user_id = :userId
-                        """,
-                        Map.of("placeId", placeId.value(), "userId", userId.value()))
-                > 0;
+        return deletePlaces(userId, List.of(placeId)) == 1;
     }
 
     @Override

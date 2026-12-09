@@ -113,8 +113,7 @@ class WikimediaPhotoClient {
 
     static String resolveWikipediaActionApiUrl(String restUrlTemplate, String lang) {
         String expanded = restUrlTemplate.replace("{lang}", lang);
-        String trimmed =
-                expanded.endsWith("/") ? expanded.substring(0, expanded.length() - 1) : expanded;
+        String trimmed = OpenDataHttp.stripTrailingSlash(expanded);
         if (trimmed.endsWith(REST_V1_SUFFIX)) {
             return trimmed.substring(0, trimmed.length() - REST_V1_SUFFIX.length()) + "/w/api.php";
         }
@@ -273,10 +272,7 @@ class WikimediaPhotoClient {
             return Optional.empty();
         }
         String baseTemplate = properties.wikipediaRestUrlTemplate().replace("{lang}", lang);
-        String normalizedBase =
-                baseTemplate.endsWith("/")
-                        ? baseTemplate.substring(0, baseTemplate.length() - 1)
-                        : baseTemplate;
+        String normalizedBase = OpenDataHttp.stripTrailingSlash(baseTemplate);
         String encodedTitle = UriUtils.encodePathSegment(pageTitle, StandardCharsets.UTF_8);
         URI uri = URI.create(normalizedBase + "/page/summary/" + encodedTitle);
         JsonNode root = http.get(uri);

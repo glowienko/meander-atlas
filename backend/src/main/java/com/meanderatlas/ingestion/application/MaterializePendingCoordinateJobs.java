@@ -36,12 +36,13 @@ public class MaterializePendingCoordinateJobs {
             EnrichmentJobRepository enrichmentJobRepository,
             AtlasFacade atlasFacade,
             CurrentUserProvider currentUserProvider,
-            TransactionOperations transactionOperations) {
+            TransactionOperations transactionOperations,
+            ImportedPlaceResolver resolver) {
         this.enrichmentJobRepository = enrichmentJobRepository;
         this.atlasFacade = atlasFacade;
         this.currentUserProvider = currentUserProvider;
         this.transactionOperations = transactionOperations;
-        this.resolver = new ImportedPlaceResolver(atlasFacade);
+        this.resolver = resolver;
     }
 
     public OfflineMaterializationSummaryView execute() {
@@ -119,8 +120,7 @@ public class MaterializePendingCoordinateJobs {
         }
         return resolver.resolve(PendingJobMetadataExtractor.extract(job))
                 .map(resolution -> {
-                    enrichmentJobRepository.markCoordinateJobCompleted(
-                            job.jobId(), resolution.placeId());
+                    enrichmentJobRepository.markJobCompleted(job.jobId(), resolution.placeId());
                     return BatchTotals.of(resolution);
                 })
                 .orElse(BatchTotals.ZERO);

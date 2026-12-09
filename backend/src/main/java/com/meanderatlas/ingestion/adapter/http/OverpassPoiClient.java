@@ -1,13 +1,14 @@
 package com.meanderatlas.ingestion.adapter.http;
 
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.ingestion.adapter.http.OpenDataHttp.OpenDataResponseException;
 import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
-import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.EnrichmentProvider;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiMatcher;
 import com.meanderatlas.shared.GeoPoint;
+import com.meanderatlas.shared.TextValues;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -16,7 +17,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.slf4j.Logger;
@@ -31,26 +31,25 @@ import tools.jackson.databind.JsonNode;
 class OverpassPoiClient {
 
     private static final Logger LOG = LoggerFactory.getLogger(OverpassPoiClient.class);
-    private static final int HTTP_TOO_MANY_REQUESTS = 429;
     private static final double SPATIAL_CELL_DEGREES = 2.0;
     private static final String POI_KEY_REGEX =
             "^(tourism|amenity|natural|historic|leisure|shop|craft|man_made|waterway|boundary|railway|aeroway|public_transport|aerialway)$";
 
     private final OpenDataHttp http;
     private final EnrichmentProperties properties;
-    private final OverpassRequestBudget budget;
+    private final RequestIntervalBudget budget;
 
     OverpassPoiClient(
             RestClient.Builder builder,
             EnrichmentProperties properties,
-            OverpassRequestBudget budget) {
+            RequestIntervalBudget budget) {
         this.http = new OpenDataHttp(builder, properties.wikimediaUserAgent());
         this.properties = properties;
         this.budget = budget;
     }
 
-    List<List<AnchoredEnrichmentTarget>> partitionIntoBatches(
-            List<AnchoredEnrichmentTarget> targets) {
+    List<List<PlaceEnrichmentTargetView>> partitionIntoBatches(
+            List<PlaceEnrichmentTargetView> targets) {
         if (targets.isEmpty()) {
             return List.of();
         }
@@ -58,15 +57,15 @@ class OverpassPoiClient {
                 Math.min(
                         Math.max(1, properties.batchSize()),
                         Math.max(1, properties.overpassMaxClausesPerRequest()));
-        Map<SpatialCell, List<AnchoredEnrichmentTarget>> byCell =
+        Map<SpatialCell, List<PlaceEnrichmentTargetView>> byCell =
                 targets.stream().collect(Collectors.groupingBy(OverpassPoiClient::spatialCellOf));
         return byCell.entrySet().stream()
-                .sorted(Map.Entry.<SpatialCell, List<AnchoredEnrichmentTarget>>comparingByKey())
+                .sorted(Map.Entry.<SpatialCell, List<PlaceEnrichmentTargetView>>comparingByKey())
                 .flatMap(entry -> sliceIntoChunks(entry.getValue(), batchSize))
                 .toList();
     }
 
-    List<OpenPoiCandidate> fetchBatch(List<AnchoredEnrichmentTarget> batch) {
+    List<OpenPoiCandidate> fetchBatch(List<PlaceEnrichmentTargetView> batch) {
         if (batch.isEmpty()) {
             return List.of();
         }
@@ -83,8 +82,10 @@ class OverpassPoiClient {
         for (int i = 0; i < lastIndex; i++) {
             String endpoint = endpoints.get(i);
             try {
-                return parseResponse(http.postForm(endpoint, encodedBody));
-            } catch (RestClientException | OpenDataResponseException ex) {
+                return post(endpoint, encodedBody);
+            } catch (RestClientException
+                    | OpenDataResponseException
+                    | OpenDataHttp.RateLimitedException ex) {
                 if (!isFailoverEligible(ex)) {
                     throw ex;
                 }
@@ -94,31 +95,24 @@ class OverpassPoiClient {
                         Objects.requireNonNullElse(ex.getMessage(), ex.getClass().getSimpleName()));
             }
         }
-        return postToFinalMirror(endpoints.get(lastIndex), encodedBody);
+        return post(endpoints.get(lastIndex), encodedBody);
     }
 
-    private List<OpenPoiCandidate> postToFinalMirror(String endpoint, String encodedBody) {
-        try {
-            return parseResponse(http.postForm(endpoint, encodedBody));
-        } catch (HttpClientErrorException ex) {
-            if (ex.getStatusCode().value() == HTTP_TOO_MANY_REQUESTS) {
-                throw new OpenDataHttp.RateLimitedException(EnrichmentProvider.OVERPASS);
-            }
-            throw ex;
-        }
+    private List<OpenPoiCandidate> post(String endpoint, String encodedBody) {
+        return parseResponse(http.postForm(endpoint, encodedBody, EnrichmentProvider.OVERPASS));
     }
 
     private static boolean isFailoverEligible(RuntimeException ex) {
         if (ex instanceof HttpClientErrorException clientError) {
-            int status = clientError.getStatusCode().value();
-            return status == HTTP_TOO_MANY_REQUESTS || OpenDataHttp.isEndpointClientFailure(status);
+            return OpenDataHttp.isEndpointClientFailure(clientError.getStatusCode().value());
         }
         return ex instanceof ResourceAccessException
                 || ex instanceof HttpServerErrorException
-                || ex instanceof OpenDataResponseException;
+                || ex instanceof OpenDataResponseException
+                || ex instanceof OpenDataHttp.RateLimitedException;
     }
 
-    static String buildOverpassQuery(List<AnchoredEnrichmentTarget> batch) {
+    static String buildOverpassQuery(List<PlaceEnrichmentTargetView> batch) {
         String clauses =
                 batch.stream()
                         .map(OverpassPoiClient::buildTargetClause)
@@ -220,7 +214,7 @@ class OverpassPoiClient {
                                 Map.Entry::getKey, Map.Entry::getValue, (a, _) -> a));
     }
 
-    private static String buildTargetClause(AnchoredEnrichmentTarget target) {
+    private static String buildTargetClause(PlaceEnrichmentTargetView target) {
         return String.format(
                 Locale.ROOT,
                 "nwr(around:%.0f,%s,%s)[\"name\"][~\"%s\"~\".\"];",
@@ -230,16 +224,15 @@ class OverpassPoiClient {
                 POI_KEY_REGEX);
     }
 
-    private static SpatialCell spatialCellOf(AnchoredEnrichmentTarget target) {
+    private static SpatialCell spatialCellOf(PlaceEnrichmentTargetView target) {
         int latBucket = (int) Math.floor(target.coordinates().latitude() / SPATIAL_CELL_DEGREES);
         int lngBucket = (int) Math.floor(target.coordinates().longitude() / SPATIAL_CELL_DEGREES);
         return new SpatialCell(latBucket, lngBucket);
     }
 
-    private static Stream<List<AnchoredEnrichmentTarget>> sliceIntoChunks(
-            List<AnchoredEnrichmentTarget> items, int chunkSize) {
-        return IntStream.iterate(0, i -> i < items.size(), i -> i + chunkSize)
-                .mapToObj(start -> items.subList(start, Math.min(start + chunkSize, items.size())));
+    private static Stream<List<PlaceEnrichmentTargetView>> sliceIntoChunks(
+            List<PlaceEnrichmentTargetView> items, int chunkSize) {
+        return TextValues.chunk(items, chunkSize).stream();
     }
 
     private record SpatialCell(int latBucket, int lngBucket) implements Comparable<SpatialCell> {

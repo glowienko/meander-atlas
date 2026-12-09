@@ -7,12 +7,12 @@ import java.time.Clock;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
-class OverpassRequestBudgetTest {
+class RequestIntervalBudgetTest {
 
     @Test
     void enforcesMinimumIntervalBetweenAcquisitions() {
         SteppingClock clock = new SteppingClock();
-        OverpassRequestBudget budget = new OverpassRequestBudget(clock, Duration.ofMillis(2500));
+        RequestIntervalBudget budget = new RequestIntervalBudget(clock, Duration.ofMillis(2500));
 
         assertThat(budget.tryAcquire()).isTrue();
         assertThat(budget.tryAcquire()).isFalse();
@@ -27,7 +27,7 @@ class OverpassRequestBudgetTest {
 
     @Test
     void allowsBackToBackCallsWhenIntervalIsZero() {
-        OverpassRequestBudget budget = new OverpassRequestBudget(Clock.systemUTC(), Duration.ZERO);
+        RequestIntervalBudget budget = new RequestIntervalBudget(Clock.systemUTC(), Duration.ZERO);
 
         assertThat(budget.tryAcquire()).isTrue();
         assertThat(budget.tryAcquire()).isTrue();

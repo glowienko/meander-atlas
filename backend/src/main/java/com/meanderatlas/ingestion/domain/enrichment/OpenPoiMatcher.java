@@ -1,13 +1,14 @@
 package com.meanderatlas.ingestion.domain.enrichment;
 
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
-import com.meanderatlas.ingestion.domain.TitleCoordinateParser;
-import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.AnchoredEnrichmentTarget;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiCandidate;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.OpenPoiMatch;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort.UnanchoredLookupTarget;
 import com.meanderatlas.ingestion.domain.enrichment.OsmTagCategoryMapper.OsmCategoryMapping;
 import com.meanderatlas.shared.CoordSource;
+import com.meanderatlas.shared.CoordinateTextParser;
+import com.meanderatlas.shared.GeoDistance;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceCategory;
 import java.util.Arrays;
@@ -46,49 +47,49 @@ public final class OpenPoiMatcher {
     private static final Set<PlaceCategory> AREA_CATEGORIES =
             Set.of(PlaceCategory.NATURE_PARK, PlaceCategory.WATER, PlaceCategory.MOUNTAIN);
     private static final Pattern NON_ALNUM = Pattern.compile("[^\\p{L}\\p{N}\\s]+");
-    private static final Pattern COORDINATE_TEXT =
-            Pattern.compile("^[+-]?\\d+(?:\\.\\d+)?\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?$");
+    private static final ScoreProfile EXACT_NEAR_PROFILE =
+            new ScoreProfile(0.72, EXACT_MIN_NAME_NEAR, EXACT_MIN_COMBINED);
+    private static final ScoreProfile EXACT_FAR_PROFILE =
+            new ScoreProfile(0.72, EXACT_MIN_NAME_FAR, EXACT_MIN_COMBINED);
+    private static final ScoreProfile LOCALITY_PROFILE =
+            new ScoreProfile(1.0, LOCALITY_MIN_NAME, LOCALITY_MIN_NAME);
+    private static final ScoreProfile AREA_PROFILE =
+            new ScoreProfile(0.90, AREA_MIN_NAME, AREA_MIN_COMBINED);
+    private static final ScoreProfile APPROX_PROFILE =
+            new ScoreProfile(0.78, APPROX_MIN_NAME, APPROX_MIN_COMBINED);
 
     private OpenPoiMatcher() {}
 
     public static boolean isGenericPlaceholder(@Nullable String rawTitle) {
-        if (TitleCoordinateParser.parse(rawTitle).isPresent()) {
+        if (CoordinateTextParser.isCoordinateOnlyText(rawTitle)) {
             return true;
         }
         String folded = normalizeName(rawTitle);
-        if (folded.isEmpty()) {
-            return true;
-        }
-        if (GENERIC_PLACEHOLDERS.contains(folded)) {
-            return true;
-        }
-        String trimmed = rawTitle == null ? "" : rawTitle.trim();
-        return COORDINATE_TEXT.matcher(trimmed).matches();
+        return folded.isEmpty() || GENERIC_PLACEHOLDERS.contains(folded);
     }
 
-    public static double searchRadiusMeters(AnchoredEnrichmentTarget target) {
-        if (target.coordSource().isExactAnchor()) {
-            return EXACT_RADIUS_METERS;
-        }
-        if (AREA_CATEGORIES.contains(target.category())) {
-            return APPROX_AREA_RADIUS_METERS;
-        }
-        return target.category() == PlaceCategory.UNCATEGORIZED
-                ? APPROX_LOCALITY_RADIUS_METERS
-                : APPROX_RADIUS_METERS;
+    public static double searchRadiusMeters(PlaceEnrichmentTargetView target) {
+        return radiusMeters(
+                target.coordSource(),
+                target.category(),
+                APPROX_LOCALITY_RADIUS_METERS,
+                APPROX_RADIUS_METERS);
     }
 
     public static double fetchRadiusMeters(CoordSource coordSource) {
-        return coordSource.isExactAnchor() ? EXACT_RADIUS_METERS : APPROX_RADIUS_METERS;
+        return radiusMeters(
+                coordSource,
+                PlaceCategory.UNCATEGORIZED,
+                APPROX_RADIUS_METERS,
+                APPROX_RADIUS_METERS);
     }
 
-    public static double providerRadiusMeters(AnchoredEnrichmentTarget target) {
-        if (target.coordSource().isExactAnchor()) {
-            return EXACT_RADIUS_METERS;
-        }
-        return AREA_CATEGORIES.contains(target.category())
-                ? APPROX_AREA_RADIUS_METERS
-                : APPROX_RADIUS_METERS;
+    public static double providerRadiusMeters(PlaceEnrichmentTargetView target) {
+        return radiusMeters(
+                target.coordSource(),
+                target.category(),
+                APPROX_RADIUS_METERS,
+                APPROX_RADIUS_METERS);
     }
 
     public static double titleSimilarity(@Nullable String first, @Nullable String second) {
@@ -122,7 +123,7 @@ public final class OpenPoiMatcher {
     }
 
     public static Optional<OpenPoiMatch> matchAnchored(
-            AnchoredEnrichmentTarget target, List<OpenPoiCandidate> candidates) {
+            PlaceEnrichmentTargetView target, List<OpenPoiCandidate> candidates) {
         if (candidates.isEmpty() || isGenericPlaceholder(target.canonicalName())) {
             return Optional.empty();
         }
@@ -170,95 +171,57 @@ public final class OpenPoiMatcher {
     }
 
     private static Optional<ScoredCandidate> scoreAnchored(
-            AnchoredEnrichmentTarget target,
+            PlaceEnrichmentTargetView target,
             String targetNorm,
             OpenPoiCandidate candidate,
             boolean exactAnchor,
             double maxRadius) {
+        PlaceCategory category = target.category();
         double distanceMeters =
                 GeoDistance.metersBetween(target.coordinates(), candidate.coordinates());
         boolean locality = LocalityClassifier.isLocality(candidate);
-        double effectiveRadius =
-                target.category() == PlaceCategory.UNCATEGORIZED && !locality
-                        ? Math.min(maxRadius, APPROX_RADIUS_METERS)
-                        : maxRadius;
+        double effectiveRadius = effectiveRadiusMeters(category, locality, maxRadius);
         if (distanceMeters > effectiveRadius) {
             return Optional.empty();
         }
+        if (exactAnchor && AREA_CATEGORIES.contains(category) && locality) {
+            return Optional.empty();
+        }
         double nameScore = bestNameSimilarity(targetNorm, candidate);
-        double distanceScore = 1.0 - (distanceMeters / effectiveRadius);
+        double distanceScore =
+                distanceScore(exactAnchor, category, locality, distanceMeters, effectiveRadius);
+        ScoreProfile profile = resolveProfile(exactAnchor, category, locality, distanceMeters);
+        if (AREA_PROFILE.equals(profile) && !categoryAgrees(candidate, category)) {
+            return Optional.empty();
+        }
+        return score(profile, candidate, nameScore, distanceScore, distanceMeters);
+    }
+
+    private static ScoreProfile resolveProfile(
+            boolean exactAnchor, PlaceCategory category, boolean locality, double distanceMeters) {
         if (exactAnchor) {
-            return scoreExact(
-                    candidate, target.category(), nameScore, distanceScore, distanceMeters);
+            return distanceMeters > EXACT_MID_DISTANCE_METERS
+                    ? EXACT_FAR_PROFILE
+                    : EXACT_NEAR_PROFILE;
         }
-        if (target.category() == PlaceCategory.UNCATEGORIZED && locality) {
-            return scoreLocality(candidate, nameScore, distanceMeters);
+        if (category == PlaceCategory.UNCATEGORIZED && locality) {
+            return LOCALITY_PROFILE;
         }
-        if (AREA_CATEGORIES.contains(target.category())) {
-            if (distanceMeters <= APPROX_RADIUS_METERS && !locality) {
-                return scoreApprox(
-                        candidate,
-                        nameScore,
-                        1.0 - (distanceMeters / APPROX_RADIUS_METERS),
-                        distanceMeters);
-            }
-            return scoreArea(
-                    candidate, target.category(), nameScore, distanceScore, distanceMeters);
+        if (!AREA_CATEGORIES.contains(category)) {
+            return APPROX_PROFILE;
         }
-        return scoreApprox(candidate, nameScore, distanceScore, distanceMeters);
+        return !locality && distanceMeters <= APPROX_RADIUS_METERS ? APPROX_PROFILE : AREA_PROFILE;
     }
 
-    private static Optional<ScoredCandidate> scoreExact(
-            OpenPoiCandidate candidate,
-            PlaceCategory category,
-            double nameScore,
-            double distanceScore,
-            double distanceMeters) {
-        if (AREA_CATEGORIES.contains(category) && LocalityClassifier.isLocality(candidate)) {
-            return Optional.empty();
-        }
-        double minName =
-                distanceMeters > EXACT_MID_DISTANCE_METERS
-                        ? EXACT_MIN_NAME_FAR
-                        : EXACT_MIN_NAME_NEAR;
-        double combined = 0.72 * nameScore + 0.28 * distanceScore;
-        if (nameScore < minName || combined < EXACT_MIN_COMBINED) {
-            return Optional.empty();
-        }
-        return Optional.of(new ScoredCandidate(candidate, combined, nameScore, distanceMeters));
-    }
-
-    private static Optional<ScoredCandidate> scoreLocality(
-            OpenPoiCandidate candidate, double nameScore, double distanceMeters) {
-        if (nameScore < LOCALITY_MIN_NAME) {
-            return Optional.empty();
-        }
-        return Optional.of(new ScoredCandidate(candidate, nameScore, nameScore, distanceMeters));
-    }
-
-    private static Optional<ScoredCandidate> scoreArea(
-            OpenPoiCandidate candidate,
-            PlaceCategory category,
-            double nameScore,
-            double distanceScore,
-            double distanceMeters) {
-        if (nameScore < AREA_MIN_NAME || !categoryAgrees(candidate, category)) {
-            return Optional.empty();
-        }
-        double combined = 0.90 * nameScore + 0.10 * distanceScore;
-        if (combined < AREA_MIN_COMBINED) {
-            return Optional.empty();
-        }
-        return Optional.of(new ScoredCandidate(candidate, combined, nameScore, distanceMeters));
-    }
-
-    private static Optional<ScoredCandidate> scoreApprox(
+    private static Optional<ScoredCandidate> score(
+            ScoreProfile profile,
             OpenPoiCandidate candidate,
             double nameScore,
             double distanceScore,
             double distanceMeters) {
-        double combined = 0.78 * nameScore + 0.22 * distanceScore;
-        if (nameScore < APPROX_MIN_NAME || combined < APPROX_MIN_COMBINED) {
+        double combined =
+                (profile.nameWeight() * nameScore) + ((1.0 - profile.nameWeight()) * distanceScore);
+        if (nameScore < profile.minName() || combined < profile.minCombined()) {
             return Optional.empty();
         }
         return Optional.of(new ScoredCandidate(candidate, combined, nameScore, distanceMeters));
@@ -271,6 +234,43 @@ public final class OpenPoiMatcher {
             return Optional.empty();
         }
         return Optional.of(new ScoredCandidate(candidate, nameScore, nameScore, 0.0));
+    }
+
+    private static double radiusMeters(
+            CoordSource coordSource,
+            PlaceCategory category,
+            double uncategorizedRadiusMeters,
+            double approxRadiusMeters) {
+        if (coordSource.isExactAnchor()) {
+            return EXACT_RADIUS_METERS;
+        }
+        if (AREA_CATEGORIES.contains(category)) {
+            return APPROX_AREA_RADIUS_METERS;
+        }
+        return category == PlaceCategory.UNCATEGORIZED
+                ? uncategorizedRadiusMeters
+                : approxRadiusMeters;
+    }
+
+    private static double effectiveRadiusMeters(
+            PlaceCategory category, boolean locality, double maxRadius) {
+        return category == PlaceCategory.UNCATEGORIZED && !locality
+                ? Math.min(maxRadius, APPROX_RADIUS_METERS)
+                : maxRadius;
+    }
+
+    private static double distanceScore(
+            boolean exactAnchor,
+            PlaceCategory category,
+            boolean locality,
+            double distanceMeters,
+            double radiusMeters) {
+        boolean areaNear =
+                !exactAnchor
+                        && AREA_CATEGORIES.contains(category)
+                        && !locality
+                        && distanceMeters <= APPROX_RADIUS_METERS;
+        return 1.0 - (distanceMeters / (areaNear ? APPROX_RADIUS_METERS : radiusMeters));
     }
 
     private static boolean matchesCountryHint(
@@ -424,6 +424,8 @@ public final class OpenPoiMatcher {
         }
         return Arrays.stream(normalized.split(" ")).filter(token -> !token.isEmpty()).toList();
     }
+
+    private record ScoreProfile(double nameWeight, double minName, double minCombined) {}
 
     private record ScoredCandidate(
             OpenPoiCandidate candidate,

@@ -1,5 +1,6 @@
 package com.meanderatlas.ingestion.domain;
 
+import com.meanderatlas.shared.TextValues;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -28,10 +29,6 @@ public final class TextNormalizer {
     }
 
     public static @Nullable String trimToNull(@Nullable String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String trimmed = raw.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        return TextValues.trimToNull(raw);
     }
 }

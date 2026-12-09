@@ -205,6 +205,10 @@ class MaterializePendingCoordinateJobsTest {
         CurrentUserProvider userProvider = () -> USER_ID;
         AtlasFacade atlasFacade = AtlasFacadeTestSupport.create(placeRepo, userProvider);
         return new MaterializePendingCoordinateJobs(
-                jobRepo, atlasFacade, userProvider, TransactionOperations.withoutTransaction());
+                jobRepo,
+                atlasFacade,
+                userProvider,
+                TransactionOperations.withoutTransaction(),
+                new ImportedPlaceResolver(atlasFacade));
     }
 }

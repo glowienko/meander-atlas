@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meanderatlas.atlas.AtlasFacade;
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.atlas.application.AtlasFacadeTestSupport;
 import com.meanderatlas.atlas.application.FakeAtlasPlaceRepository;
 import com.meanderatlas.ingestion.EnrichmentBatchResultView;
@@ -522,7 +523,7 @@ class RunEnrichmentBatchTest {
                 new OpenPoiCatalogPort() {
                     @Override
                     public Map<PlaceId, EnrichmentLookupOutcome> enrichAnchoredBatch(
-                            List<AnchoredEnrichmentTarget> targets) {
+                            List<PlaceEnrichmentTargetView> targets) {
                         enteredPort.countDown();
                         try {
                             releasePort.await(5, TimeUnit.SECONDS);
@@ -532,7 +533,7 @@ class RunEnrichmentBatchTest {
                         return targets.stream()
                                 .collect(
                                         java.util.stream.Collectors.toUnmodifiableMap(
-                                                AnchoredEnrichmentTarget::placeId,
+                                                PlaceEnrichmentTargetView::placeId,
                                                 t ->
                                                         new EnrichmentLookupOutcome.NoMatch(
                                                                 "done " + t.canonicalName())));
@@ -653,7 +654,7 @@ class RunEnrichmentBatchTest {
         return new OpenPoiCatalogPort() {
             @Override
             public Map<PlaceId, EnrichmentLookupOutcome> enrichAnchoredBatch(
-                    List<AnchoredEnrichmentTarget> targets) {
+                    List<PlaceEnrichmentTargetView> targets) {
                 throw new IllegalStateException("unexpected catalog crash");
             }
 
@@ -713,11 +714,11 @@ class RunEnrichmentBatchTest {
 
         @Override
         public Map<PlaceId, EnrichmentLookupOutcome> enrichAnchoredBatch(
-                List<AnchoredEnrichmentTarget> targets) {
+                List<PlaceEnrichmentTargetView> targets) {
             return targets.stream()
                     .collect(
                             java.util.stream.Collectors.toUnmodifiableMap(
-                                    AnchoredEnrichmentTarget::placeId,
+                                    PlaceEnrichmentTargetView::placeId,
                                     target ->
                                             anchoredOutcomes.getOrDefault(
                                                     target.placeId(),

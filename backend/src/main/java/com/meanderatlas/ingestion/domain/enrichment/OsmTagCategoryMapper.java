@@ -1,6 +1,7 @@
 package com.meanderatlas.ingestion.domain.enrichment;
 
 import com.meanderatlas.shared.PlaceCategory;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -138,6 +139,60 @@ public final class OsmTagCategoryMapper {
             Set.of("lighthouse", "tower", "observation_tower", "bridge", "pier", "windmill");
     private static final Set<String> LANDMARK_BUILDING =
             Set.of("castle", "palace", "civic", "townhall");
+    private static final Set<String> AERIALWAY_STATION = Set.of("station");
+    private static final Set<String> VIEWPOINT_TOURISM = Set.of("viewpoint");
+    private static final Set<String> MUSEUM_TOURISM = Set.of("museum", "gallery");
+    private static final Set<String> SACRAL_AMENITY = Set.of("place_of_worship", "monastery");
+    private static final Set<String> MUSEUM_AMENITY = Set.of("planetarium");
+    private static final Set<String> RESTROOM_AMENITY = Set.of("toilets");
+    private static final Set<String> STADIUM_LEISURE = Set.of("stadium");
+    private static final Set<String> PROTECTED_BOUNDARY = Set.of("national_park", "protected_area");
+    private static final Set<String> MUSEUM_BUILDING = Set.of("museum");
+    private static final Set<String> HOTEL_BUILDING = Set.of("hotel");
+    private static final Set<String> TRANSPORT_BUILDING = Set.of("train_station");
+    private static final List<TagRule> RULES =
+            List.of(
+                    valueRule("tourism", VIEWPOINT_TOURISM, PlaceCategory.VIEWPOINT),
+                    valueRule("tourism", MUSEUM_TOURISM, PlaceCategory.MUSEUM),
+                    valueRule("tourism", HOTEL_TOURISM, PlaceCategory.HOTEL),
+                    valueRule("amenity", RESTAURANT_AMENITY, PlaceCategory.RESTAURANT, "cuisine"),
+                    valueRule("amenity", CAFE_BAR_AMENITY, PlaceCategory.CAFE_BAR),
+                    valueRule("amenity", SACRAL_AMENITY, PlaceCategory.SACRAL, "religion"),
+                    valueRule("amenity", LANDMARK_AMENITY, PlaceCategory.LANDMARK),
+                    valueRule("amenity", MUSEUM_AMENITY, PlaceCategory.MUSEUM),
+                    valueRule("amenity", PHARMACY_AMENITY, PlaceCategory.PHARMACY),
+                    valueRule("amenity", RESTROOM_AMENITY, PlaceCategory.RESTROOM),
+                    valueRule("amenity", PARKING_AMENITY, PlaceCategory.PARKING),
+                    valueRule("amenity", TRANSPORT_AMENITY, PlaceCategory.TRANSPORT),
+                    OsmTagCategoryMapper::archaeologicalSite,
+                    valueRule("historic", SACRAL_HISTORIC, PlaceCategory.SACRAL),
+                    valueRule("historic", LANDMARK_HISTORIC, PlaceCategory.LANDMARK),
+                    OsmTagCategoryMapper::heritageAttraction,
+                    valueRule("natural", MOUNTAIN_NATURAL, PlaceCategory.MOUNTAIN),
+                    valueRule("natural", WATER_NATURAL, PlaceCategory.WATER),
+                    valueRule("natural", NATURE_PARK_NATURAL, PlaceCategory.NATURE_PARK),
+                    valueRule("waterway", WATER_WATERWAY, PlaceCategory.WATER),
+                    valueRule("leisure", NATURE_PARK_LEISURE, PlaceCategory.NATURE_PARK),
+                    valueRule("leisure", WATER_LEISURE, PlaceCategory.WATER),
+                    valueRule("leisure", STADIUM_LEISURE, PlaceCategory.LANDMARK),
+                    valueRule("boundary", PROTECTED_BOUNDARY, PlaceCategory.NATURE_PARK),
+                    valueRule("tourism", ATTRACTION_TOURISM, PlaceCategory.LANDMARK),
+                    valueRule("craft", CAFE_BAR_CRAFT, PlaceCategory.CAFE_BAR),
+                    valueRule("shop", GROCERIES_SHOP, PlaceCategory.GROCERIES),
+                    valueRule("shop", CAFE_BAR_SHOP, PlaceCategory.CAFE_BAR),
+                    valueRule("shop", RESTAURANT_SHOP, PlaceCategory.RESTAURANT),
+                    valueRule("shop", SHOPPING_SHOP, PlaceCategory.SHOPPING),
+                    valueRule("man_made", LANDMARK_MAN_MADE, PlaceCategory.LANDMARK),
+                    valueRule("railway", TRANSPORT_RAILWAY, PlaceCategory.TRANSPORT),
+                    valueRule("public_transport", TRANSPORT_PUBLIC, PlaceCategory.TRANSPORT),
+                    valueRule("aeroway", TRANSPORT_AEROWAY, PlaceCategory.TRANSPORT),
+                    fixedSubcategoryRule(
+                            "aerialway", AERIALWAY_STATION, PlaceCategory.TRANSPORT, "cable_car"),
+                    valueRule("building", SACRAL_HISTORIC, PlaceCategory.SACRAL),
+                    valueRule("building", LANDMARK_BUILDING, PlaceCategory.LANDMARK),
+                    valueRule("building", MUSEUM_BUILDING, PlaceCategory.MUSEUM),
+                    valueRule("building", HOTEL_BUILDING, PlaceCategory.HOTEL),
+                    valueRule("building", TRANSPORT_BUILDING, PlaceCategory.TRANSPORT));
 
     private OsmTagCategoryMapper() {}
 
@@ -145,167 +200,11 @@ public final class OsmTagCategoryMapper {
         if (tags.isEmpty()) {
             return OsmCategoryMapping.UNCATEGORIZED;
         }
-        return mapSpecificTourism(tags)
-                .or(() -> mapAmenity(tags))
-                .or(() -> mapArchaeological(tags))
-                .or(() -> mapHistoric(tags))
-                .or(() -> mapHeritageAttraction(tags))
-                .or(() -> mapNatural(tags))
-                .or(() -> mapWaterway(tags))
-                .or(() -> mapLeisure(tags))
-                .or(() -> mapBoundary(tags))
-                .or(() -> mapAttractionTourism(tags))
-                .or(() -> mapCraftOrShop(tags))
-                .or(() -> mapManMadeOrTransit(tags))
-                .or(() -> mapBuilding(tags))
+        return RULES.stream()
+                .map(rule -> rule.resolve(tags))
+                .flatMap(Optional::stream)
+                .findFirst()
                 .orElse(OsmCategoryMapping.UNCATEGORIZED);
-    }
-
-    private static Optional<OsmCategoryMapping> mapSpecificTourism(Map<String, String> tags) {
-        String tourism = normalizeValue(tags.get("tourism"));
-        if (tourism == null) {
-            return Optional.empty();
-        }
-        if ("viewpoint".equals(tourism)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.VIEWPOINT, tourism));
-        }
-        if ("museum".equals(tourism) || "gallery".equals(tourism)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.MUSEUM, tourism));
-        }
-        if (HOTEL_TOURISM.contains(tourism)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.HOTEL, tourism));
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<OsmCategoryMapping> mapAmenity(Map<String, String> tags) {
-        String amenity = normalizeValue(tags.get("amenity"));
-        if (amenity == null) {
-            return Optional.empty();
-        }
-        if (RESTAURANT_AMENITY.contains(amenity)) {
-            String cuisine = normalizeValue(tags.get("cuisine"));
-            return Optional.of(
-                    new OsmCategoryMapping(
-                            PlaceCategory.RESTAURANT, cuisine != null ? cuisine : amenity));
-        }
-        if (CAFE_BAR_AMENITY.contains(amenity)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.CAFE_BAR, amenity));
-        }
-        if ("place_of_worship".equals(amenity) || "monastery".equals(amenity)) {
-            String religion = normalizeValue(tags.get("religion"));
-            return Optional.of(
-                    new OsmCategoryMapping(
-                            PlaceCategory.SACRAL, religion != null ? religion : amenity));
-        }
-        if (LANDMARK_AMENITY.contains(amenity)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, amenity));
-        }
-        if ("planetarium".equals(amenity)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.MUSEUM, amenity));
-        }
-        return mapPracticalAmenity(amenity);
-    }
-
-    private static Optional<OsmCategoryMapping> mapPracticalAmenity(String amenity) {
-        if (PHARMACY_AMENITY.contains(amenity)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.PHARMACY, amenity));
-        }
-        if ("toilets".equals(amenity)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.RESTROOM, amenity));
-        }
-        if (PARKING_AMENITY.contains(amenity)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.PARKING, amenity));
-        }
-        if (TRANSPORT_AMENITY.contains(amenity)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.TRANSPORT, amenity));
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<OsmCategoryMapping> mapHistoric(Map<String, String> tags) {
-        String historic = normalizeValue(tags.get("historic"));
-        if (historic == null) {
-            return Optional.empty();
-        }
-        if (SACRAL_HISTORIC.contains(historic)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.SACRAL, historic));
-        }
-        if (LANDMARK_HISTORIC.contains(historic)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, historic));
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<OsmCategoryMapping> mapArchaeological(Map<String, String> tags) {
-        String heritage = normalizeValue(tags.get("heritage"));
-        String siteType = normalizeValue(tags.get("site_type"));
-        String archaeologicalSite = normalizeValue(tags.get("archaeological_site"));
-        String historic = normalizeValue(tags.get("historic"));
-        String ruins = normalizeValue(tags.get("ruins"));
-        boolean archaeological =
-                "archaeological".equals(siteType)
-                        || "archaeological_site".equals(historic)
-                        || archaeologicalSite != null
-                        || "ruins".equals(historic)
-                        || "yes".equals(ruins);
-        boolean heritageArchaeological =
-                heritage != null
-                        && ("ruins".equals(historic) || "archaeological_site".equals(historic));
-        return archaeological || heritageArchaeological
-                ? Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, "archaeological_site"))
-                : Optional.empty();
-    }
-
-    private static Optional<OsmCategoryMapping> mapHeritageAttraction(Map<String, String> tags) {
-        String tourism = normalizeValue(tags.get("tourism"));
-        String heritage = normalizeValue(tags.get("heritage"));
-        String historic = normalizeValue(tags.get("historic"));
-        return "attraction".equals(tourism) && (heritage != null || historic != null)
-                ? Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, "attraction"))
-                : Optional.empty();
-    }
-
-    private static Optional<OsmCategoryMapping> mapNatural(Map<String, String> tags) {
-        String natural = normalizeValue(tags.get("natural"));
-        if (natural == null) {
-            return Optional.empty();
-        }
-        if (MOUNTAIN_NATURAL.contains(natural)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.MOUNTAIN, natural));
-        }
-        if (WATER_NATURAL.contains(natural)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.WATER, natural));
-        }
-        if (NATURE_PARK_NATURAL.contains(natural)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.NATURE_PARK, natural));
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<OsmCategoryMapping> mapWaterway(Map<String, String> tags) {
-        String waterway = normalizeValue(tags.get("waterway"));
-        if (waterway != null && WATER_WATERWAY.contains(waterway)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.WATER, waterway));
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<OsmCategoryMapping> mapLeisure(Map<String, String> tags) {
-        String leisure = normalizeValue(tags.get("leisure"));
-        if (leisure == null) {
-            return Optional.empty();
-        }
-        if (NATURE_PARK_LEISURE.contains(leisure)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.NATURE_PARK, leisure));
-        }
-        if (WATER_LEISURE.contains(leisure)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.WATER, leisure));
-        }
-        if ("stadium".equals(leisure)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, leisure));
-        }
-        return Optional.empty();
     }
 
     public static boolean isNatureParkLeisure(String value) {
@@ -316,95 +215,58 @@ public final class OsmTagCategoryMapper {
         return "national_park".equals(value) || "protected_area".equals(value);
     }
 
-    private static Optional<OsmCategoryMapping> mapBoundary(Map<String, String> tags) {
-        String boundary = normalizeValue(tags.get("boundary"));
-        if (isProtectedArea(boundary)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.NATURE_PARK, boundary));
-        }
-        return Optional.empty();
+    private static TagRule valueRule(String tag, Set<String> values, PlaceCategory category) {
+        return valueRule(tag, values, category, null);
     }
 
-    private static Optional<OsmCategoryMapping> mapAttractionTourism(Map<String, String> tags) {
-        String tourism = normalizeValue(tags.get("tourism"));
-        if (tourism != null && ATTRACTION_TOURISM.contains(tourism)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, tourism));
-        }
-        return Optional.empty();
+    private static TagRule valueRule(
+            String tag,
+            Set<String> values,
+            PlaceCategory category,
+            @Nullable String subcategoryTag) {
+        return tags -> {
+            String value = normalizeValue(tags.get(tag));
+            if (value == null || !values.contains(value)) {
+                return Optional.empty();
+            }
+            String override =
+                    subcategoryTag == null ? null : normalizeValue(tags.get(subcategoryTag));
+            return Optional.of(
+                    new OsmCategoryMapping(category, override == null ? value : override));
+        };
     }
 
-    private static Optional<OsmCategoryMapping> mapCraftOrShop(Map<String, String> tags) {
-        String craft = normalizeValue(tags.get("craft"));
-        if (craft != null && CAFE_BAR_CRAFT.contains(craft)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.CAFE_BAR, craft));
-        }
-        String shop = normalizeValue(tags.get("shop"));
-        if (shop == null) {
-            return Optional.empty();
-        }
-        if (GROCERIES_SHOP.contains(shop)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.GROCERIES, shop));
-        }
-        if (CAFE_BAR_SHOP.contains(shop)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.CAFE_BAR, shop));
-        }
-        if (RESTAURANT_SHOP.contains(shop)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.RESTAURANT, shop));
-        }
-        if (SHOPPING_SHOP.contains(shop)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.SHOPPING, shop));
-        }
-        return Optional.empty();
+    private static TagRule fixedSubcategoryRule(
+            String tag, Set<String> values, PlaceCategory category, String subcategory) {
+        return tags -> {
+            String value = normalizeValue(tags.get(tag));
+            return value != null && values.contains(value)
+                    ? Optional.of(new OsmCategoryMapping(category, subcategory))
+                    : Optional.empty();
+        };
     }
 
-    private static Optional<OsmCategoryMapping> mapManMadeOrTransit(Map<String, String> tags) {
-        String manMade = normalizeValue(tags.get("man_made"));
-        if (manMade != null && LANDMARK_MAN_MADE.contains(manMade)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, manMade));
-        }
-        return mapTransit(tags);
+    private static Optional<OsmCategoryMapping> archaeologicalSite(Map<String, String> tags) {
+        String historic = normalizeValue(tags.get("historic"));
+        boolean archaeological =
+                "archaeological".equals(normalizeValue(tags.get("site_type")))
+                        || "archaeological_site".equals(historic)
+                        || normalizeValue(tags.get("archaeological_site")) != null
+                        || "ruins".equals(historic)
+                        || "yes".equals(normalizeValue(tags.get("ruins")));
+        return archaeological
+                ? Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, "archaeological_site"))
+                : Optional.empty();
     }
 
-    private static Optional<OsmCategoryMapping> mapTransit(Map<String, String> tags) {
-        String railway = normalizeValue(tags.get("railway"));
-        if (railway != null && TRANSPORT_RAILWAY.contains(railway)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.TRANSPORT, railway));
-        }
-        String publicTransport = normalizeValue(tags.get("public_transport"));
-        if (publicTransport != null && TRANSPORT_PUBLIC.contains(publicTransport)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.TRANSPORT, publicTransport));
-        }
-        String aeroway = normalizeValue(tags.get("aeroway"));
-        if (aeroway != null && TRANSPORT_AEROWAY.contains(aeroway)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.TRANSPORT, aeroway));
-        }
-        String aerialway = normalizeValue(tags.get("aerialway"));
-        if ("station".equals(aerialway)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.TRANSPORT, "cable_car"));
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<OsmCategoryMapping> mapBuilding(Map<String, String> tags) {
-        String building = normalizeValue(tags.get("building"));
-        if (building == null || "yes".equals(building)) {
-            return Optional.empty();
-        }
-        if (SACRAL_HISTORIC.contains(building)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.SACRAL, building));
-        }
-        if (LANDMARK_BUILDING.contains(building)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, building));
-        }
-        if ("museum".equals(building)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.MUSEUM, building));
-        }
-        if ("hotel".equals(building)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.HOTEL, building));
-        }
-        if ("train_station".equals(building)) {
-            return Optional.of(new OsmCategoryMapping(PlaceCategory.TRANSPORT, building));
-        }
-        return Optional.empty();
+    private static Optional<OsmCategoryMapping> heritageAttraction(Map<String, String> tags) {
+        boolean attraction = "attraction".equals(normalizeValue(tags.get("tourism")));
+        boolean heritage =
+                normalizeValue(tags.get("heritage")) != null
+                        || normalizeValue(tags.get("historic")) != null;
+        return attraction && heritage
+                ? Optional.of(new OsmCategoryMapping(PlaceCategory.LANDMARK, "attraction"))
+                : Optional.empty();
     }
 
     private static @Nullable String normalizeValue(@Nullable String raw) {
@@ -431,6 +293,11 @@ public final class OsmTagCategoryMapper {
                         .replace(' ', '_')
                         .replace('-', '_');
         return first.isEmpty() ? null : first;
+    }
+
+    @FunctionalInterface
+    private interface TagRule {
+        Optional<OsmCategoryMapping> resolve(Map<String, String> tags);
     }
 
     public record OsmCategoryMapping(PlaceCategory category, @Nullable String subcategory) {

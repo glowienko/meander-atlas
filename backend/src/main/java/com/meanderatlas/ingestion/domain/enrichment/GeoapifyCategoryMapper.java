@@ -40,20 +40,13 @@ public final class GeoapifyCategoryMapper {
 
     private GeoapifyCategoryMapper() {}
 
-    public static PlaceCategory categoryOf(List<String> categories) {
-        return primaryCategory(categories)
-                .map(GeoapifyCategoryMapper::categoryFor)
-                .orElse(PlaceCategory.UNCATEGORIZED);
-    }
-
     public static Optional<OsmCategoryMapping> mappingOf(Map<String, String> tags) {
         String joined = TextNormalizer.trimToNull(tags.get(CATEGORIES_TAG));
         if (joined == null) {
             return Optional.empty();
         }
-        List<String> categories = split(joined);
-        return primaryCategory(categories)
-                .map(primary -> new OsmCategoryMapping(categoryOf(categories), primary));
+        return primaryCategory(split(joined))
+                .map(primary -> new OsmCategoryMapping(categoryFor(primary), primary));
     }
 
     private static List<String> split(String joined) {

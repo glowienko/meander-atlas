@@ -9,10 +9,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -32,26 +37,50 @@ final class OpenDataHttp {
     }
 
     JsonNode get(URI uri) {
-        return get(uri, Map.of());
+        return readTree(execute(null, () -> getSpec(uri, Map.of()).retrieve().body(String.class)));
     }
 
-    JsonNode get(URI uri, Map<String, String> headers) {
+    JsonNode get(URI uri, EnrichmentProvider provider) {
+        return get(uri, provider, Map.of());
+    }
+
+    JsonNode get(URI uri, EnrichmentProvider provider, Map<String, String> headers) {
+        return readTree(
+                execute(provider, () -> getSpec(uri, headers).retrieve().body(String.class)));
+    }
+
+    JsonNode postForm(String url, String formBody, EnrichmentProvider provider) {
+        return readTree(
+                execute(
+                        provider,
+                        () ->
+                                restClient
+                                        .post()
+                                        .uri(url)
+                                        .header(HttpHeaders.USER_AGENT, userAgent)
+                                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                                        .body(formBody)
+                                        .retrieve()
+                                        .body(String.class)));
+    }
+
+    private RestClient.RequestHeadersSpec<?> getSpec(URI uri, Map<String, String> headers) {
         RestClient.RequestHeadersSpec<?> request =
                 restClient.get().uri(uri).header(HttpHeaders.USER_AGENT, userAgent);
         headers.forEach(request::header);
-        return readTree(request.retrieve().body(String.class));
+        return request;
     }
 
-    JsonNode postForm(String url, String formBody) {
-        return readTree(
-                restClient
-                        .post()
-                        .uri(url)
-                        .header(HttpHeaders.USER_AGENT, userAgent)
-                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                        .body(formBody)
-                        .retrieve()
-                        .body(String.class));
+    private static String execute(@Nullable EnrichmentProvider provider, Supplier<String> request) {
+        try {
+            return request.get();
+        } catch (HttpClientErrorException ex) {
+            if (provider != null
+                    && ex.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
+                throw new RateLimitedException(provider, null);
+            }
+            throw ex;
+        }
     }
 
     static JsonNode readTree(@Nullable String rawResponse) {
@@ -66,7 +95,33 @@ final class OpenDataHttp {
     }
 
     static boolean isEndpointClientFailure(int status) {
-        return status >= 400 && status < 500 && status != 429;
+        return status >= 400 && status < 500 && status != HttpStatus.TOO_MANY_REQUESTS.value();
+    }
+
+    static boolean isProviderUnavailable(RuntimeException ex) {
+        if (ex instanceof HttpClientErrorException clientError) {
+            return isEndpointClientFailure(clientError.getStatusCode().value());
+        }
+        return ex instanceof MalformedResponseException
+                || ex instanceof ResourceAccessException
+                || ex instanceof HttpServerErrorException;
+    }
+
+    static @Nullable String textOrNull(JsonNode node, String fieldName) {
+        JsonNode field = node.get(fieldName);
+        if (field == null || field.isNull() || !field.isString()) {
+            return null;
+        }
+        return TextNormalizer.trimToNull(field.stringValue());
+    }
+
+    static @Nullable String uppercaseOrNull(JsonNode node, String fieldName) {
+        String value = textOrNull(node, fieldName);
+        return value == null ? null : value.toUpperCase(Locale.ROOT);
+    }
+
+    static String stripTrailingSlash(String url) {
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 
     static Optional<GeoPoint> validPoint(@Nullable JsonNode lat, @Nullable JsonNode lon) {

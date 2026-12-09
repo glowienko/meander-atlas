@@ -3,19 +3,18 @@ package com.meanderatlas.ingestion.domain.takeout;
 import com.meanderatlas.ingestion.domain.GoogleCid;
 import com.meanderatlas.ingestion.domain.GoogleCidDecoder;
 import com.meanderatlas.ingestion.domain.TextNormalizer;
+import com.meanderatlas.ingestion.json.JsonValues;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.ListKind;
+import com.meanderatlas.shared.TextValues;
 import com.meanderatlas.shared.VisitSource;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -115,7 +114,7 @@ public final class TakeoutGeoJsonParser {
         GoogleCid cid = GoogleCidDecoder.decodeFromUrl(url).orElse(null);
         String countryCode = firstText(location, FIELD_COUNTRY_CODE, props, FIELD_COUNTRY_CODE_ALT);
         String address = firstText(location, FIELD_ADDRESS, props, FIELD_ADDRESS_ALT);
-        Instant savedAt = parseInstant(firstText(props, FIELD_DATE, FIELD_PUBLISHED));
+        Instant savedAt = JsonValues.parseInstant(firstText(props, FIELD_DATE, FIELD_PUBLISHED));
         String comment = firstText(props, "Comment", "comment");
         return Optional.of(
                 new ParsedSavedPlace(
@@ -143,9 +142,9 @@ public final class TakeoutGeoJsonParser {
         }
         String countryCode = firstText(location, FIELD_COUNTRY_CODE, props, FIELD_COUNTRY_CODE_ALT);
         String address = firstText(location, FIELD_ADDRESS, props, FIELD_ADDRESS_ALT);
-        Instant reviewedAt = parseInstant(firstText(props, FIELD_DATE, FIELD_PUBLISHED));
+        Instant reviewedAt = JsonValues.parseInstant(firstText(props, FIELD_DATE, FIELD_PUBLISHED));
         Integer rating = extractRating(props.path("five_star_rating_published"));
-        String reviewText = textOrNull(props.path("review_text_published"));
+        String reviewText = JsonValues.textOrNull(props.path("review_text_published"));
         return Optional.of(
                 new ParsedReview(
                         sourceFile,
@@ -165,9 +164,7 @@ public final class TakeoutGeoJsonParser {
         String normalizedPath = fileName.replace('\\', '/');
         int lastSlash = normalizedPath.lastIndexOf('/');
         String base = lastSlash >= 0 ? normalizedPath.substring(lastSlash + 1) : normalizedPath;
-        if (base.toLowerCase(Locale.ROOT).endsWith(JSON_EXTENSION)) {
-            base = base.substring(0, base.length() - JSON_EXTENSION.length());
-        }
+        base = TextValues.stripSuffixIgnoreCase(base, JSON_EXTENSION);
         return TextNormalizer.normalizeFolded(base);
     }
 
@@ -203,30 +200,15 @@ public final class TakeoutGeoJsonParser {
 
     private static @Nullable String firstText(
             JsonNode primary, String primaryKey, JsonNode fallback, String... fallbackKeys) {
-        String value = textOrNull(primary.path(primaryKey));
+        String value = JsonValues.textOrNull(primary.path(primaryKey));
         return value != null ? value : firstText(fallback, fallbackKeys);
     }
 
     private static @Nullable String firstText(JsonNode node, String... keys) {
         return Arrays.stream(keys)
-                .map(key -> textOrNull(node.path(key)))
+                .map(key -> JsonValues.textOrNull(node.path(key)))
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
-    }
-
-    private static @Nullable String textOrNull(JsonNode node) {
-        return node.isString() ? TextNormalizer.trimToNull(node.stringValue()) : null;
-    }
-
-    private static @Nullable Instant parseInstant(@Nullable String raw) {
-        if (raw == null) {
-            return null;
-        }
-        try {
-            return OffsetDateTime.parse(raw).toInstant();
-        } catch (DateTimeParseException ignored) {
-            return null;
-        }
     }
 }

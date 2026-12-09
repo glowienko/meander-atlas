@@ -8,10 +8,7 @@ import com.meanderatlas.atlas.ListPreferenceRequest;
 import com.meanderatlas.atlas.ListPreferenceView;
 import com.meanderatlas.atlas.MergeListRequest;
 import com.meanderatlas.atlas.MergeListResultView;
-import com.meanderatlas.atlas.application.BulkAssignPlacesToList;
-import com.meanderatlas.atlas.application.DeleteList;
-import com.meanderatlas.atlas.application.MergeList;
-import com.meanderatlas.atlas.application.UpdateListPreference;
+import com.meanderatlas.atlas.application.ManagePlaceLists;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,20 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/atlas/lists")
 class AtlasListsController {
 
-    private final BulkAssignPlacesToList bulkAssignPlacesToList;
-    private final UpdateListPreference updateListPreference;
-    private final MergeList mergeList;
-    private final DeleteList deleteList;
+    private final ManagePlaceLists managePlaceLists;
 
-    AtlasListsController(
-            BulkAssignPlacesToList bulkAssignPlacesToList,
-            UpdateListPreference updateListPreference,
-            MergeList mergeList,
-            DeleteList deleteList) {
-        this.bulkAssignPlacesToList = bulkAssignPlacesToList;
-        this.updateListPreference = updateListPreference;
-        this.mergeList = mergeList;
-        this.deleteList = deleteList;
+    AtlasListsController(ManagePlaceLists managePlaceLists) {
+        this.managePlaceLists = managePlaceLists;
     }
 
     @PostMapping(
@@ -45,7 +32,7 @@ class AtlasListsController {
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     BulkAssignListResultView bulkAssign(@Valid @RequestBody BulkAssignListRequest request) {
-        return bulkAssignPlacesToList.execute(request);
+        return managePlaceLists.bulkAssign(request);
     }
 
     @PutMapping(
@@ -53,7 +40,7 @@ class AtlasListsController {
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     ListPreferenceView updatePreference(@Valid @RequestBody ListPreferenceRequest request) {
-        return updateListPreference.execute(request);
+        return managePlaceLists.updatePreference(request);
     }
 
     @PostMapping(
@@ -61,7 +48,7 @@ class AtlasListsController {
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     MergeListResultView mergeList(@Valid @RequestBody MergeListRequest request) {
-        return mergeList.execute(request);
+        return managePlaceLists.merge(request);
     }
 
     @PostMapping(
@@ -69,6 +56,6 @@ class AtlasListsController {
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     DeleteListResultView deleteList(@Valid @RequestBody DeleteListRequest request) {
-        return deleteList.execute(request);
+        return managePlaceLists.delete(request);
     }
 }

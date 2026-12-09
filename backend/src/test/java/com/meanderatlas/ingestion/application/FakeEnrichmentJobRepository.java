@@ -6,6 +6,7 @@ import com.meanderatlas.ingestion.domain.source.ResolutionOutcome;
 import com.meanderatlas.shared.PlaceId;
 import com.meanderatlas.shared.UserId;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -17,6 +18,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
+
+    private static final Duration STALE_LEASE = Duration.ofMinutes(15);
 
     private final Map<UUID, JobState> jobs = new HashMap<>();
     private final Set<PlaceId> enqueuedEnrichmentPlaceIds = new HashSet<>();
@@ -121,17 +124,6 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
     }
 
     @Override
-    public void markCoordinateJobCompleted(UUID jobId, PlaceId placeId) {
-        JobState state = jobs.get(jobId);
-        if (state != null) {
-            state.status = "COMPLETED";
-            state.outcome = "MATCHED";
-            state.updatedAt = clock.instant();
-            state.placeId = placeId;
-        }
-    }
-
-    @Override
     public int countPendingCoordinateLookups(UserId userId) {
         return (int)
                 jobs.values().stream()
@@ -169,11 +161,10 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
             return List.of();
         }
         Instant now = clock.instant();
+        Instant staleBefore = now.minus(STALE_LEASE);
         List<JobState> claimed =
                 jobs.values().stream()
-                        .filter(state ->
-                                "PENDING".equals(state.status) || "FAILED".equals(state.status))
-                        .filter(state -> !state.nextRunAt.isAfter(now))
+                        .filter(state -> claimable(state, now, staleBefore))
                         .sorted(
                                 Comparator.comparing((JobState s) ->
                                                 s.jobType != ResolutionJobType.OPEN_CATALOG_ENRICH)
@@ -184,6 +175,7 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
         claimed.forEach(state -> {
             state.status = "IN_PROGRESS";
             state.attempts++;
+            state.updatedAt = now;
         });
         return claimed.stream()
                 .map(state ->
@@ -290,12 +282,18 @@ final class FakeEnrichmentJobRepository implements EnrichmentJobRepository {
     @Override
     public int countClaimablePendingJobs(UserId userId) {
         Instant now = clock.instant();
+        Instant staleBefore = now.minus(STALE_LEASE);
         return (int)
-                jobs.values().stream()
-                        .filter(state ->
-                                ("PENDING".equals(state.status) || "FAILED".equals(state.status))
-                                        && !state.nextRunAt.isAfter(now))
-                        .count();
+                jobs.values().stream().filter(state -> claimable(state, now, staleBefore)).count();
+    }
+
+    private static boolean claimable(JobState state, Instant now, Instant staleBefore) {
+        boolean due =
+                ("PENDING".equals(state.status) || "FAILED".equals(state.status))
+                        && !state.nextRunAt.isAfter(now);
+        boolean staleLease =
+                "IN_PROGRESS".equals(state.status) && state.updatedAt.isBefore(staleBefore);
+        return due || staleLease;
     }
 
     private static final class JobState {

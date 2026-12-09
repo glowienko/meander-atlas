@@ -4,6 +4,7 @@ import com.meanderatlas.ingestion.application.EnrichmentProperties;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,32 +15,60 @@ import org.springframework.web.client.RestClient;
 @EnableConfigurationProperties(EnrichmentProperties.class)
 class EnrichmentHttpConfiguration {
 
+    static final String OVERPASS_REQUEST_BUDGET = "overpassRequestBudget";
+    static final String PHOTON_REQUEST_BUDGET = "photonRequestBudget";
+
     @Bean
-    OverpassPoiClient overpassPoiClient(
-            EnrichmentProperties properties, OverpassRequestBudget budget) {
-        return new OverpassPoiClient(buildRestClientBuilder(properties), properties, budget);
+    JdkClientHttpRequestFactory enrichmentRequestFactory(EnrichmentProperties properties) {
+        HttpClient httpClient =
+                HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofMillis(properties.connectTimeoutMs()))
+                        .followRedirects(HttpClient.Redirect.NORMAL)
+                        .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(Duration.ofMillis(properties.readTimeoutMs()));
+        return requestFactory;
     }
 
     @Bean
-    OverpassRequestBudget overpassRequestBudget(EnrichmentProperties properties, Clock clock) {
-        return new OverpassRequestBudget(
+    OverpassPoiClient overpassPoiClient(
+            EnrichmentProperties properties,
+            JdkClientHttpRequestFactory requestFactory,
+            @Qualifier(OVERPASS_REQUEST_BUDGET) RequestIntervalBudget budget) {
+        return new OverpassPoiClient(
+                restClientBuilder(requestFactory, properties.overpassUrl()), properties, budget);
+    }
+
+    @Bean
+    @Qualifier(OVERPASS_REQUEST_BUDGET)
+    RequestIntervalBudget overpassRequestBudget(EnrichmentProperties properties, Clock clock) {
+        return new RequestIntervalBudget(
                 clock, Duration.ofMillis(properties.overpassMinIntervalMs()));
     }
 
     @Bean
-    PhotonPoiClient photonPoiClient(EnrichmentProperties properties, PhotonRequestBudget budget) {
-        return new PhotonPoiClient(buildRestClientBuilder(properties), properties, budget);
+    PhotonPoiClient photonPoiClient(
+            EnrichmentProperties properties,
+            JdkClientHttpRequestFactory requestFactory,
+            @Qualifier(PHOTON_REQUEST_BUDGET) RequestIntervalBudget budget) {
+        return new PhotonPoiClient(
+                restClientBuilder(requestFactory, properties.photonUrl()), properties, budget);
     }
 
     @Bean
-    PhotonRequestBudget photonRequestBudget(EnrichmentProperties properties, Clock clock) {
-        return new PhotonRequestBudget(clock, Duration.ofMillis(properties.photonMinIntervalMs()));
+    @Qualifier(PHOTON_REQUEST_BUDGET)
+    RequestIntervalBudget photonRequestBudget(EnrichmentProperties properties, Clock clock) {
+        return new RequestIntervalBudget(
+                clock, Duration.ofMillis(properties.photonMinIntervalMs()));
     }
 
     @Bean
     GeoapifyPoiClient geoapifyPoiClient(
-            EnrichmentProperties properties, GeoapifyCreditBudget budget) {
-        return new GeoapifyPoiClient(buildRestClientBuilder(properties), properties, budget);
+            EnrichmentProperties properties,
+            JdkClientHttpRequestFactory requestFactory,
+            GeoapifyCreditBudget budget) {
+        return new GeoapifyPoiClient(
+                restClientBuilder(requestFactory, properties.geoapifyUrl()), properties, budget);
     }
 
     @Bean
@@ -51,18 +80,19 @@ class EnrichmentHttpConfiguration {
     }
 
     @Bean
-    WikimediaPhotoClient wikimediaPhotoClient(EnrichmentProperties properties) {
-        return new WikimediaPhotoClient(buildRestClientBuilder(properties), properties);
+    WikimediaPhotoClient wikimediaPhotoClient(
+            EnrichmentProperties properties, JdkClientHttpRequestFactory requestFactory) {
+        return new WikimediaPhotoClient(restClientBuilder(requestFactory), properties);
     }
 
-    private static RestClient.Builder buildRestClientBuilder(EnrichmentProperties properties) {
-        HttpClient httpClient =
-                HttpClient.newBuilder()
-                        .connectTimeout(Duration.ofMillis(properties.connectTimeoutMs()))
-                        .followRedirects(HttpClient.Redirect.NORMAL)
-                        .build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofMillis(properties.readTimeoutMs()));
+    private static RestClient.Builder restClientBuilder(
+            JdkClientHttpRequestFactory requestFactory) {
         return RestClient.builder().requestFactory(requestFactory);
+    }
+
+    private static RestClient.Builder restClientBuilder(
+            JdkClientHttpRequestFactory requestFactory, String baseUrl) {
+        RestClient.Builder builder = restClientBuilder(requestFactory);
+        return baseUrl.isBlank() ? builder : builder.baseUrl(baseUrl);
     }
 }

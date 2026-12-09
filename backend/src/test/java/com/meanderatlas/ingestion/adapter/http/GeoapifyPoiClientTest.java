@@ -227,6 +227,22 @@ class GeoapifyPoiClientTest {
                 .isInstanceOf(RateLimitedException.class);
     }
 
+    @Test
+    void treatsBlankAndMalformedResponsesAsProviderUnavailable() {
+        assertThatThrownBy(() -> GeoapifyPoiClient.parseResponse(OpenDataHttp.readTree("")))
+                .isInstanceOf(OpenDataHttp.MalformedResponseException.class);
+        assertThatThrownBy(() ->
+                        GeoapifyPoiClient.parseResponse(
+                                OpenDataHttp.readTree("{\"type\":\"FeatureCollection\"}")))
+                .isInstanceOf(OpenDataHttp.MalformedResponseException.class);
+        assertThatThrownBy(() -> OpenDataHttp.readTree("{not-json"))
+                .isInstanceOf(OpenDataHttp.MalformedResponseException.class);
+        assertThat(
+                        OpenDataHttp.isProviderUnavailable(
+                                new OpenDataHttp.MalformedResponseException("blank")))
+                .isTrue();
+    }
+
     private static GeoapifyCreditBudget unrestricted() {
         return new GeoapifyCreditBudget(Clock.systemUTC(), Duration.ZERO, 150);
     }

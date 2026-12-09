@@ -13,8 +13,6 @@ public interface EnrichmentJobRepository {
     List<PendingCoordinateJob> findPendingCoordinateLookups(
             UserId userId, @Nullable UUID afterJobId, int limit);
 
-    void markCoordinateJobCompleted(UUID jobId, PlaceId placeId);
-
     int countPendingCoordinateLookups(UserId userId);
 
     int enqueueOpenCatalogEnrichments(UserId userId, List<PlaceId> placeIds);

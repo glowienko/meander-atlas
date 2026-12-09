@@ -3,6 +3,7 @@ package com.meanderatlas.ingestion.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.atlas.AtlasFacade;
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.atlas.application.AtlasFacadeTestSupport;
 import com.meanderatlas.atlas.application.FakeAtlasPlaceRepository;
 import com.meanderatlas.ingestion.AccountImportSummaryView;
@@ -381,13 +382,14 @@ class ImportLocalDirectoryTest {
                 atlasFacade,
                 userProvider,
                 TransactionOperations.withoutTransaction(),
-                runEnrichmentBatch);
+                runEnrichmentBatch,
+                new ImportedPlaceResolver(atlasFacade));
     }
 
     private static final class NoOpOpenPoiCatalogPort implements OpenPoiCatalogPort {
         @Override
         public Map<PlaceId, EnrichmentLookupOutcome> enrichAnchoredBatch(
-                List<AnchoredEnrichmentTarget> targets) {
+                List<PlaceEnrichmentTargetView> targets) {
             return Map.of();
         }
 

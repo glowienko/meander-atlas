@@ -1,6 +1,4 @@
-package com.meanderatlas.ingestion.domain.enrichment;
-
-import com.meanderatlas.shared.GeoPoint;
+package com.meanderatlas.shared;
 
 public final class GeoDistance {
 

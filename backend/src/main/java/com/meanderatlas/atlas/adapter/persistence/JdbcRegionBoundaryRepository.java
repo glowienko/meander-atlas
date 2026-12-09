@@ -3,13 +3,13 @@ package com.meanderatlas.atlas.adapter.persistence;
 import com.meanderatlas.atlas.domain.RegionLevel;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryFeature;
 import com.meanderatlas.atlas.domain.boundaries.RegionBoundaryRepository;
+import com.meanderatlas.shared.TextValues;
 import java.sql.Statement;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -134,10 +134,7 @@ class JdbcRegionBoundaryRepository implements RegionBoundaryRepository {
         if (features.isEmpty()) {
             return 0;
         }
-        return IntStream.iterate(0, i -> i < features.size(), i -> i + UPSERT_BATCH_SIZE)
-                .mapToObj(start ->
-                        features.subList(
-                                start, Math.min(start + UPSERT_BATCH_SIZE, features.size())))
+        return TextValues.chunk(features, UPSERT_BATCH_SIZE).stream()
                 .mapToInt(batch -> executeUpsertBatch(batch, simplifyTolerance))
                 .sum();
     }

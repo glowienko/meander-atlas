@@ -1,7 +1,6 @@
 package com.meanderatlas.ingestion.domain.enrichment;
 
-import com.meanderatlas.shared.CategorySource;
-import com.meanderatlas.shared.CoordSource;
+import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceCategory;
 import com.meanderatlas.shared.PlaceId;
@@ -14,21 +13,9 @@ import org.jspecify.annotations.Nullable;
 public interface OpenPoiCatalogPort {
 
     Map<PlaceId, EnrichmentLookupOutcome> enrichAnchoredBatch(
-            List<AnchoredEnrichmentTarget> targets);
+            List<PlaceEnrichmentTargetView> targets);
 
     EnrichmentLookupOutcome resolveUnanchored(UnanchoredLookupTarget target);
-
-    record AnchoredEnrichmentTarget(
-            PlaceId placeId,
-            String canonicalName,
-            GeoPoint coordinates,
-            CoordSource coordSource,
-            PlaceCategory category,
-            CategorySource categorySource,
-            @Nullable String osmId,
-            @Nullable String photoUrl,
-            @Nullable String countryCode,
-            @Nullable String cityName) {}
 
     record UnanchoredLookupTarget(
             UUID jobId, String rawTitle, @Nullable String rawUrl, @Nullable String countryHint) {}
