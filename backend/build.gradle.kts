@@ -139,6 +139,8 @@ tasks.withType<Test>().configureEach {
 tasks.named<Test>("test") {
     val unitTestResultsDir = layout.buildDirectory.dir("test-results/unitTest")
     outputs.file(rootProject.file("../contracts/openapi.json"))
+    outputs.file(rootProject.file("../contracts/endpoints.md"))
+    outputs.file(rootProject.file("../contracts/schema.sql"))
     outputs.dir(rootProject.file("../docs/modules"))
     doFirst {
         unitTestResultsDir.get().asFile.deleteRecursively()
@@ -188,6 +190,7 @@ tasks.register<Test>("unitTest") {
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     systemProperty("meanderatlas.syncModuleDocs", "false")
+    systemProperty("meanderatlas.syncSchema", "false")
     useJUnitPlatform {
         excludeTags("e2e")
     }

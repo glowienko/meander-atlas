@@ -261,29 +261,32 @@ scan_working_tree_secrets() {
 run_parallel_two "gitleaks-git" run_gitleaks_git "gitleaks-tree" scan_working_tree_secrets
 
 rm -rf backend/build/test-results/unitTest
-BEFORE_HASH="$(hash_paths contracts/openapi.json docs/modules)"
+GENERATED_CONTRACT_PATHS=(contracts/openapi.json contracts/endpoints.md contracts/schema.sql docs/modules)
+BEFORE_HASH="$(hash_paths "${GENERATED_CONTRACT_PATHS[@]}")"
 if [[ "${CI:-}" == "true" ]]; then
   run_step "backend-full" ./backend/gradlew -p backend --console=plain spotlessCheck checkstyleMain checkstyleTest test jacocoTestReport jacocoTestCoverageVerification --rerun
 else
   run_step "backend-full" ./backend/gradlew -p backend --console=plain spotlessCheck checkstyleMain checkstyleTest test jacocoTestReport jacocoTestCoverageVerification
 fi
-AFTER_HASH="$(hash_paths contracts/openapi.json docs/modules)"
+AFTER_HASH="$(hash_paths "${GENERATED_CONTRACT_PATHS[@]}")"
 
-if [[ ! -f contracts/openapi.json ]]; then
-  printf 'FAIL: contracts/openapi.json was not generated\n' >&2
-  exit 1
-fi
+for generated_file in contracts/openapi.json contracts/endpoints.md contracts/schema.sql; do
+  if [[ ! -f "$generated_file" ]]; then
+    printf 'FAIL: %s was not generated\n' "$generated_file" >&2
+    exit 1
+  fi
+done
 
 if [[ "$BEFORE_HASH" != "$AFTER_HASH" ]]; then
-  printf 'FAIL: contracts/openapi.json or docs/modules/ drifted during build; review and re-run ./scripts/verify.sh\n' >&2
-  git status --short -- contracts/openapi.json docs/modules >&2
+  printf 'FAIL: generated contracts or docs/modules/ drifted during build; review and re-run ./scripts/verify.sh\n' >&2
+  git status --short -- "${GENERATED_CONTRACT_PATHS[@]}" >&2
   exit 1
 fi
 
 if [[ "${CI:-}" == "true" ]]; then
-  DRIFT="$(git status --porcelain -- contracts/openapi.json docs/modules)"
+  DRIFT="$(git status --porcelain -- "${GENERATED_CONTRACT_PATHS[@]}")"
   if [[ -n "$DRIFT" ]]; then
-    printf 'FAIL: generated contracts/openapi.json or docs/modules/ have uncommitted changes:\n%s\n' "$DRIFT" >&2
+    printf 'FAIL: generated contracts or docs/modules/ have uncommitted changes:\n%s\n' "$DRIFT" >&2
     exit 1
   fi
 fi

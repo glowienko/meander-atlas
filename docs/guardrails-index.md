@@ -15,7 +15,7 @@ Start with the narrowest re-run that reproduces a failure; use `.agents/skills/m
 | Unused frontend exports and files (`knip`) | `frontend/package.json`, `frontend/knip.json` | `pnpm --dir frontend run check:dead` |
 | Frontend/backend duplication (`jscpd`) | `frontend/package.json` | `pnpm --dir frontend run check:dup` |
 | OpenAPI and endpoint index drift | `backend/src/test/java/com/meanderatlas/OpenApiExportTest.java` | `./backend/gradlew -p backend test --tests com.meanderatlas.OpenApiExportTest` |
-| Live PostGIS schema drift | `backend/src/test/java/com/meanderatlas/atlas/LivingAtlasSchemaE2eTest.java` | `./backend/gradlew -p backend test --tests com.meanderatlas.atlas.LivingAtlasSchemaE2eTest` |
+| Live PostGIS schema drift | `backend/src/test/java/com/meanderatlas/SchemaExportE2eTest.java` | `./backend/gradlew -p backend test --tests com.meanderatlas.SchemaExportE2eTest` |
 | Module documentation drift | `backend/src/test/java/com/meanderatlas/ArchitectureTest.java` | `./backend/gradlew -p backend test --tests com.meanderatlas.ArchitectureTest` |
 | Generated TypeScript API drift | `contracts/openapi.json`, `frontend/package.json` | `pnpm --dir frontend run gen:api` |
 | Flyway migration immutability | `scripts/check-flyway-immutability.sh` | `./scripts/check-flyway-immutability.sh` |
