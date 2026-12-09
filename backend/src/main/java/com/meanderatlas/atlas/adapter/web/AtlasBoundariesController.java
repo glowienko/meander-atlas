@@ -1,5 +1,7 @@
 package com.meanderatlas.atlas.adapter.web;
 
+import com.meanderatlas.atlas.adapter.web.dto.BoundarySeedResultView;
+import com.meanderatlas.atlas.adapter.web.dto.RegionScope;
 import com.meanderatlas.atlas.application.QueryAtlasRegions;
 import com.meanderatlas.atlas.application.SeedRegionBoundaries;
 import io.swagger.v3.oas.annotations.media.Content;

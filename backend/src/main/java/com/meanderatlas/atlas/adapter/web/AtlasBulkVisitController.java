@@ -1,5 +1,9 @@
 package com.meanderatlas.atlas.adapter.web;
 
+import com.meanderatlas.atlas.adapter.web.dto.BulkVisitStatusRequest;
+import com.meanderatlas.atlas.adapter.web.dto.BulkVisitStatusResultView;
+import com.meanderatlas.atlas.adapter.web.dto.RestoreVisitStatesRequest;
+import com.meanderatlas.atlas.adapter.web.dto.RestoreVisitStatesResultView;
 import com.meanderatlas.atlas.application.ManagePlaceVisitStates;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;

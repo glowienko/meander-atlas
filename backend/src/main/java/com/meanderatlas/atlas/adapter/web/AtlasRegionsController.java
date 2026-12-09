@@ -1,5 +1,9 @@
 package com.meanderatlas.atlas.adapter.web;
 
+import com.meanderatlas.atlas.adapter.web.dto.RegionDossierView;
+import com.meanderatlas.atlas.adapter.web.dto.RegionFilterQuery;
+import com.meanderatlas.atlas.adapter.web.dto.RegionScope;
+import com.meanderatlas.atlas.adapter.web.dto.RegionSummaryView;
 import com.meanderatlas.atlas.application.QueryAtlasRegions;
 import com.meanderatlas.atlas.domain.stats.RegionSummaryFilter;
 import com.meanderatlas.shared.DerivedRole;

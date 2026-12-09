@@ -3,12 +3,12 @@ package com.meanderatlas.atlas;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.PostgisContainer;
-import com.meanderatlas.atlas.adapter.web.BulkAssignListRequest;
-import com.meanderatlas.atlas.adapter.web.BulkAssignListResultView;
-import com.meanderatlas.atlas.adapter.web.ListAssignMode;
-import com.meanderatlas.atlas.adapter.web.PlaceListEntryRequest;
-import com.meanderatlas.atlas.adapter.web.PlaceListsStateView;
-import com.meanderatlas.atlas.adapter.web.UpdatePlaceListsRequest;
+import com.meanderatlas.atlas.adapter.web.dto.BulkAssignListRequest;
+import com.meanderatlas.atlas.adapter.web.dto.BulkAssignListResultView;
+import com.meanderatlas.atlas.adapter.web.dto.ListAssignMode;
+import com.meanderatlas.atlas.adapter.web.dto.PlaceListEntryRequest;
+import com.meanderatlas.atlas.adapter.web.dto.PlaceListsStateView;
+import com.meanderatlas.atlas.adapter.web.dto.UpdatePlaceListsRequest;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.ListKind;
 import java.util.List;

@@ -6,10 +6,10 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.meanderatlas.PostgisContainer;
 import com.meanderatlas.TestEnvironment;
-import com.meanderatlas.atlas.adapter.web.AtlasStatsView;
-import com.meanderatlas.atlas.adapter.web.ListFacetView;
-import com.meanderatlas.atlas.adapter.web.ListPreferenceRequest;
-import com.meanderatlas.atlas.adapter.web.ListPreferenceView;
+import com.meanderatlas.atlas.adapter.web.dto.AtlasStatsView;
+import com.meanderatlas.atlas.adapter.web.dto.ListFacetView;
+import com.meanderatlas.atlas.adapter.web.dto.ListPreferenceRequest;
+import com.meanderatlas.atlas.adapter.web.dto.ListPreferenceView;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

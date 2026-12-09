@@ -23,7 +23,7 @@ import com.meanderatlas.PostgisContainer;
 import com.meanderatlas.TestEnvironment;
 import com.meanderatlas.atlas.AtlasPlaceView;
 import com.meanderatlas.atlas.AtlasPlacesResponse;
-import com.meanderatlas.atlas.adapter.web.BoundarySeedResultView;
+import com.meanderatlas.atlas.adapter.web.dto.BoundarySeedResultView;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
 import com.meanderatlas.ingestion.application.RunStartupIngestionSweep;
 import com.meanderatlas.shared.CategorySource;

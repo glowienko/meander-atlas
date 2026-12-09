@@ -1,5 +1,13 @@
 package com.meanderatlas.atlas.adapter.web;
 
+import com.meanderatlas.atlas.adapter.web.dto.BulkAssignListRequest;
+import com.meanderatlas.atlas.adapter.web.dto.BulkAssignListResultView;
+import com.meanderatlas.atlas.adapter.web.dto.DeleteListRequest;
+import com.meanderatlas.atlas.adapter.web.dto.DeleteListResultView;
+import com.meanderatlas.atlas.adapter.web.dto.ListPreferenceRequest;
+import com.meanderatlas.atlas.adapter.web.dto.ListPreferenceView;
+import com.meanderatlas.atlas.adapter.web.dto.MergeListRequest;
+import com.meanderatlas.atlas.adapter.web.dto.MergeListResultView;
 import com.meanderatlas.atlas.application.ManagePlaceLists;
 import com.meanderatlas.atlas.domain.lists.ListPreference;
 import jakarta.validation.Valid;

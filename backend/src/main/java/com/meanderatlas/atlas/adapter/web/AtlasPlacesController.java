@@ -2,6 +2,14 @@ package com.meanderatlas.atlas.adapter.web;
 
 import com.meanderatlas.atlas.AtlasPlaceFilterQuery;
 import com.meanderatlas.atlas.AtlasPlacesResponse;
+import com.meanderatlas.atlas.adapter.web.dto.PlaceCategoryStateView;
+import com.meanderatlas.atlas.adapter.web.dto.PlaceListsStateView;
+import com.meanderatlas.atlas.adapter.web.dto.PlaceNoteStateView;
+import com.meanderatlas.atlas.adapter.web.dto.PlaceVisitStateView;
+import com.meanderatlas.atlas.adapter.web.dto.UpdatePlaceCategoryRequest;
+import com.meanderatlas.atlas.adapter.web.dto.UpdatePlaceListsRequest;
+import com.meanderatlas.atlas.adapter.web.dto.UpdatePlaceNoteRequest;
+import com.meanderatlas.atlas.adapter.web.dto.UpdatePlaceVisitStatusRequest;
 import com.meanderatlas.atlas.application.EditAtlasPlace;
 import com.meanderatlas.atlas.application.ManagePlaceLists;
 import com.meanderatlas.atlas.application.ManagePlaceVisitStates;

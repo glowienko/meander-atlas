@@ -1,5 +1,6 @@
 package com.meanderatlas.atlas.adapter.web;
 
+import com.meanderatlas.atlas.adapter.web.dto.UnifiedSearchResponse;
 import com.meanderatlas.atlas.application.SearchAtlas;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;

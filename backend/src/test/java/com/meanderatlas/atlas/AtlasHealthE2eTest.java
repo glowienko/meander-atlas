@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.PostgisContainer;
 import com.meanderatlas.TestEnvironment;
-import com.meanderatlas.atlas.adapter.web.AtlasHealthView;
+import com.meanderatlas.atlas.adapter.web.dto.AtlasHealthView;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;

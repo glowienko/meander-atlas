@@ -1,5 +1,6 @@
 package com.meanderatlas.atlas.adapter.web;
 
+import com.meanderatlas.atlas.adapter.web.dto.AtlasStatsView;
 import com.meanderatlas.atlas.application.GetAtlasStats;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;

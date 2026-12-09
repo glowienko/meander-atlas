@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.PostgisContainer;
 import com.meanderatlas.TestEnvironment;
-import com.meanderatlas.atlas.adapter.web.DeleteListMode;
-import com.meanderatlas.atlas.adapter.web.DeleteListRequest;
-import com.meanderatlas.atlas.adapter.web.DeleteListResultView;
-import com.meanderatlas.atlas.adapter.web.MergeListRequest;
-import com.meanderatlas.atlas.adapter.web.MergeListResultView;
+import com.meanderatlas.atlas.adapter.web.dto.DeleteListMode;
+import com.meanderatlas.atlas.adapter.web.dto.DeleteListRequest;
+import com.meanderatlas.atlas.adapter.web.dto.DeleteListResultView;
+import com.meanderatlas.atlas.adapter.web.dto.MergeListRequest;
+import com.meanderatlas.atlas.adapter.web.dto.MergeListResultView;
 import com.meanderatlas.shared.ListKind;
 import java.util.Map;
 import java.util.UUID;
