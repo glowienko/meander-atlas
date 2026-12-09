@@ -29,11 +29,13 @@ class ApplyPlaceEnrichmentTest {
 
     @Test
     void upgradesApproximateCoordsAndHeuristicCategoryWhileRecomputingDerivedRole() {
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
-        AtlasFacade facade = createFacade(placeRepo);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        FakePlaceMembershipRepository memberships = new FakePlaceMembershipRepository(store);
+        AtlasFacade facade = createFacade(store);
 
         PlaceId approxId =
-                placeRepo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "Hotel Copernicus",
                         new GeoPoint(50.0500, 19.9300),
@@ -46,7 +48,7 @@ class ApplyPlaceEnrichmentTest {
                         DerivedRole.MUST_SEE,
                         "PL",
                         null);
-        placeRepo.upsertMembership(
+        memberships.upsertMembership(
                 USER_ID, approxId, "Starred Places", ListKind.STARRED, null, null, null, null);
 
         List<PlaceEnrichmentTargetView> targets = facade.findEnrichmentTargets(List.of(approxId));
@@ -70,7 +72,7 @@ class ApplyPlaceEnrichmentTest {
         assertThat(result.categoryUpgraded()).isTrue();
         assertThat(result.photoAdded()).isTrue();
 
-        InMemoryAtlasStore.MutablePlaceRecord stored = placeRepo.place(approxId);
+        InMemoryAtlasStore.MutablePlaceRecord stored = store.place(approxId);
         assertThat(stored.coordSource).isEqualTo(CoordSource.OPEN_CATALOG);
         assertThat(stored.coordinates).isEqualTo(new GeoPoint(50.0558, 19.9371));
         assertThat(stored.osmId).isEqualTo("way/4242");
@@ -90,11 +92,12 @@ class ApplyPlaceEnrichmentTest {
             names = {"TAKEOUT", "TIMELINE"})
     void preservesExactCoordinatesManualCategoryExistingPhotoAndExistingCity(
             CoordSource exactSource) {
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
-        AtlasFacade facade = createFacade(placeRepo);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        AtlasFacade facade = createFacade(store);
 
         PlaceId exactManualId =
-                placeRepo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "Cafe Camelot",
                         new GeoPoint(50.0630, 19.9390),
@@ -107,7 +110,7 @@ class ApplyPlaceEnrichmentTest {
                         DerivedRole.BACKLOG,
                         "PL",
                         "Krakow");
-        placeRepo.place(exactManualId).photoUrl =
+        store.place(exactManualId).photoUrl =
                 "https://upload.wikimedia.org/wikipedia/commons/existing.jpg";
 
         PlaceEnrichmentResultView result =
@@ -127,7 +130,7 @@ class ApplyPlaceEnrichmentTest {
         assertThat(result.categoryUpgraded()).isFalse();
         assertThat(result.photoAdded()).isFalse();
 
-        InMemoryAtlasStore.MutablePlaceRecord stored = placeRepo.place(exactManualId);
+        InMemoryAtlasStore.MutablePlaceRecord stored = store.place(exactManualId);
         assertThat(stored.coordSource).isEqualTo(exactSource);
         assertThat(stored.coordinates).isEqualTo(new GeoPoint(50.0630, 19.9390));
         assertThat(stored.category).isEqualTo(PlaceCategory.MUSEUM);
@@ -141,11 +144,12 @@ class ApplyPlaceEnrichmentTest {
 
     @Test
     void upgradesCoordinateOnlyCanonicalNameWithoutOverwritingNormalNames() {
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
-        AtlasFacade facade = createFacade(placeRepo);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        AtlasFacade facade = createFacade(store);
 
         PlaceId decimalId =
-                placeRepo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "52.226346,5.177603",
                         new GeoPoint(52.226346, 5.177603),
@@ -159,7 +163,7 @@ class ApplyPlaceEnrichmentTest {
                         "NL",
                         null);
         PlaceId dmsId =
-                placeRepo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "47°55'12.3\"N 106°54'19.8\"E",
                         new GeoPoint(47.920083, 106.9055),
@@ -196,17 +200,18 @@ class ApplyPlaceEnrichmentTest {
                         null,
                         "Sukhbaatar Square"));
 
-        assertThat(placeRepo.place(decimalId).canonicalName).isEqualTo("Marktplein Hilversum");
-        assertThat(placeRepo.place(dmsId).canonicalName).isEqualTo("Sukhbaatar Square");
+        assertThat(store.place(decimalId).canonicalName).isEqualTo("Marktplein Hilversum");
+        assertThat(store.place(dmsId).canonicalName).isEqualTo("Sukhbaatar Square");
     }
 
     @Test
     void upgradesPrefixDmsCoordinateOnlyCanonicalName() {
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
-        AtlasFacade facade = createFacade(placeRepo);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        AtlasFacade facade = createFacade(store);
 
         PlaceId prefixDmsId =
-                placeRepo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "N 50° 03' 41.2\", E 19° 56' 14.8\"",
                         new GeoPoint(50.061444, 19.937444),
@@ -232,13 +237,13 @@ class ApplyPlaceEnrichmentTest {
                         null,
                         "Wawel Hill"));
 
-        assertThat(placeRepo.place(prefixDmsId).canonicalName).isEqualTo("Wawel Hill");
+        assertThat(store.place(prefixDmsId).canonicalName).isEqualTo("Wawel Hill");
     }
 
     @Test
     void throwsWhenPlaceDoesNotExist() {
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
-        AtlasFacade facade = createFacade(placeRepo);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        AtlasFacade facade = createFacade(store);
         assertThat(facade.findEnrichmentTargets(List.of())).isEmpty();
         assertThatThrownBy(() ->
                         facade.applyPlaceEnrichment(
@@ -255,7 +260,7 @@ class ApplyPlaceEnrichmentTest {
                 .isInstanceOf(NoSuchElementException.class);
     }
 
-    private static AtlasFacade createFacade(FakeAtlasPlaceRepository placeRepo) {
-        return AtlasFacadeTestSupport.create(placeRepo, () -> USER_ID);
+    private static AtlasFacade createFacade(InMemoryAtlasStore store) {
+        return AtlasFacadeTestSupport.create(store, () -> USER_ID);
     }
 }
