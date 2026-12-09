@@ -26,11 +26,15 @@ class ReconcileTimelineVisitTest {
 
     @Test
     void handlesExactMatchIdempotencyTriageUnmatchedAndManualOverrideOutcome() {
-        FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        ReconcileTimelineVisit useCase = new ReconcileTimelineVisit(repo, repo, () -> USER_ID);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        FakePlaceVisitStateRepository visitStates = new FakePlaceVisitStateRepository(store);
+        FakeTimelineMatchRepository timelineMatches = new FakeTimelineMatchRepository(store);
+        ReconcileTimelineVisit useCase =
+                new ReconcileTimelineVisit(timelineMatches, visitStates, () -> USER_ID);
 
         PlaceId exactPlace =
-                repo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "Wawel",
                         new GeoPoint(50.0540, 19.9354),
@@ -44,7 +48,7 @@ class ReconcileTimelineVisitTest {
                         "PL",
                         "Krakow");
         PlaceId triagePlace =
-                repo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "Nearby Spot",
                         new GeoPoint(50.0600, 19.9500),
@@ -66,24 +70,24 @@ class ReconcileTimelineVisitTest {
                                 new TimelineVisitSignal(
                                         "ChIJ-wawel", new GeoPoint(50.0540, 19.9354), t1)))
                 .isEqualTo(TimelineReconciliationOutcome.MATCHED_VISITED);
-        assertThat(repo.place(exactPlace).googlePlaceId).isEqualTo("ChIJ-wawel");
-        assertThat(repo.visitState(exactPlace).visitCount()).isEqualTo(1);
+        assertThat(store.place(exactPlace).googlePlaceId).isEqualTo("ChIJ-wawel");
+        assertThat(store.visitState(exactPlace).visitCount()).isEqualTo(1);
 
         assertThat(
                         useCase.execute(
                                 new TimelineVisitSignal(
                                         "ChIJ-wawel", new GeoPoint(50.0540, 19.9354), t1)))
                 .isEqualTo(TimelineReconciliationOutcome.MATCHED_VISITED);
-        assertThat(repo.visitState(exactPlace).visitCount()).isEqualTo(1);
+        assertThat(store.visitState(exactPlace).visitCount()).isEqualTo(1);
 
         assertThat(
                         useCase.execute(
                                 new TimelineVisitSignal(
                                         "ChIJ-wawel", new GeoPoint(50.0540, 19.9354), t2)))
                 .isEqualTo(TimelineReconciliationOutcome.MATCHED_VISITED);
-        assertThat(repo.visitState(exactPlace).visitCount()).isEqualTo(2);
+        assertThat(store.visitState(exactPlace).visitCount()).isEqualTo(2);
 
-        repo.upsertVisitStates(
+        visitStates.upsertVisitStates(
                 List.of(
                         new PlaceVisitState(
                                 exactPlace,
@@ -103,9 +107,9 @@ class ReconcileTimelineVisitTest {
                         useCase.execute(
                                 new TimelineVisitSignal(null, new GeoPoint(50.06072, 19.9500), t2)))
                 .isEqualTo(TimelineReconciliationOutcome.MARKED_NEEDS_TRIAGE);
-        assertThat(repo.visitState(triagePlace).status()).isEqualTo(VisitStatus.NEEDS_TRIAGE);
+        assertThat(store.visitState(triagePlace).status()).isEqualTo(VisitStatus.NEEDS_TRIAGE);
 
-        repo.upsertVisitStates(
+        visitStates.upsertVisitStates(
                 List.of(
                         new PlaceVisitState(
                                 triagePlace,
@@ -126,11 +130,15 @@ class ReconcileTimelineVisitTest {
 
     @Test
     void triageCandidateIsNotMaskedByCloserVisitedPlaceWithinTriageRadius() {
-        FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        ReconcileTimelineVisit useCase = new ReconcileTimelineVisit(repo, repo, () -> USER_ID);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        FakePlaceVisitStateRepository visitStates = new FakePlaceVisitStateRepository(store);
+        FakeTimelineMatchRepository timelineMatches = new FakeTimelineMatchRepository(store);
+        ReconcileTimelineVisit useCase =
+                new ReconcileTimelineVisit(timelineMatches, visitStates, () -> USER_ID);
 
         PlaceId visitedCloser =
-                repo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "Closer Visited Bistro",
                         new GeoPoint(50.06000, 19.95000),
@@ -144,7 +152,7 @@ class ReconcileTimelineVisitTest {
                         "PL",
                         "Krakow");
         Instant reviewAt = Instant.parse("2026-07-15T12:00:00Z");
-        repo.upsertVisitStates(
+        visitStates.upsertVisitStates(
                 List.of(
                         new PlaceVisitState(
                                 visitedCloser,
@@ -156,7 +164,7 @@ class ReconcileTimelineVisitTest {
                                 reviewAt)));
 
         PlaceId unvisitedFurther =
-                repo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "Further Unvisited Cafe",
                         new GeoPoint(50.06126, 19.95000),
@@ -176,15 +184,15 @@ class ReconcileTimelineVisitTest {
                                 new TimelineVisitSignal(
                                         null, new GeoPoint(50.06054, 19.95000), visitAt)))
                 .isEqualTo(TimelineReconciliationOutcome.MARKED_NEEDS_TRIAGE);
-        assertThat(repo.visitState(unvisitedFurther).status()).isEqualTo(VisitStatus.NEEDS_TRIAGE);
-        assertThat(repo.visitState(visitedCloser).status()).isEqualTo(VisitStatus.VISITED);
-        assertThat(repo.visitState(visitedCloser).source()).isEqualTo(VisitSource.REVIEW);
+        assertThat(store.visitState(unvisitedFurther).status()).isEqualTo(VisitStatus.NEEDS_TRIAGE);
+        assertThat(store.visitState(visitedCloser).status()).isEqualTo(VisitStatus.VISITED);
+        assertThat(store.visitState(visitedCloser).source()).isEqualTo(VisitSource.REVIEW);
 
         assertThat(
                         useCase.execute(
                                 new TimelineVisitSignal(
                                         null, new GeoPoint(50.06000, 19.95000), visitAt)))
                 .isEqualTo(TimelineReconciliationOutcome.MATCHED_VISITED);
-        assertThat(repo.visitState(visitedCloser).source()).isEqualTo(VisitSource.REVIEW);
+        assertThat(store.visitState(visitedCloser).source()).isEqualTo(VisitSource.REVIEW);
     }
 }

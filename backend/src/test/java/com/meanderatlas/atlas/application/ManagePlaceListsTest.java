@@ -28,18 +28,22 @@ class ManagePlaceListsTest {
 
     @Test
     void bulkAssignCreatesAddsAndMovesCustomListsWhilePreservingReviews() {
-        FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        PlaceId castleId = insertPlace(repo, "Wawel Castle", PlaceCategory.LANDMARK);
-        PlaceId hotelId = insertPlace(repo, "Boutique Hotel", PlaceCategory.HOTEL);
-        repo.upsertMembership(
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceRepository places = new FakePlaceRepository(store);
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        FakePlaceMembershipRepository memberships = new FakePlaceMembershipRepository(store);
+        PlaceId castleId = insertPlace(imports, "Wawel Castle", PlaceCategory.LANDMARK);
+        PlaceId hotelId = insertPlace(imports, "Boutique Hotel", PlaceCategory.HOTEL);
+        memberships.upsertMembership(
                 USER_ID, castleId, "Want to go", ListKind.WANT_TO_GO, null, null, null, null);
-        repo.upsertMembership(
+        memberships.upsertMembership(
                 USER_ID, castleId, "Reviews", ListKind.REVIEW, "Great!", null, null, null);
-        repo.upsertMembership(
+        memberships.upsertMembership(
                 USER_ID, hotelId, "Want to go", ListKind.WANT_TO_GO, null, null, null, null);
 
         ManagePlaceLists useCase =
-                new ManagePlaceLists(repo, repo, (userId, preference) -> {}, () -> USER_ID);
+                new ManagePlaceLists(
+                        places, memberships, (userId, preference) -> {}, () -> USER_ID);
 
         BulkAssignResult added =
                 useCase.bulkAssign(
@@ -53,7 +57,7 @@ class ManagePlaceListsTest {
         assertThat(added.removedCount()).isZero();
         assertThat(added.targetListName()).isEqualTo("Krakow Weekend");
         assertThat(added.listKind()).isEqualTo(ListKind.CUSTOM);
-        assertThat(repo.membershipsOf(castleId))
+        assertThat(store.membershipsOf(castleId))
                 .extracting("listName")
                 .containsExactlyInAnyOrder("Want to go", "Reviews", "Krakow Weekend");
 
@@ -66,7 +70,7 @@ class ManagePlaceListsTest {
                                 AssignMode.ADD,
                                 null));
         assertThat(downgraded.listKind()).isEqualTo(ListKind.CUSTOM);
-        assertThat(repo.membershipsOf(hotelId))
+        assertThat(store.membershipsOf(hotelId))
                 .filteredOn(m -> m.listName().equals("Want to go"))
                 .singleElement()
                 .satisfies(m -> assertThat(m.listKind()).isEqualTo(ListKind.CUSTOM));
@@ -81,24 +85,28 @@ class ManagePlaceListsTest {
                                 null));
         assertThat(moved.assignedCount()).isEqualTo(2);
         assertThat(moved.removedCount()).isEqualTo(4);
-        assertThat(repo.membershipsOf(castleId))
+        assertThat(store.membershipsOf(castleId))
                 .extracting("listName")
                 .containsExactlyInAnyOrder("Reviews", "Starred Stays");
-        assertThat(repo.place(castleId).derivedRole).isEqualTo(DerivedRole.MUST_SEE);
-        assertThat(repo.place(hotelId).derivedRole).isEqualTo(DerivedRole.PREFERRED_HOTEL);
+        assertThat(store.place(castleId).derivedRole).isEqualTo(DerivedRole.MUST_SEE);
+        assertThat(store.place(hotelId).derivedRole).isEqualTo(DerivedRole.PREFERRED_HOTEL);
     }
 
     @Test
     void updatePlaceListsReplacesNonReviewMembershipsAndUpdatesDerivedRole() {
-        FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        PlaceId placeId = insertPlace(repo, "Cafe Camelot", PlaceCategory.CAFE_BAR);
-        repo.upsertMembership(
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceRepository places = new FakePlaceRepository(store);
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        FakePlaceMembershipRepository memberships = new FakePlaceMembershipRepository(store);
+        PlaceId placeId = insertPlace(imports, "Cafe Camelot", PlaceCategory.CAFE_BAR);
+        memberships.upsertMembership(
                 USER_ID, placeId, "Want to go", ListKind.WANT_TO_GO, null, null, null, null);
-        repo.upsertMembership(
+        memberships.upsertMembership(
                 USER_ID, placeId, "Reviews", ListKind.REVIEW, "Nice", null, null, null);
 
         ManagePlaceLists useCase =
-                new ManagePlaceLists(repo, repo, (userId, preference) -> {}, () -> USER_ID);
+                new ManagePlaceLists(
+                        places, memberships, (userId, preference) -> {}, () -> USER_ID);
         PlaceListsResult updated =
                 useCase.updateLists(
                         placeId.value(),
@@ -132,8 +140,8 @@ class ManagePlaceListsTest {
     }
 
     private static PlaceId insertPlace(
-            FakeAtlasPlaceRepository repo, String name, PlaceCategory category) {
-        return repo.insertImportedPlace(
+            FakePlaceImportRepository imports, String name, PlaceCategory category) {
+        return imports.insertImportedPlace(
                 USER_ID,
                 name,
                 new GeoPoint(50.06, 19.94),

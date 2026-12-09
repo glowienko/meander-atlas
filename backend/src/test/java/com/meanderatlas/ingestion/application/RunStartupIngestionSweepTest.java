@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.atlas.application.AtlasFacadeTestSupport;
-import com.meanderatlas.atlas.application.FakeAtlasPlaceRepository;
+import com.meanderatlas.atlas.application.InMemoryAtlasStore;
 import com.meanderatlas.ingestion.domain.enrichment.OpenPoiCatalogPort;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository.PendingCoordinateJob;
 import com.meanderatlas.ingestion.domain.source.ImportRecordKind;
@@ -30,7 +30,7 @@ class RunStartupIngestionSweepTest {
 
     @Test
     void materializesLegacyPendingCoordinateJobsAndResumesBackgroundEnrichmentWhenEnabled() {
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
         AtomicInteger backgroundLaunches = new AtomicInteger();
 
@@ -46,7 +46,7 @@ class RunStartupIngestionSweepTest {
                         null,
                         "{\"listName\":\"Want to go\"}"));
 
-        RunStartupIngestionSweep sweep = createSweep(placeRepo, jobRepo, true, backgroundLaunches);
+        RunStartupIngestionSweep sweep = createSweep(store, jobRepo, true, backgroundLaunches);
 
         sweep.execute();
 
@@ -57,11 +57,11 @@ class RunStartupIngestionSweepTest {
 
     @Test
     void skipsMaterializationAndBackgroundDrainWhenEmptyOrDisabled() {
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
         AtomicInteger backgroundLaunches = new AtomicInteger();
 
-        RunStartupIngestionSweep sweep = createSweep(placeRepo, jobRepo, false, backgroundLaunches);
+        RunStartupIngestionSweep sweep = createSweep(store, jobRepo, false, backgroundLaunches);
         sweep.execute();
         assertThat(backgroundLaunches.get()).isZero();
 
@@ -83,12 +83,12 @@ class RunStartupIngestionSweepTest {
     }
 
     private static RunStartupIngestionSweep createSweep(
-            FakeAtlasPlaceRepository placeRepo,
+            InMemoryAtlasStore store,
             FakeEnrichmentJobRepository jobRepo,
             boolean enrichmentEnabled,
             AtomicInteger backgroundLaunches) {
         CurrentUserProvider userProvider = () -> USER_ID;
-        AtlasFacade atlasFacade = AtlasFacadeTestSupport.create(placeRepo, userProvider);
+        AtlasFacade atlasFacade = AtlasFacadeTestSupport.create(store, userProvider);
         MaterializePendingCoordinateJobs materialize =
                 new MaterializePendingCoordinateJobs(
                         jobRepo,

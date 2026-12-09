@@ -5,7 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.atlas.application.AtlasFacadeTestSupport;
-import com.meanderatlas.atlas.application.FakeAtlasPlaceRepository;
+import com.meanderatlas.atlas.application.FakePlaceImportRepository;
+import com.meanderatlas.atlas.application.InMemoryAtlasStore;
 import com.meanderatlas.ingestion.AccountImportSummaryView;
 import com.meanderatlas.ingestion.LocalImportSummaryView;
 import com.meanderatlas.ingestion.OpenCatalogTestData;
@@ -132,11 +133,11 @@ class ImportLocalDirectoryTest {
                                                 ImportFileKind.TIMELINE_JSON,
                                                 betaTimeline))));
 
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
         FakeImportRepository importRepo = new FakeImportRepository();
         FakeEnrichmentJobRepository enrichmentJobRepo = new FakeEnrichmentJobRepository();
-        ImportLocalDirectory useCase =
-                createUseCase(sources, placeRepo, importRepo, enrichmentJobRepo);
+        ImportLocalDirectory useCase = createUseCase(sources, store, importRepo, enrichmentJobRepo);
 
         LocalImportSummaryView firstRun = useCase.execute(null, false);
 
@@ -152,18 +153,18 @@ class ImportLocalDirectoryTest {
         assertThat(beta.timelineSkippedVisits()).isZero();
         assertThat(importRepo.jobs).hasSize(1);
 
-        PlaceId createdPlaceId = placeRepo.findByGoogleCid(USER_ID, 536870913L).orElseThrow().id();
+        PlaceId createdPlaceId = imports.findByGoogleCid(USER_ID, 536870913L).orElseThrow().id();
         assertThat(enrichmentJobRepo.enqueuedEnrichmentPlaceIds()).containsExactly(createdPlaceId);
-        assertThat(placeRepo.visitState(createdPlaceId).status()).isEqualTo(VisitStatus.VISITED);
-        assertThat(placeRepo.visitState(createdPlaceId).source()).isEqualTo(VisitSource.REVIEW);
-        assertThat(placeRepo.visitState(createdPlaceId).visitCount()).isEqualTo(1);
+        assertThat(store.visitState(createdPlaceId).status()).isEqualTo(VisitStatus.VISITED);
+        assertThat(store.visitState(createdPlaceId).source()).isEqualTo(VisitSource.REVIEW);
+        assertThat(store.visitState(createdPlaceId).visitCount()).isEqualTo(1);
 
         LocalImportSummaryView skippedRun = useCase.execute(null, false);
         assertThat(skippedRun.accounts()).allMatch(AccountImportSummaryView::skipped);
 
         LocalImportSummaryView forcedRun = useCase.execute(null, true);
         assertThat(forcedRun.accounts()).noneMatch(AccountImportSummaryView::skipped);
-        assertThat(placeRepo.visitState(createdPlaceId).visitCount()).isEqualTo(1);
+        assertThat(store.visitState(createdPlaceId).visitCount()).isEqualTo(1);
     }
 
     @Test
@@ -208,11 +209,11 @@ class ImportLocalDirectoryTest {
                                                 ImportFileKind.TIMELINE_JSON,
                                                 personalDir.resolve("Timeline.json")))));
 
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
         FakeImportRepository importRepo = new FakeImportRepository();
         FakeEnrichmentJobRepository enrichmentJobRepo = new FakeEnrichmentJobRepository();
-        ImportLocalDirectory useCase =
-                createUseCase(sources, placeRepo, importRepo, enrichmentJobRepo);
+        ImportLocalDirectory useCase = createUseCase(sources, store, importRepo, enrichmentJobRepo);
 
         LocalImportSummaryView summary = useCase.execute(null, false);
 
@@ -220,9 +221,9 @@ class ImportLocalDirectoryTest {
         assertThat(summary.totalTimelineMarkedTriage()).isZero();
         assertThat(summary.totalTimelineUnmatched()).isZero();
         assertThat(summary.totalTimelineSkippedVisits()).isEqualTo(2);
-        PlaceId placeId = placeRepo.findByGoogleCid(USER_ID, 536870925L).orElseThrow().id();
-        assertThat(placeRepo.visitState(placeId).status()).isEqualTo(VisitStatus.UNVISITED);
-        assertThat(placeRepo.visitState(placeId).source()).isNull();
+        PlaceId placeId = imports.findByGoogleCid(USER_ID, 536870925L).orElseThrow().id();
+        assertThat(store.visitState(placeId).status()).isEqualTo(VisitStatus.UNVISITED);
+        assertThat(store.visitState(placeId).source()).isNull();
     }
 
     @Test
@@ -264,11 +265,11 @@ class ImportLocalDirectoryTest {
                                                 ImportFileKind.SAVED_CSV,
                                                 wantToGoCsv))));
 
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
         FakeImportRepository importRepo = new FakeImportRepository();
         FakeEnrichmentJobRepository enrichmentJobRepo = new FakeEnrichmentJobRepository();
-        ImportLocalDirectory useCase =
-                createUseCase(sources, placeRepo, importRepo, enrichmentJobRepo);
+        ImportLocalDirectory useCase = createUseCase(sources, store, importRepo, enrichmentJobRepo);
 
         LocalImportSummaryView summary = useCase.execute(null, false);
 
@@ -278,19 +279,17 @@ class ImportLocalDirectoryTest {
         assertThat(importRepo.jobs).hasSize(1);
 
         PlaceId dmsPlaceId =
-                placeRepo
-                        .findByGoogleCid(USER_ID, Long.parseUnsignedLong("999001", 16))
+                imports.findByGoogleCid(USER_ID, Long.parseUnsignedLong("999001", 16))
                         .orElseThrow()
                         .id();
         PlaceId s2PlaceId =
-                placeRepo
-                        .findByGoogleCid(USER_ID, Long.parseUnsignedLong("999002", 16))
+                imports.findByGoogleCid(USER_ID, Long.parseUnsignedLong("999002", 16))
                         .orElseThrow()
                         .id();
-        assertThat(placeRepo.place(dmsPlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT);
-        assertThat(placeRepo.place(s2PlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT_S2_APPROX);
-        assertThat(placeRepo.place(s2PlaceId).category).isEqualTo(PlaceCategory.LANDMARK);
-        assertThat(placeRepo.membershipsOf(s2PlaceId)).hasSize(2);
+        assertThat(store.place(dmsPlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT);
+        assertThat(store.place(s2PlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT_S2_APPROX);
+        assertThat(store.place(s2PlaceId).category).isEqualTo(PlaceCategory.LANDMARK);
+        assertThat(store.membershipsOf(s2PlaceId)).hasSize(2);
         assertThat(enrichmentJobRepo.enqueuedEnrichmentPlaceIds())
                 .containsExactlyInAnyOrder(dmsPlaceId, s2PlaceId);
     }
@@ -318,13 +317,13 @@ class ImportLocalDirectoryTest {
                                                 savedCsv))));
 
         AtomicInteger launchedTasks = new AtomicInteger();
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
         FakeImportRepository importRepo = new FakeImportRepository();
         FakeEnrichmentJobRepository enrichmentJobRepo = new FakeEnrichmentJobRepository();
         ImportLocalDirectory enabledUseCase =
                 createUseCase(
                         sources,
-                        placeRepo,
+                        store,
                         importRepo,
                         enrichmentJobRepo,
                         true,
@@ -342,16 +341,15 @@ class ImportLocalDirectoryTest {
 
     private static ImportLocalDirectory createUseCase(
             List<GoogleAccountImportSource> sources,
-            FakeAtlasPlaceRepository placeRepo,
+            InMemoryAtlasStore store,
             FakeImportRepository importRepo,
             FakeEnrichmentJobRepository enrichmentJobRepo) {
-        return createUseCase(
-                sources, placeRepo, importRepo, enrichmentJobRepo, false, Runnable::run);
+        return createUseCase(sources, store, importRepo, enrichmentJobRepo, false, Runnable::run);
     }
 
     private static ImportLocalDirectory createUseCase(
             List<GoogleAccountImportSource> sources,
-            FakeAtlasPlaceRepository placeRepo,
+            InMemoryAtlasStore store,
             FakeImportRepository importRepo,
             FakeEnrichmentJobRepository enrichmentJobRepo,
             boolean enrichmentEnabled,
@@ -364,7 +362,7 @@ class ImportLocalDirectoryTest {
                                 : sources.stream()
                                         .filter(s -> s.googleAccount().equals(filter))
                                         .toList();
-        AtlasFacade atlasFacade = AtlasFacadeTestSupport.create(placeRepo, userProvider);
+        AtlasFacade atlasFacade = AtlasFacadeTestSupport.create(store, userProvider);
         RunEnrichmentBatch runEnrichmentBatch =
                 new RunEnrichmentBatch(
                         OpenCatalogTestData.properties(enrichmentEnabled, 10, 2),

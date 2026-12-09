@@ -29,8 +29,12 @@ class ImportAtlasPlaceUpsertTest {
 
     @Test
     void createsPlaceMergesByCidUpgradesUncategorizedAndPreservesManualEdits() {
-        FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        ImportAtlasPlace useCase = new ImportAtlasPlace(repo, repo, repo, () -> USER_ID);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        FakePlaceMembershipRepository memberships = new FakePlaceMembershipRepository(store);
+        FakePlaceVisitStateRepository visitStates = new FakePlaceVisitStateRepository(store);
+        ImportAtlasPlace useCase =
+                new ImportAtlasPlace(imports, memberships, visitStates, () -> USER_ID);
         Instant savedAt = Instant.parse("2026-05-01T10:00:00Z");
 
         UpsertedPlaceView created =
@@ -57,9 +61,9 @@ class ImportAtlasPlaceUpsertTest {
                                 null));
 
         assertThat(created.created()).isTrue();
-        assertThat(repo.place(created.placeId()).countryCode).isEqualTo("PL");
-        assertThat(repo.place(created.placeId()).derivedRole).isEqualTo(DerivedRole.BACKLOG);
-        assertThat(repo.visitState(created.placeId()).status()).isEqualTo(VisitStatus.UNVISITED);
+        assertThat(store.place(created.placeId()).countryCode).isEqualTo("PL");
+        assertThat(store.place(created.placeId()).derivedRole).isEqualTo(DerivedRole.BACKLOG);
+        assertThat(store.visitState(created.placeId()).status()).isEqualTo(VisitStatus.UNVISITED);
 
         Instant reviewAt = Instant.parse("2026-06-01T12:00:00Z");
         UpsertedPlaceView mergedStarredHotel =
@@ -87,13 +91,13 @@ class ImportAtlasPlaceUpsertTest {
 
         assertThat(mergedStarredHotel.created()).isFalse();
         assertThat(mergedStarredHotel.placeId()).isEqualTo(created.placeId());
-        var stored = repo.place(created.placeId());
+        var stored = store.place(created.placeId());
         assertThat(stored.category).isEqualTo(PlaceCategory.HOTEL);
         assertThat(stored.subcategory).isEqualTo("hotel");
         assertThat(stored.derivedRole).isEqualTo(DerivedRole.PREFERRED_HOTEL);
         assertThat(stored.googlePlaceId).isEqualTo("ChIJ-grand-hotel");
-        assertThat(repo.visitState(created.placeId()).status()).isEqualTo(VisitStatus.VISITED);
-        assertThat(repo.visitState(created.placeId()).visitCount()).isEqualTo(1);
+        assertThat(store.visitState(created.placeId()).status()).isEqualTo(VisitStatus.VISITED);
+        assertThat(store.visitState(created.placeId()).visitCount()).isEqualTo(1);
 
         useCase.upsert(
                 upsertCommand(
@@ -117,10 +121,10 @@ class ImportAtlasPlaceUpsertTest {
                         VisitSource.REVIEW,
                         reviewAt));
 
-        assertThat(repo.place(created.placeId()).category).isEqualTo(PlaceCategory.HOTEL);
-        assertThat(repo.visitState(created.placeId()).visitCount()).isEqualTo(1);
+        assertThat(store.place(created.placeId()).category).isEqualTo(PlaceCategory.HOTEL);
+        assertThat(store.visitState(created.placeId()).visitCount()).isEqualTo(1);
 
-        repo.upsertVisitStates(
+        visitStates.upsertVisitStates(
                 List.of(
                         new PlaceVisitState(
                                 created.placeId(),
@@ -152,15 +156,19 @@ class ImportAtlasPlaceUpsertTest {
                         VisitSource.REVIEW,
                         reviewAt));
 
-        assertThat(repo.visitState(created.placeId()).status()).isEqualTo(VisitStatus.UNVISITED);
-        assertThat(repo.visitState(created.placeId()).source())
+        assertThat(store.visitState(created.placeId()).status()).isEqualTo(VisitStatus.UNVISITED);
+        assertThat(store.visitState(created.placeId()).source())
                 .isEqualTo(VisitSource.MANUAL_SINGLE);
     }
 
     @Test
     void upgradesTakeoutS2ApproxCoordinatesToExactTakeoutOnMergeAndNeverDowngrades() {
-        FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        ImportAtlasPlace useCase = new ImportAtlasPlace(repo, repo, repo, () -> USER_ID);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        FakePlaceMembershipRepository memberships = new FakePlaceMembershipRepository(store);
+        FakePlaceVisitStateRepository visitStates = new FakePlaceVisitStateRepository(store);
+        ImportAtlasPlace useCase =
+                new ImportAtlasPlace(imports, memberships, visitStates, () -> USER_ID);
 
         GeoPoint approxCoords = new GeoPoint(50.0500, 19.9300);
         GeoPoint exactCoords = new GeoPoint(50.0540, 19.9354);
@@ -189,9 +197,9 @@ class ImportAtlasPlaceUpsertTest {
                                 null));
 
         assertThat(createdApprox.created()).isTrue();
-        assertThat(repo.place(createdApprox.placeId()).coordSource)
+        assertThat(store.place(createdApprox.placeId()).coordSource)
                 .isEqualTo(CoordSource.TAKEOUT_S2_APPROX);
-        assertThat(repo.place(createdApprox.placeId()).coordinates).isEqualTo(approxCoords);
+        assertThat(store.place(createdApprox.placeId()).coordinates).isEqualTo(approxCoords);
 
         UpsertedPlaceView upgradedExact =
                 useCase.upsert(
@@ -218,9 +226,9 @@ class ImportAtlasPlaceUpsertTest {
 
         assertThat(upgradedExact.created()).isFalse();
         assertThat(upgradedExact.placeId()).isEqualTo(createdApprox.placeId());
-        assertThat(repo.place(createdApprox.placeId()).coordSource).isEqualTo(CoordSource.TAKEOUT);
-        assertThat(repo.place(createdApprox.placeId()).coordinates).isEqualTo(exactCoords);
-        assertThat(repo.place(createdApprox.placeId()).countryCode).isEqualTo("PL");
+        assertThat(store.place(createdApprox.placeId()).coordSource).isEqualTo(CoordSource.TAKEOUT);
+        assertThat(store.place(createdApprox.placeId()).coordinates).isEqualTo(exactCoords);
+        assertThat(store.place(createdApprox.placeId()).countryCode).isEqualTo("PL");
 
         useCase.upsert(
                 upsertCommand(
@@ -244,8 +252,8 @@ class ImportAtlasPlaceUpsertTest {
                         null,
                         null));
 
-        assertThat(repo.place(createdApprox.placeId()).coordSource).isEqualTo(CoordSource.TAKEOUT);
-        assertThat(repo.place(createdApprox.placeId()).coordinates).isEqualTo(exactCoords);
+        assertThat(store.place(createdApprox.placeId()).coordSource).isEqualTo(CoordSource.TAKEOUT);
+        assertThat(store.place(createdApprox.placeId()).coordinates).isEqualTo(exactCoords);
     }
 
     private static ImportedPlaceUpsertCommand upsertCommand(
