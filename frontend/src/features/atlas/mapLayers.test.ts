@@ -1,8 +1,10 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { describe, expect, it, vi } from "vitest";
 import {
+  type AtlasMapSyncState,
   CATEGORY_ICON_MIN_ZOOM,
   CLUSTER_COLOR,
+  hydrateAtlasStyle,
   setCategoryIconVisibility,
   setFocusedCity,
   shouldShowCategoryIcons,
@@ -55,6 +57,38 @@ describe("showAdmin1Country", () => {
     expect(setFilter).toHaveBeenCalledWith("atlas-countries-fill", null);
     expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-fill", "visibility", "none");
     expect(setLayoutProperty).toHaveBeenCalledWith("atlas-admin1-outline", "visibility", "none");
+  });
+
+  it("keeps cached admin1 tiles when the url is unchanged and swaps on country change", () => {
+    const setTiles = vi.fn();
+    let tiles: string[] = [];
+    setTiles.mockImplementation((next: string[]) => {
+      tiles = next;
+    });
+    const map = {
+      getLayer: vi.fn(() => ({})),
+      getSource: vi.fn(() => ({
+        setTiles,
+        setData: vi.fn(),
+        get tiles() {
+          return tiles;
+        },
+      })),
+      setFilter: vi.fn(),
+      setLayoutProperty: vi.fn(),
+    } as unknown as MapLibreMap;
+
+    showAdmin1Country(map, "TR", true);
+    expect(setTiles).toHaveBeenCalledTimes(1);
+
+    showAdmin1Country(map, "TR", true);
+    expect(setTiles).toHaveBeenCalledTimes(1);
+
+    showAdmin1Country(map, "IT", true);
+    expect(setTiles).toHaveBeenCalledTimes(2);
+    expect(setTiles).toHaveBeenLastCalledWith([
+      `${window.location.origin}/api/v1/atlas/tiles/regions/ADMIN1/{z}/{x}/{y}.mvt?countryCode=IT`,
+    ]);
   });
 });
 
@@ -113,5 +147,48 @@ describe("setFocusedCity", () => {
       type: "FeatureCollection",
       features: [],
     });
+  });
+});
+
+describe("hydrateAtlasStyle", () => {
+  it("restores the projection before computing icon visibility and emitting the viewport", () => {
+    const calls: string[] = [];
+    const dataset: Record<string, string> = {};
+    const map = {
+      hasImage: vi.fn(() => true),
+      getSource: vi.fn(() => ({ setData: vi.fn(() => calls.push("setData")) })),
+      getLayer: vi.fn(() => ({})),
+      setProjection: vi.fn(() => calls.push("setProjection")),
+      setFilter: vi.fn(() => calls.push("setFilter")),
+      setLayoutProperty: vi.fn((id: string) => calls.push(`layout:${id}`)),
+      setFeatureState: vi.fn(() => calls.push("setFeatureState")),
+      removeFeatureState: vi.fn(() => calls.push("removeFeatureState")),
+      getZoom: vi.fn(() => 3),
+      getContainer: vi.fn(() => ({ dataset })),
+    } as unknown as MapLibreMap;
+    const state: AtlasMapSyncState = {
+      projection: "globe",
+      places: [],
+      colorBy: "status",
+      listPreferences: new Map(),
+      selectedPlaceId: null,
+      highlightedPlaceIds: [],
+      focusedCity: null,
+      selectedCountryCode: "",
+      selectedRegionLevel: "",
+      selectedRegionCode: "",
+      countrySummaries: [],
+      admin1Summaries: [],
+    };
+    const emitViewport = vi.fn(() => calls.push("emitViewport"));
+
+    hydrateAtlasStyle(map, state, emitViewport);
+
+    expect(calls[0]).toBe("setProjection");
+    expect(calls.indexOf("setProjection")).toBeLessThan(calls.indexOf("layout:atlas-places-icons"));
+    expect(calls[calls.length - 1]).toBe("emitViewport");
+    expect(dataset.styleLoaded).toBe("true");
+    expect(dataset.projection).toBe("globe");
+    expect(dataset.iconVisibility).toBe("hidden");
   });
 });

@@ -11,8 +11,8 @@ import type {
 import type { AtlasPlaceView, RegionLevel, RegionSummaryView } from "../../api/client";
 import { ACCENT, INK, PAPER, SLATE_TEAL, STATUS_COLORS, withAlpha } from "./atlasPalette";
 import { type ListPreferences, pinPaint } from "./pinColors";
-import { pinIconId } from "./pinIcons";
-import type { AtlasColorBy, RegionScope } from "./viewState";
+import { pinIconId, registerCategoryPinIcons } from "./pinIcons";
+import type { AtlasColorBy, AtlasProjection, RegionScope } from "./viewState";
 
 export const STREET_ZOOM = 9;
 export const CATEGORY_ICON_MIN_ZOOM = 8;
@@ -357,7 +357,7 @@ function buildFocusedCityGeoJson(city: { lng: number; lat: number } | null): Geo
   };
 }
 
-export function addAtlasLayers(map: MapLibreMap): void {
+function addAtlasLayers(map: MapLibreMap): void {
   if (map.getSource(PLACES_SOURCE_ID)) {
     return;
   }
@@ -392,7 +392,7 @@ export function setFocusedCity(map: MapLibreMap, city: { lng: number; lat: numbe
   map.getSource<GeoJSONSource>(FOCUSED_CITY_SOURCE_ID)?.setData(buildFocusedCityGeoJson(city));
 }
 
-export function setPlaces(
+function setPlaces(
   map: MapLibreMap,
   places: readonly AtlasPlaceView[],
   colorBy: AtlasColorBy,
@@ -416,7 +416,7 @@ export function setCategoryIconVisibility(map: MapLibreMap, visible: boolean): v
   }
 }
 
-export function setPlaceHighlights(
+function setPlaceHighlights(
   map: MapLibreMap,
   selectedPlaceId: string | null,
   highlightedPlaceIds: readonly string[],
@@ -434,9 +434,11 @@ export function showAdmin1Country(
 ): void {
   const admin1Active = countryCode.length > 0 && hasAdmin1Regions;
   if (admin1Active) {
-    map
-      .getSource<VectorTileSource>(ADMIN1_SOURCE_ID)
-      ?.setTiles([regionTileUrl("ADMIN1", countryCode)]);
+    const source = map.getSource<VectorTileSource>(ADMIN1_SOURCE_ID);
+    const nextTileUrl = regionTileUrl("ADMIN1", countryCode);
+    if (source && source.tiles?.[0] !== nextTileUrl) {
+      source.setTiles([nextTileUrl]);
+    }
   }
   for (const layerId of ADMIN1_LAYERS.filter((id) => map.getLayer(id))) {
     map.setLayoutProperty(layerId, "visibility", admin1Active ? "visible" : "none");
@@ -472,7 +474,7 @@ function syncRegionFeatureStates(
   }
 }
 
-export function syncRegionStates(map: MapLibreMap, selection: RegionSelection): void {
+function syncRegionStates(map: MapLibreMap, selection: RegionSelection): void {
   syncRegionFeatureStates(
     map,
     COUNTRIES_SOURCE_ID,
@@ -485,6 +487,60 @@ export function syncRegionStates(map: MapLibreMap, selection: RegionSelection): 
     selection.admin1Summaries,
     selection.selectedRegionLevel === "ADMIN1" ? selection.selectedRegionCode : "",
   );
+}
+
+export interface AtlasMapSyncState {
+  projection: AtlasProjection;
+  places: readonly AtlasPlaceView[];
+  colorBy: AtlasColorBy;
+  listPreferences: ListPreferences;
+  selectedPlaceId: string | null;
+  highlightedPlaceIds: readonly string[];
+  focusedCity: { lng: number; lat: number } | null;
+  selectedCountryCode: string;
+  selectedRegionLevel: RegionScope | "";
+  selectedRegionCode: string;
+  countrySummaries: readonly RegionSummaryView[];
+  admin1Summaries: readonly RegionSummaryView[];
+}
+
+function syncAdmin1Overlay(map: MapLibreMap, state: AtlasMapSyncState): void {
+  const admin1Active = state.selectedCountryCode.length > 0 && state.admin1Summaries.length > 0;
+  showAdmin1Country(map, state.selectedCountryCode, state.admin1Summaries.length > 0);
+  map.getContainer().dataset.countryFill = admin1Active ? "hidden" : "visible";
+}
+
+export function syncAtlasMap(map: MapLibreMap, state: AtlasMapSyncState): void {
+  map.setProjection({ type: state.projection });
+  setPlaces(map, state.places, state.colorBy, state.listPreferences);
+  setPlaceHighlights(map, state.selectedPlaceId, state.highlightedPlaceIds);
+  setFocusedCity(map, state.focusedCity);
+  syncAdmin1Overlay(map, state);
+  syncRegionStates(map, {
+    countrySummaries: state.countrySummaries,
+    admin1Summaries: state.admin1Summaries,
+    selectedCountryCode: state.selectedCountryCode,
+    selectedRegionLevel: state.selectedRegionLevel,
+    selectedRegionCode: state.selectedRegionCode,
+  });
+  const iconsVisible = shouldShowCategoryIcons(map.getZoom(), state.selectedRegionLevel);
+  setCategoryIconVisibility(map, iconsVisible);
+  const container = map.getContainer();
+  container.dataset.styleLoaded = "true";
+  container.dataset.projection = state.projection;
+  container.dataset.colorBy = state.colorBy;
+  container.dataset.iconVisibility = iconsVisible ? "visible" : "hidden";
+}
+
+export function hydrateAtlasStyle(
+  map: MapLibreMap,
+  state: AtlasMapSyncState,
+  emitViewport: (map: MapLibreMap) => void,
+): void {
+  registerCategoryPinIcons(map);
+  addAtlasLayers(map);
+  syncAtlasMap(map, state);
+  emitViewport(map);
 }
 
 function interactiveLayerIds(map: MapLibreMap, selectedCountryCode: string): string[] {

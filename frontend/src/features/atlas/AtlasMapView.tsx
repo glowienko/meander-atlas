@@ -8,37 +8,30 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import type { AtlasPlaceView, ListFacetView, RegionLevel } from "../../api/client";
 import { PAPER } from "./atlasPalette";
 import {
   computeMapPadding,
-  filterPlacesInScreenRect,
   type GeoBounds,
   isFittableBounds,
-  isSameGlobePoint,
   type MapOverlays,
-  normalizeLngNear,
-  type ScreenRect,
 } from "./mapGeometry";
 import {
-  addAtlasLayers,
+  type AtlasMapSyncState,
   clusterExpansionZoom,
   hitAt,
+  hydrateAtlasStyle,
   type MapHit,
   type RegionSelection,
   STREET_ZOOM,
   setCategoryIconVisibility,
-  setFocusedCity,
-  setPlaceHighlights,
-  setPlaces,
   shouldShowCategoryIcons,
-  showAdmin1Country,
-  syncRegionStates,
+  syncAtlasMap,
 } from "./mapLayers";
 import { toListPreferences } from "./pinColors";
-import { registerCategoryPinIcon, registerCategoryPinIcons } from "./pinIcons";
+import { registerCategoryPinIcon } from "./pinIcons";
+import { useAreaDragBox } from "./useAreaDragBox";
 import type { AtlasColorBy, AtlasProjection, MapBasemap } from "./viewState";
 
 setWorkerUrl(maplibreWorkerUrl);
@@ -70,13 +63,6 @@ interface AtlasMapViewProps extends RegionSelection {
   onSelectAreaPlaces: (places: AtlasPlaceView[]) => void;
 }
 
-interface DragBox {
-  startX: number;
-  startY: number;
-  currentX: number;
-  currentY: number;
-}
-
 const OFFLINE_STYLE: StyleSpecification = {
   version: 8,
   sources: {},
@@ -89,7 +75,6 @@ const STYLE_BY_BASEMAP: Readonly<Record<MapBasemap, string | StyleSpecification>
 };
 const DEFAULT_CENTER: [number, number] = [12, 34];
 const DEFAULT_ZOOM = 1.4;
-const MIN_DRAG_BOX_PX = 6;
 const MIN_FOCUS_ZOOM = 14;
 const MIN_FIT_BOUNDS_PADDING = 48;
 const FLY_CURVE = 1.35;
@@ -126,33 +111,14 @@ function clearMapDataset(container: HTMLElement): void {
   delete container.dataset.zoom;
   delete container.dataset.colorBy;
   delete container.dataset.iconVisibility;
-}
-
-function updateAdmin1Overlay(
-  map: MapLibreMap,
-  countryCode: string,
-  hasAdmin1Regions: boolean,
-): void {
-  showAdmin1Country(map, countryCode, hasAdmin1Regions);
-  map.getContainer().dataset.countryFill =
-    countryCode.length > 0 && hasAdmin1Regions ? "hidden" : "visible";
-}
-
-function boxRect(box: DragBox): ScreenRect {
-  return {
-    minX: Math.min(box.startX, box.currentX),
-    minY: Math.min(box.startY, box.currentY),
-    maxX: Math.max(box.startX, box.currentX),
-    maxY: Math.max(box.startY, box.currentY),
-  };
+  delete container.dataset.countryFill;
 }
 
 function styledMap(
   mapRef: RefObject<MapLibreMap | null>,
   styleLoadedRef: RefObject<boolean>,
-  styleRevision: number,
 ): MapLibreMap | null {
-  return styleRevision > 0 && styleLoadedRef.current ? mapRef.current : null;
+  return styleLoadedRef.current ? mapRef.current : null;
 }
 
 function createMapHandle(mapRef: RefObject<MapLibreMap | null>): AtlasMapHandle {
@@ -205,42 +171,88 @@ function createMapHandle(mapRef: RefObject<MapLibreMap | null>): AtlasMapHandle 
   };
 }
 
-export function AtlasMapView({
-  ref,
-  projection,
-  basemap,
-  places,
-  focusedCity,
-  countrySummaries,
-  admin1Summaries,
-  selectedCountryCode,
-  selectedRegionLevel,
-  selectedRegionCode,
-  selectedPlaceId,
-  highlightedPlaceIds,
-  areaSelectMode,
-  colorBy,
-  lists,
-  onSelectPlace,
-  onSelectRegion,
-  onViewportChange,
-  onSelectAreaPlaces,
-}: AtlasMapViewProps) {
+type AtlasMapHandlers = {
+  onStyleImageMissing: (map: MapLibreMap, id: string) => void;
+  onStyleLoad: (map: MapLibreMap) => void;
+  onMoveEnd: (map: MapLibreMap) => void;
+  onClick: (map: MapLibreMap, point: Point) => void;
+  onMouseMove: (map: MapLibreMap, point: Point) => void;
+};
+
+function mountAtlasMap(container: HTMLElement, handlers: AtlasMapHandlers) {
+  const map = new MapLibreMap({
+    container,
+    center: DEFAULT_CENTER,
+    zoom: DEFAULT_ZOOM,
+    boxZoom: false,
+    attributionControl: { compact: true },
+  });
+  let hoverFrame = 0;
+  map.on("styleimagemissing", (event) => handlers.onStyleImageMissing(map, event.id));
+  map.on("style.load", () => handlers.onStyleLoad(map));
+  map.once("load", () => {
+    container.dataset.mapLoaded = "true";
+  });
+  map.on("moveend", () => handlers.onMoveEnd(map));
+  map.on("click", (event) => handlers.onClick(map, event.point));
+  map.on("mousemove", (event) => {
+    cancelAnimationFrame(hoverFrame);
+    hoverFrame = requestAnimationFrame(() => handlers.onMouseMove(map, event.point));
+  });
+  return {
+    map,
+    dispose: () => cancelAnimationFrame(hoverFrame),
+  };
+}
+
+function useAtlasSyncState(props: AtlasMapViewProps): AtlasMapSyncState {
+  const listPreferences = useMemo(() => toListPreferences(props.lists), [props.lists]);
+  return useMemo<AtlasMapSyncState>(
+    () => ({
+      projection: props.projection,
+      places: props.places,
+      colorBy: props.colorBy,
+      listPreferences,
+      selectedPlaceId: props.selectedPlaceId,
+      highlightedPlaceIds: props.highlightedPlaceIds,
+      focusedCity: props.focusedCity,
+      selectedCountryCode: props.selectedCountryCode,
+      selectedRegionLevel: props.selectedRegionLevel,
+      selectedRegionCode: props.selectedRegionCode,
+      countrySummaries: props.countrySummaries,
+      admin1Summaries: props.admin1Summaries,
+    }),
+    [
+      props.projection,
+      props.places,
+      props.colorBy,
+      listPreferences,
+      props.selectedPlaceId,
+      props.highlightedPlaceIds,
+      props.focusedCity,
+      props.selectedCountryCode,
+      props.selectedRegionLevel,
+      props.selectedRegionCode,
+      props.countrySummaries,
+      props.admin1Summaries,
+    ],
+  );
+}
+
+function useAtlasMapInstance(props: AtlasMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const styleLoadedRef = useRef(false);
   const suppressNextClickRef = useRef(false);
-  const [styleRevision, setStyleRevision] = useState(0);
-  const [dragBox, setDragBox] = useState<DragBox | null>(null);
-  const listPreferences = useMemo(() => toListPreferences(lists), [lists]);
+  const syncState = useAtlasSyncState(props);
 
   const emitViewport = useEffectEvent((map: MapLibreMap) => {
     const viewport = viewportOf(map);
     map.getContainer().dataset.zoom = viewport.zoom.toFixed(2);
-    const iconsVisible = shouldShowCategoryIcons(viewport.zoom, selectedRegionLevel);
+    const iconsVisible = shouldShowCategoryIcons(viewport.zoom, syncState.selectedRegionLevel);
     setCategoryIconVisibility(map, iconsVisible);
     map.getContainer().dataset.iconVisibility = iconsVisible ? "visible" : "hidden";
-    onViewportChange(viewport);
+    props.onViewportChange(viewport);
   });
 
   const zoomToCluster = (map: MapLibreMap, hit: Extract<MapHit, { kind: "cluster" }>) => {
@@ -256,85 +268,44 @@ export function AtlasMapView({
       suppressNextClickRef.current = false;
       return;
     }
-    const hit = hitAt(map, point, selectedCountryCode);
+    const hit = hitAt(map, point, syncState.selectedCountryCode);
     if (hit?.kind === "place") {
-      onSelectPlace(hit.placeId);
+      props.onSelectPlace(hit.placeId);
     } else if (hit?.kind === "region") {
-      onSelectRegion(hit.level, hit.code);
+      props.onSelectRegion(hit.level, hit.code);
     } else if (hit?.kind === "cluster") {
       zoomToCluster(map, hit);
     }
   });
 
   const updateHoverCursor = useEffectEvent((map: MapLibreMap, point: Point) => {
-    const hovered = !areaSelectMode && hitAt(map, point, selectedCountryCode) !== null;
-    map.getCanvas().style.cursor = areaSelectMode ? "crosshair" : hovered ? "pointer" : "";
+    const hovered =
+      !props.areaSelectMode && hitAt(map, point, syncState.selectedCountryCode) !== null;
+    map.getCanvas().style.cursor = props.areaSelectMode ? "crosshair" : hovered ? "pointer" : "";
   });
 
-  const startsAreaDrag = useEffectEvent(
-    (event: PointerEvent) =>
-      event.button === 0 && styleLoadedRef.current && (areaSelectMode || event.shiftKey),
-  );
-
-  const releaseDragPan = useEffectEvent((map: MapLibreMap) => {
-    if (!areaSelectMode) {
-      map.dragPan.enable();
-    }
+  const hydrateStyle = useEffectEvent((map: MapLibreMap) => {
+    styleLoadedRef.current = true;
+    hydrateAtlasStyle(map, syncState, emitViewport);
   });
 
-  const selectPlacesInRect = useEffectEvent((map: MapLibreMap, rect: ScreenRect) => {
-    const centerLng = map.getCenter().lng;
-    const matched = filterPlacesInScreenRect(
-      places,
-      rect,
-      ([lng, lat]) => map.project([normalizeLngNear(lng, centerLng), lat]),
-      projection === "globe"
-        ? (place, point) => isSameGlobePoint(place, map.unproject([point.x, point.y]))
-        : undefined,
-    );
-    if (matched.length > 0) {
-      onSelectAreaPlaces(matched);
-    }
-  });
-
-  useImperativeHandle(ref, () => createMapHandle(mapRef), []);
+  useImperativeHandle(props.ref, () => createMapHandle(mapRef), []);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) {
       return;
     }
-    const map = new MapLibreMap({
-      container,
-      center: DEFAULT_CENTER,
-      zoom: DEFAULT_ZOOM,
-      boxZoom: false,
-      attributionControl: { compact: true },
-    });
-    let hoverFrame = 0;
-
-    map.on("styleimagemissing", (event) => registerCategoryPinIcon(map, event.id));
-    map.on("style.load", () => {
-      styleLoadedRef.current = true;
-      registerCategoryPinIcons(map);
-      addAtlasLayers(map);
-      container.dataset.styleLoaded = "true";
-      emitViewport(map);
-      setStyleRevision((revision) => revision + 1);
-    });
-    map.once("load", () => {
-      container.dataset.mapLoaded = "true";
-    });
-    map.on("moveend", () => emitViewport(map));
-    map.on("click", (event) => handleMapClick(map, event.point));
-    map.on("mousemove", (event) => {
-      cancelAnimationFrame(hoverFrame);
-      hoverFrame = requestAnimationFrame(() => updateHoverCursor(map, event.point));
+    const { map, dispose } = mountAtlasMap(container, {
+      onStyleImageMissing: registerCategoryPinIcon,
+      onStyleLoad: hydrateStyle,
+      onMoveEnd: emitViewport,
+      onClick: handleMapClick,
+      onMouseMove: updateHoverCursor,
     });
     mapRef.current = map;
-
     return () => {
-      cancelAnimationFrame(hoverFrame);
+      dispose();
       styleLoadedRef.current = false;
       mapRef.current = null;
       map.remove();
@@ -349,180 +320,33 @@ export function AtlasMapView({
     }
     styleLoadedRef.current = false;
     delete map.getContainer().dataset.styleLoaded;
-    map.getContainer().dataset.basemap = basemap;
-    map.setStyle(STYLE_BY_BASEMAP[basemap], { diff: false });
-  }, [basemap]);
+    map.getContainer().dataset.basemap = props.basemap;
+    map.setStyle(STYLE_BY_BASEMAP[props.basemap], { diff: false });
+  }, [props.basemap]);
 
   useEffect(() => {
-    const map = mapRef.current;
+    const map = styledMap(mapRef, styleLoadedRef);
     if (map) {
-      map.dragPan[areaSelectMode ? "disable" : "enable"]();
-      map.getCanvas().style.cursor = areaSelectMode ? "crosshair" : "";
+      syncAtlasMap(map, syncState);
     }
-  }, [areaSelectMode]);
+  }, [syncState]);
 
-  useEffect(() => {
-    const container = containerRef.current;
-    const map = mapRef.current;
-    if (!container || !map) {
-      return;
-    }
-    let drag: { pointerId: number; box: DragBox } | null = null;
-    let clickResetTimer = 0;
+  const selectionRect = useAreaDragBox({
+    containerRef,
+    mapRef,
+    styleLoadedRef,
+    suppressNextClickRef,
+    areaSelectMode: props.areaSelectMode,
+    places: props.places,
+    projection: props.projection,
+    onSelectAreaPlaces: props.onSelectAreaPlaces,
+  });
 
-    const pointIn = (event: PointerEvent) => {
-      const rect = container.getBoundingClientRect();
-      return {
-        x: Math.max(0, Math.min(rect.width, event.clientX - rect.left)),
-        y: Math.max(0, Math.min(rect.height, event.clientY - rect.top)),
-      };
-    };
-    const endDrag = () => {
-      if (drag && container.hasPointerCapture(drag.pointerId)) {
-        container.releasePointerCapture(drag.pointerId);
-      }
-      drag = null;
-      setDragBox(null);
-      releaseDragPan(map);
-    };
-    const handlePointerDown = (event: PointerEvent) => {
-      if (drag || !startsAreaDrag(event)) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      map.dragPan.disable();
-      container.setPointerCapture(event.pointerId);
-      const { x, y } = pointIn(event);
-      drag = {
-        pointerId: event.pointerId,
-        box: { startX: x, startY: y, currentX: x, currentY: y },
-      };
-      setDragBox(drag.box);
-    };
-    const handlePointerMove = (event: PointerEvent) => {
-      if (drag?.pointerId !== event.pointerId) {
-        return;
-      }
-      const { x, y } = pointIn(event);
-      drag = { ...drag, box: { ...drag.box, currentX: x, currentY: y } };
-      setDragBox(drag.box);
-    };
-    const handlePointerUp = (event: PointerEvent) => {
-      if (drag?.pointerId !== event.pointerId) {
-        return;
-      }
-      const rect = boxRect(drag.box);
-      endDrag();
-      if (rect.maxX - rect.minX >= MIN_DRAG_BOX_PX && rect.maxY - rect.minY >= MIN_DRAG_BOX_PX) {
-        suppressNextClickRef.current = true;
-        clickResetTimer = window.setTimeout(() => {
-          suppressNextClickRef.current = false;
-        }, 0);
-        selectPlacesInRect(map, rect);
-      }
-    };
-    const handlePointerCancel = (event: PointerEvent) => {
-      if (drag?.pointerId === event.pointerId) {
-        endDrag();
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && drag) {
-        endDrag();
-      }
-    };
+  return { containerRef, selectionRect };
+}
 
-    container.addEventListener("pointerdown", handlePointerDown, true);
-    container.addEventListener("pointermove", handlePointerMove);
-    container.addEventListener("pointerup", handlePointerUp);
-    container.addEventListener("pointercancel", handlePointerCancel);
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      container.removeEventListener("pointerdown", handlePointerDown, true);
-      container.removeEventListener("pointermove", handlePointerMove);
-      container.removeEventListener("pointerup", handlePointerUp);
-      container.removeEventListener("pointercancel", handlePointerCancel);
-      window.removeEventListener("keydown", handleKeyDown);
-      window.clearTimeout(clickResetTimer);
-      drag = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const map = styledMap(mapRef, styleLoadedRef, styleRevision);
-    if (map) {
-      map.setProjection({ type: projection });
-      map.getContainer().dataset.projection = projection;
-    }
-  }, [projection, styleRevision]);
-
-  useEffect(() => {
-    const map = styledMap(mapRef, styleLoadedRef, styleRevision);
-    if (map) {
-      setPlaces(map, places, colorBy, listPreferences);
-    }
-  }, [places, colorBy, listPreferences, styleRevision]);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (container) {
-      container.dataset.colorBy = colorBy;
-    }
-  }, [colorBy]);
-
-  useEffect(() => {
-    const map = styledMap(mapRef, styleLoadedRef, styleRevision);
-    if (map) {
-      const iconsVisible = shouldShowCategoryIcons(map.getZoom(), selectedRegionLevel);
-      setCategoryIconVisibility(map, iconsVisible);
-      map.getContainer().dataset.iconVisibility = iconsVisible ? "visible" : "hidden";
-    }
-  }, [selectedRegionLevel, styleRevision]);
-
-  useEffect(() => {
-    const map = styledMap(mapRef, styleLoadedRef, styleRevision);
-    if (map) {
-      setPlaceHighlights(map, selectedPlaceId, highlightedPlaceIds);
-    }
-  }, [selectedPlaceId, highlightedPlaceIds, styleRevision]);
-
-  useEffect(() => {
-    const map = styledMap(mapRef, styleLoadedRef, styleRevision);
-    if (map) {
-      setFocusedCity(map, focusedCity);
-    }
-  }, [focusedCity, styleRevision]);
-
-  useEffect(() => {
-    const map = styledMap(mapRef, styleLoadedRef, styleRevision);
-    if (map) {
-      updateAdmin1Overlay(map, selectedCountryCode, admin1Summaries.length > 0);
-    }
-  }, [selectedCountryCode, admin1Summaries, styleRevision]);
-
-  useEffect(() => {
-    const map = styledMap(mapRef, styleLoadedRef, styleRevision);
-    if (map) {
-      syncRegionStates(map, {
-        countrySummaries,
-        admin1Summaries,
-        selectedCountryCode,
-        selectedRegionLevel,
-        selectedRegionCode,
-      });
-    }
-  }, [
-    countrySummaries,
-    admin1Summaries,
-    selectedCountryCode,
-    selectedRegionLevel,
-    selectedRegionCode,
-    styleRevision,
-  ]);
-
-  const selectionRect = dragBox ? boxRect(dragBox) : null;
-
+export function AtlasMapView(props: AtlasMapViewProps) {
+  const { containerRef, selectionRect } = useAtlasMapInstance(props);
   return (
     <section className="relative h-full w-full" aria-label="MeanderAtlas world globe">
       <div ref={containerRef} data-testid="atlas-map-canvas" className="h-full w-full" />

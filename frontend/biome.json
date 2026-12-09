@@ -70,33 +70,6 @@
           }
         }
       }
-    },
-    {
-      "includes": [
-        "src/App.tsx",
-        "src/features/atlas/AtlasMapView.tsx",
-        "src/features/atlas/PlaceDetailCard.tsx",
-        "src/features/atlas/viewState.ts"
-      ],
-      "linter": {
-        "rules": {
-          "complexity": {
-            "noExcessiveCognitiveComplexity": {
-              "level": "error",
-              "options": {
-                "maxAllowedComplexity": 22
-              }
-            },
-            "noExcessiveLinesPerFunction": {
-              "level": "error",
-              "options": {
-                "maxLines": 240,
-                "skipBlankLines": true
-              }
-            }
-          }
-        }
-      }
     }
   ]
 }

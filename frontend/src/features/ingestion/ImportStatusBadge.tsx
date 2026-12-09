@@ -1,4 +1,5 @@
 import { CheckCircle2, FolderSync, Loader2, Sparkles } from "lucide-react";
+import { Fragment } from "react";
 import type { ImportStatusView } from "../../api/client";
 
 interface ImportStatusBadgeProps {
@@ -13,6 +14,42 @@ function Count({ value }: { value: number }) {
   return <strong className="text-atlas-ink">{value}</strong>;
 }
 
+interface EnrichmentLineState {
+  enrichmentRunning: boolean;
+  remainingCount: number;
+  mappedCount: number;
+}
+
+const ENRICHMENT_STATUS_LINES: readonly {
+  when: (state: EnrichmentLineState) => boolean;
+  icon: typeof Loader2;
+  iconClass: string;
+  textClass: string;
+  label: (state: EnrichmentLineState) => string;
+}[] = [
+  {
+    when: (state) => state.enrichmentRunning,
+    icon: Loader2,
+    iconClass: "h-3 w-3 animate-spin",
+    textClass: "font-medium text-atlas-accent",
+    label: (state) => `Enrichment in progress · ${state.remainingCount} left`,
+  },
+  {
+    when: (state) => state.remainingCount > 0,
+    icon: Sparkles,
+    iconClass: "h-3 w-3",
+    textClass: "text-atlas-muted",
+    label: (state) => `Enrichment queued · ${state.remainingCount} left`,
+  },
+  {
+    when: (state) => state.mappedCount > 0,
+    icon: CheckCircle2,
+    iconClass: "h-3 w-3 text-atlas-accent",
+    textClass: "text-atlas-muted",
+    label: (state) => `All ${state.mappedCount.toLocaleString("en-US")} places up to date`,
+  },
+];
+
 function EnrichmentStatusLine({
   mappedCount,
   enrichmentRunning,
@@ -22,85 +59,47 @@ function EnrichmentStatusLine({
   enrichmentRunning: boolean;
   remainingCount: number;
 }) {
-  if (enrichmentRunning) {
-    return (
-      <p
-        data-testid="enrichment-status-indicator"
-        title={ENRICHMENT_TOOLTIP}
-        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-atlas-accent tabular-nums"
-      >
-        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-        Enrichment in progress · {remainingCount} left
-      </p>
-    );
+  const state = { enrichmentRunning, remainingCount, mappedCount };
+  const active = ENRICHMENT_STATUS_LINES.find((entry) => entry.when(state));
+  if (!active) {
+    return null;
   }
-  if (remainingCount > 0) {
-    return (
-      <p
-        data-testid="enrichment-status-indicator"
-        title={ENRICHMENT_TOOLTIP}
-        className="inline-flex items-center gap-1.5 text-[12px] text-atlas-muted tabular-nums"
-      >
-        <Sparkles className="h-3 w-3" aria-hidden="true" />
-        Enrichment queued · {remainingCount} left
-      </p>
-    );
-  }
-  if (mappedCount > 0) {
-    return (
-      <p
-        data-testid="enrichment-status-indicator"
-        title={ENRICHMENT_TOOLTIP}
-        className="inline-flex items-center gap-1.5 text-[12px] text-atlas-muted tabular-nums"
-      >
-        <CheckCircle2 className="h-3 w-3 text-atlas-accent" aria-hidden="true" />
-        All {mappedCount.toLocaleString("en-US")} places up to date
-      </p>
-    );
-  }
-  return null;
+  const Icon = active.icon;
+  return (
+    <p
+      data-testid="enrichment-status-indicator"
+      title={ENRICHMENT_TOOLTIP}
+      className={`inline-flex items-center gap-1.5 text-[12px] ${active.textClass} tabular-nums`}
+    >
+      <Icon className={active.iconClass} aria-hidden="true" />
+      {active.label(state)}
+    </p>
+  );
 }
 
-function EnrichmentSummaryLine({
-  enrichedPlaceCount,
-  approximatePlaceCount,
-  failedOrUnresolvableCount,
-  retryableFailureCount,
-}: {
-  enrichedPlaceCount: number;
-  approximatePlaceCount: number;
-  failedOrUnresolvableCount: number;
-  retryableFailureCount: number;
-}) {
-  if (
-    enrichedPlaceCount === 0 &&
-    approximatePlaceCount === 0 &&
-    failedOrUnresolvableCount === 0 &&
-    retryableFailureCount === 0
-  ) {
+const ENRICHMENT_SUMMARY_PARTS: readonly {
+  count: (status: ImportStatusView) => number;
+  label: string;
+}[] = [
+  { count: (status) => status.approximatePlaceCount, label: "approximate" },
+  { count: (status) => status.failedOrUnresolvableCount, label: "skipped" },
+  { count: (status) => status.retryableFailureCount, label: "retry queued" },
+];
+
+function EnrichmentSummaryLine({ status }: { status: ImportStatusView }) {
+  const parts = ENRICHMENT_SUMMARY_PARTS.filter((part) => part.count(status) > 0);
+  if (status.enrichedPlaceCount === 0 && parts.length === 0) {
     return null;
   }
   return (
     <p data-testid="enrichment-progress-summary" className="text-[12px] tabular-nums">
-      <Count value={enrichedPlaceCount} /> enriched
-      {approximatePlaceCount > 0 && (
-        <>
+      <Count value={status.enrichedPlaceCount} /> enriched
+      {parts.map((part) => (
+        <Fragment key={part.label}>
           {" · "}
-          <Count value={approximatePlaceCount} /> approximate
-        </>
-      )}
-      {failedOrUnresolvableCount > 0 && (
-        <>
-          {" · "}
-          <Count value={failedOrUnresolvableCount} /> skipped
-        </>
-      )}
-      {retryableFailureCount > 0 && (
-        <>
-          {" · "}
-          <Count value={retryableFailureCount} /> retry queued
-        </>
-      )}
+          <Count value={part.count(status)} /> {part.label}
+        </Fragment>
+      ))}
     </p>
   );
 }
@@ -131,10 +130,10 @@ export function ImportStatusBadge({ mappedCount, status }: ImportStatusBadgeProp
       <p className="tabular-nums">
         <Count value={mappedCount} /> mapped
         {pendingCoordCount > 0 && (
-          <>
+          <Fragment>
             {" · "}
             <Count value={pendingCoordCount} /> awaiting coordinates
-          </>
+          </Fragment>
         )}
       </p>
 
@@ -144,14 +143,7 @@ export function ImportStatusBadge({ mappedCount, status }: ImportStatusBadgeProp
         remainingCount={remainingCount}
       />
 
-      {status && (
-        <EnrichmentSummaryLine
-          enrichedPlaceCount={status.enrichedPlaceCount}
-          approximatePlaceCount={status.approximatePlaceCount}
-          failedOrUnresolvableCount={status.failedOrUnresolvableCount}
-          retryableFailureCount={status.retryableFailureCount}
-        />
-      )}
+      {status && <EnrichmentSummaryLine status={status} />}
 
       {accounts.length >= 2 && <p>Accounts: {accounts.join(" · ")}</p>}
     </div>

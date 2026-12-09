@@ -2,12 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AtlasHealthPill } from "./AtlasHealthPill";
-import {
-  defaultAtlasViewState,
-  isPlaceInViewport,
-  readAtlasViewState,
-  writeAtlasViewState,
-} from "./viewState";
+import { isPlaceInViewport } from "./mapGeometry";
+import { defaultAtlasViewState, readAtlasViewState, writeAtlasViewState } from "./viewState";
 
 const UP_HEALTH = { status: "UP", database: "postgresql", postgisVersion: "3.5.3" };
 

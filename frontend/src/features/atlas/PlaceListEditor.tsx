@@ -1,12 +1,6 @@
 import { X } from "lucide-react";
-import { useState } from "react";
 import type { AtlasPlaceView, ListFacetView, PlaceListEntryRequest } from "../../api/client";
-import {
-  CREATE_NEW_LIST_SENTINEL,
-  ListTargetSelect,
-  resolveSelectedListTarget,
-  useEditableLists,
-} from "./ListAssignActionBar";
+import { ListTargetNewNameInput, ListTargetPicker, useListTargetPicker } from "./ListTargetPicker";
 
 interface PlaceListEditorProps {
   place: AtlasPlaceView;
@@ -23,23 +17,20 @@ function toEntry(membership: AtlasPlaceView["memberships"][number]): PlaceListEn
 }
 
 export function PlaceListEditor({ place, lists, isMutating, onUpdateLists }: PlaceListEditorProps) {
-  const { editableLists } = useEditableLists(lists);
-  const [selectedOption, setSelectedOption] = useState(CREATE_NEW_LIST_SENTINEL);
-  const [newListName, setNewListName] = useState("");
-
-  const creatingNew = selectedOption === CREATE_NEW_LIST_SENTINEL;
-  const target = resolveSelectedListTarget(selectedOption, newListName);
-  const canApply = !isMutating && target.listName.length > 0;
+  const picker = useListTargetPicker(lists, "+ New list...");
+  const canApply = !isMutating && picker.target.listName.length > 0;
   const currentEditable = place.memberships.filter((m) => m.listKind !== "REVIEW");
 
   const applyTarget = (replaceAll: boolean) => {
     if (!canApply) {
       return;
     }
-    const nextLists = replaceAll ? [target] : [...currentEditable.map(toEntry), target];
+    const nextLists = replaceAll
+      ? [picker.target]
+      : [...currentEditable.map(toEntry), picker.target];
     onUpdateLists(place, nextLists);
-    if (creatingNew) {
-      setNewListName("");
+    if (picker.creatingNew) {
+      picker.resetNewName();
     }
   };
 
@@ -77,15 +68,13 @@ export function PlaceListEditor({ place, lists, isMutating, onUpdateLists }: Pla
 
       <div className="mt-2 space-y-1.5 text-[12px]">
         <div className="flex items-center gap-1.5">
-          <ListTargetSelect
-            editableLists={editableLists}
-            value={selectedOption}
+          <ListTargetPicker
+            picker={picker}
             disabled={isMutating}
+            createLabel="+ New list..."
             testId="place-list-select"
             ariaLabel="Choose list for place"
-            createLabel="+ New list..."
             className="h-7 min-w-0 flex-1 cursor-pointer rounded-full border border-atlas-border bg-white/80 px-2.5 text-[12px] text-atlas-ink outline-none focus:border-atlas-accent"
-            onChange={setSelectedOption}
           />
           <button
             type="button"
@@ -107,15 +96,13 @@ export function PlaceListEditor({ place, lists, isMutating, onUpdateLists }: Pla
           </button>
         </div>
 
-        {creatingNew && (
-          <input
-            type="text"
-            data-testid="place-list-new-name"
-            aria-label="New list name for place"
-            placeholder="New list name..."
+        {picker.creatingNew && (
+          <ListTargetNewNameInput
+            picker={picker}
             disabled={isMutating}
-            value={newListName}
-            onChange={(event) => setNewListName(event.target.value)}
+            testId="place-list-new-name"
+            ariaLabel="New list name for place"
+            placeholder="New list name..."
             className="h-7 w-full rounded-full border border-atlas-border bg-white/80 px-2.5 text-[12px] text-atlas-ink outline-none focus:border-atlas-accent"
           />
         )}

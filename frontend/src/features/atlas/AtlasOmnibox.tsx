@@ -1,7 +1,7 @@
 import { Building2, Compass, Globe2, Loader2, Map as MapIcon, MapPin, X } from "lucide-react";
 import { type KeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { SearchKind, SearchResultView } from "../../api/client";
-import { MIN_OMNIBOX_QUERY_LENGTH, omniboxResultGroups, useUnifiedSearch } from "./useAtlasQueries";
+import { MIN_OMNIBOX_QUERY_LENGTH, useUnifiedSearch } from "./useAtlasQueries";
 import { usePopoverDismiss } from "./usePopoverDismiss";
 
 const OMNIBOX_DEBOUNCE_MS = 200;
@@ -45,6 +45,14 @@ function isEditableElement(target: EventTarget | null): boolean {
   }
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+
+export function omniboxResultGroups(results: readonly SearchResultView[]) {
+  const kinds = [...new Set(results.map((result) => result.kind))];
+  return kinds.map((kind) => ({
+    kind,
+    entries: results.filter((result) => result.kind === kind),
+  }));
 }
 
 function buildDisplayGroups(
@@ -227,18 +235,26 @@ export function AtlasOmnibox({ onSelectResult }: AtlasOmniboxProps) {
   usePopoverDismiss(showResults, containerRef, setOpen);
   useSlashFocusShortcut(inputRef);
 
-  const selectResult = (result: SearchResultView) => {
-    setOpen(false);
+  const resetQueryState = () => {
     setQuery("");
+    setOpen(false);
     setExpandedKinds(new Set());
+  };
+
+  const openResultsHint = () => {
+    if (trimmedQuery.length >= MIN_OMNIBOX_QUERY_LENGTH) {
+      setOpen(true);
+    }
+  };
+
+  const selectResult = (result: SearchResultView) => {
+    resetQueryState();
     onSelectResult(result);
   };
 
   const clearQuery = () => {
-    setQuery("");
-    setOpen(false);
+    resetQueryState();
     setActiveIndex(0);
-    setExpandedKinds(new Set());
     inputRef.current?.focus();
   };
 
@@ -288,16 +304,8 @@ export function AtlasOmnibox({ onSelectResult }: AtlasOmniboxProps) {
           }
           placeholder="Jump to any place, city, region, or country…"
           value={query}
-          onFocus={() => {
-            if (trimmedQuery.length >= MIN_OMNIBOX_QUERY_LENGTH) {
-              setOpen(true);
-            }
-          }}
-          onClick={() => {
-            if (trimmedQuery.length >= MIN_OMNIBOX_QUERY_LENGTH) {
-              setOpen(true);
-            }
-          }}
+          onFocus={openResultsHint}
+          onClick={openResultsHint}
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);

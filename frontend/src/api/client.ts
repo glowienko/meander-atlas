@@ -58,10 +58,14 @@ function unwrapResponse<T>(
   result: { data?: T; error?: unknown; response: Response },
   label: string,
 ): T {
-  if (result.error || !result.response.ok || result.data === undefined) {
+  if (
+    result.error ||
+    !result.response.ok ||
+    (result.data === undefined && result.response.status !== 204)
+  ) {
     throw new Error(`${label} failed with status ${result.response.status}`);
   }
-  return result.data;
+  return result.data as T;
 }
 
 export async function fetchAtlasHealth(): Promise<AtlasHealthView> {
@@ -198,12 +202,12 @@ export async function putPlaceLists(
 }
 
 export async function deletePlace(placeId: string): Promise<void> {
-  const result = await apiClient.DELETE("/api/v1/atlas/places/{id}", {
-    params: { path: { id: placeId } },
-  });
-  if (result.error || !result.response.ok) {
-    throw new Error(`Delete place failed with status ${result.response.status}`);
-  }
+  unwrapResponse<void>(
+    await apiClient.DELETE("/api/v1/atlas/places/{id}", {
+      params: { path: { id: placeId } },
+    }),
+    "Delete place",
+  );
 }
 
 export async function postMergeList(request: MergeListRequest): Promise<MergeListResultView> {
@@ -254,18 +258,16 @@ async function sendInChunks<T, R>(
   send: (chunk: T[]) => Promise<R>,
   rollback: (applied: readonly R[]) => Promise<unknown> = async () => undefined,
 ): Promise<R[]> {
-  const sendRemaining = async (chunks: T[][], applied: R[]): Promise<R[]> => {
-    const [chunk, ...rest] = chunks;
-    if (!chunk) {
-      return applied;
-    }
-    const result = await send(chunk).catch(async (error: unknown) => {
+  const applied: R[] = [];
+  for (const chunk of chunkItems(items)) {
+    try {
+      applied.push(await send(chunk));
+    } catch (error) {
       await rollback(applied).catch(() => undefined);
       throw error;
-    });
-    return sendRemaining(rest, [...applied, result]);
-  };
-  return sendRemaining(chunkItems(items), []);
+    }
+  }
+  return applied;
 }
 
 function sum(values: readonly number[]): number {

@@ -7,6 +7,7 @@ import type {
   MergeListRequest,
 } from "../../api/client";
 import { fallbackListColor, LIST_COLORS } from "./atlasPalette";
+import { ListTargetNewNameInput, ListTargetPicker, useListTargetPicker } from "./ListTargetPicker";
 import { usePopoverDismiss } from "./usePopoverDismiss";
 
 interface ListPreferencesPanelProps {
@@ -35,10 +36,9 @@ function ListMergeForm({
   onSubmit: (request: MergeListRequest) => void;
   onCancel: () => void;
 }) {
-  const [selectedTarget, setSelectedTarget] = useState(otherLists[0]?.listName ?? "");
-  const [customTarget, setCustomTarget] = useState("");
-  const targetListName = (customTarget.trim() || selectedTarget).trim();
-  const canSubmit = targetListName.length > 0 && targetListName !== sourceListName && !isSaving;
+  const picker = useListTargetPicker(otherLists, undefined, false);
+  const canSubmit =
+    picker.target.listName.length > 0 && picker.target.listName !== sourceListName && !isSaving;
 
   return (
     <div
@@ -47,33 +47,22 @@ function ListMergeForm({
     >
       <p className="font-medium text-atlas-ink">Move all places from “{sourceListName}” into:</p>
       {otherLists.length > 0 && (
-        <select
-          data-testid={`preference-merge-select-${sourceListName}`}
-          aria-label={`Target list for ${sourceListName}`}
-          value={selectedTarget}
+        <ListTargetPicker
+          picker={picker}
           disabled={isSaving}
-          onChange={(event) => {
-            setSelectedTarget(event.target.value);
-            setCustomTarget("");
-          }}
+          showCounts={true}
+          testId={`preference-merge-select-${sourceListName}`}
+          ariaLabel={`Target list for ${sourceListName}`}
           className="h-7 w-full rounded-lg border border-atlas-border bg-white px-2 text-[12px] text-atlas-ink outline-none focus:border-atlas-accent"
-        >
-          {otherLists.map((candidate) => (
-            <option key={candidate.listName} value={candidate.listName}>
-              {candidate.listName} ({candidate.placeCount})
-            </option>
-          ))}
-        </select>
+        />
       )}
-      <input
-        type="text"
-        data-testid={`preference-merge-new-${sourceListName}`}
-        aria-label={`New target list name for ${sourceListName}`}
+      <ListTargetNewNameInput
+        picker={picker}
+        disabled={isSaving}
+        testId={`preference-merge-new-${sourceListName}`}
+        ariaLabel={`New target list name for ${sourceListName}`}
         placeholder="Or type a new list name to rename…"
         maxLength={120}
-        disabled={isSaving}
-        value={customTarget}
-        onChange={(event) => setCustomTarget(event.target.value)}
         className="h-7 w-full rounded-lg border border-atlas-border bg-white px-2 text-[12px] text-atlas-ink outline-none focus:border-atlas-accent"
       />
       <div className="flex items-center justify-end gap-1.5">
@@ -84,7 +73,7 @@ function ListMergeForm({
           type="button"
           data-testid={`preference-merge-submit-${sourceListName}`}
           disabled={!canSubmit}
-          onClick={() => onSubmit({ sourceListName, targetListName })}
+          onClick={() => onSubmit({ sourceListName, targetListName: picker.target.listName })}
           className="atlas-pill-solid h-6 px-2.5 text-[11px]"
         >
           Move & merge

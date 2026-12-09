@@ -3,8 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SearchResultView } from "../../api/client";
 import * as client from "../../api/client";
-import { AtlasOmnibox } from "./AtlasOmnibox";
-import { omniboxResultGroups } from "./useAtlasQueries";
+import { AtlasOmnibox, omniboxResultGroups } from "./AtlasOmnibox";
 
 const CITY_RESULT: SearchResultView = {
   kind: "CITY",

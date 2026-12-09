@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatEarthLandPercent } from "./earthLandStats";
+import { formatEarthLandPercent } from "./TravelStatsPanel";
 
 describe("formatEarthLandPercent", () => {
   it("rounds to two decimals with a stable percent suffix", () => {
