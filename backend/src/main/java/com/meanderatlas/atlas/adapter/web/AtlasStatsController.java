@@ -1,6 +1,5 @@
 package com.meanderatlas.atlas.adapter.web;
 
-import com.meanderatlas.atlas.AtlasStatsView;
 import com.meanderatlas.atlas.application.GetAtlasStats;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +18,6 @@ class AtlasStatsController {
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     AtlasStatsView stats() {
-        return getAtlasStats.execute();
+        return AtlasWebMapper.toStatsView(getAtlasStats.execute());
     }
 }

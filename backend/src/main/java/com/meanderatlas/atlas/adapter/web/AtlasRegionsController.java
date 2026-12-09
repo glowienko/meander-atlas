@@ -1,10 +1,7 @@
 package com.meanderatlas.atlas.adapter.web;
 
-import com.meanderatlas.atlas.RegionDossierView;
-import com.meanderatlas.atlas.RegionFilterQuery;
-import com.meanderatlas.atlas.RegionScope;
-import com.meanderatlas.atlas.RegionSummaryView;
 import com.meanderatlas.atlas.application.QueryAtlasRegions;
+import com.meanderatlas.atlas.domain.stats.RegionSummaryFilter;
 import com.meanderatlas.shared.DerivedRole;
 import com.meanderatlas.shared.PlaceCategory;
 import java.util.List;
@@ -35,18 +32,25 @@ class AtlasRegionsController {
             @RequestParam(name = "category", required = false)
                     @Nullable List<PlaceCategory> categories,
             @RequestParam(name = "list", required = false) @Nullable List<String> lists) {
-        return queryAtlasRegions.summaries(
-                level,
-                countryCode,
+        RegionFilterQuery query =
                 new RegionFilterQuery(
                         q,
                         derivedRole,
                         categories == null ? List.of() : categories,
-                        lists == null ? List.of() : lists));
+                        lists == null ? List.of() : lists);
+        RegionSummaryFilter filter =
+                new RegionSummaryFilter(
+                        query.q(), query.derivedRole(), query.categories(), query.lists());
+        return queryAtlasRegions
+                .summaries(AtlasWebMapper.toRegionLevel(level), countryCode, filter)
+                .stream()
+                .map(AtlasWebMapper::toRegionSummaryView)
+                .toList();
     }
 
     @GetMapping(value = "/{level}/{code}", produces = MediaType.APPLICATION_JSON_VALUE)
     RegionDossierView regionDossier(@PathVariable RegionScope level, @PathVariable String code) {
-        return queryAtlasRegions.dossier(level, code);
+        return AtlasWebMapper.toRegionDossierView(
+                queryAtlasRegions.dossier(AtlasWebMapper.toRegionLevel(level), code));
     }
 }

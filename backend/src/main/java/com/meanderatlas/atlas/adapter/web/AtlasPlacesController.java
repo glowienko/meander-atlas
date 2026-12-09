@@ -2,14 +2,6 @@ package com.meanderatlas.atlas.adapter.web;
 
 import com.meanderatlas.atlas.AtlasPlaceFilterQuery;
 import com.meanderatlas.atlas.AtlasPlacesResponse;
-import com.meanderatlas.atlas.PlaceCategoryStateView;
-import com.meanderatlas.atlas.PlaceListsStateView;
-import com.meanderatlas.atlas.PlaceNoteStateView;
-import com.meanderatlas.atlas.PlaceVisitStateView;
-import com.meanderatlas.atlas.UpdatePlaceCategoryRequest;
-import com.meanderatlas.atlas.UpdatePlaceListsRequest;
-import com.meanderatlas.atlas.UpdatePlaceNoteRequest;
-import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
 import com.meanderatlas.atlas.application.EditAtlasPlace;
 import com.meanderatlas.atlas.application.ManagePlaceLists;
 import com.meanderatlas.atlas.application.ManagePlaceVisitStates;
@@ -89,7 +81,8 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceVisitStateView updateVisitStatus(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceVisitStatusRequest request) {
-        return managePlaceVisitStates.updateStatus(id, request);
+        return AtlasWebMapper.toPlaceVisitStateView(
+                managePlaceVisitStates.updateStatus(id, request.status()));
     }
 
     @PatchMapping(
@@ -98,7 +91,10 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceCategoryStateView updateCategory(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceCategoryRequest request) {
-        return editAtlasPlace.updateCategory(id, request);
+        EditAtlasPlace.CategoryResult result =
+                editAtlasPlace.updateCategory(id, request.category(), request.subcategory());
+        return new PlaceCategoryStateView(
+                result.placeId(), result.category(), result.subcategory(), result.categorySource());
     }
 
     @PatchMapping(
@@ -107,7 +103,8 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceNoteStateView updateNote(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceNoteRequest request) {
-        return editAtlasPlace.updateNote(id, request);
+        EditAtlasPlace.NoteResult result = editAtlasPlace.updateNote(id, request.personalNote());
+        return new PlaceNoteStateView(result.placeId(), result.personalNote());
     }
 
     @PutMapping(
@@ -116,7 +113,8 @@ class AtlasPlacesController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     PlaceListsStateView updateLists(
             @PathVariable UUID id, @Valid @RequestBody UpdatePlaceListsRequest request) {
-        return managePlaceLists.updateLists(id, request);
+        return AtlasWebMapper.toPlaceListsStateView(
+                managePlaceLists.updateLists(id, AtlasWebMapper.toListEntries(request)));
     }
 
     @DeleteMapping("/{id}")

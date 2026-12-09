@@ -1,6 +1,5 @@
 package com.meanderatlas.atlas.application;
 
-import com.meanderatlas.atlas.AtlasHealthView;
 import com.meanderatlas.atlas.domain.AtlasHealthRepository;
 import org.springframework.stereotype.Service;
 
@@ -13,8 +12,7 @@ public class GetAtlasHealth {
         this.atlasHealthRepository = atlasHealthRepository;
     }
 
-    public AtlasHealthView execute() {
-        String postgisVersion = atlasHealthRepository.fetchPostgisVersion();
-        return AtlasHealthView.up(postgisVersion);
+    public String execute() {
+        return atlasHealthRepository.fetchPostgisVersion();
     }
 }

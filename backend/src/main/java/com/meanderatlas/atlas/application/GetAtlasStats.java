@@ -1,6 +1,6 @@
 package com.meanderatlas.atlas.application;
 
-import com.meanderatlas.atlas.AtlasStatsView;
+import com.meanderatlas.atlas.domain.stats.AtlasStats;
 import com.meanderatlas.atlas.domain.stats.AtlasStatsRepository;
 import com.meanderatlas.shared.CurrentUserProvider;
 import org.springframework.stereotype.Service;
@@ -19,8 +19,7 @@ public class GetAtlasStats {
     }
 
     @Transactional(readOnly = true)
-    public AtlasStatsView execute() {
-        return AtlasViewMapper.toStatsView(
-                statsRepository.fetchStats(currentUserProvider.currentUserId()));
+    public AtlasStats execute() {
+        return statsRepository.fetchStats(currentUserProvider.currentUserId());
     }
 }

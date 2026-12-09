@@ -1,10 +1,6 @@
 package com.meanderatlas.atlas.application;
 
 import com.meanderatlas.atlas.AtlasPlaceView;
-import com.meanderatlas.atlas.RegionDossierView;
-import com.meanderatlas.atlas.RegionFilterQuery;
-import com.meanderatlas.atlas.RegionScope;
-import com.meanderatlas.atlas.RegionSummaryView;
 import com.meanderatlas.atlas.domain.RegionCodeNormalizer;
 import com.meanderatlas.atlas.domain.RegionLevel;
 import com.meanderatlas.atlas.domain.boundaries.RegionBoundaryRepository;
@@ -45,25 +41,20 @@ public class QueryAtlasRegions {
     }
 
     @Transactional(readOnly = true)
-    public List<RegionSummaryView> summaries(
-            RegionScope scope, @Nullable String countryCode, RegionFilterQuery query) {
-        Objects.requireNonNull(scope, "scope must not be null");
-        Objects.requireNonNull(query, "query must not be null");
-        RegionSummaryFilter filter = AtlasViewMapper.toRegionSummaryFilter(query);
-        return statsRepository
-                .findRegionSummaries(
-                        currentUserProvider.currentUserId(),
-                        AtlasViewMapper.toRegionLevel(scope),
-                        RegionCodeNormalizer.normalizeCountryCode(countryCode),
-                        filter)
-                .stream()
-                .map(AtlasViewMapper::toRegionSummaryView)
-                .toList();
+    public List<RegionSummary> summaries(
+            RegionLevel level, @Nullable String countryCode, RegionSummaryFilter filter) {
+        Objects.requireNonNull(level, "level must not be null");
+        Objects.requireNonNull(filter, "filter must not be null");
+        return statsRepository.findRegionSummaries(
+                currentUserProvider.currentUserId(),
+                level,
+                RegionCodeNormalizer.normalizeCountryCode(countryCode),
+                filter);
     }
 
     @Transactional(readOnly = true)
-    public RegionDossierView dossier(RegionScope scope, String code) {
-        Objects.requireNonNull(scope, "scope must not be null");
+    public RegionDossier dossier(RegionLevel level, String code) {
+        Objects.requireNonNull(level, "level must not be null");
         String normalizedCode =
                 RegionCodeNormalizer.normalizeCountryCode(
                         Objects.requireNonNull(code, "code must not be null"));
@@ -71,7 +62,6 @@ public class QueryAtlasRegions {
             throw new IllegalArgumentException("Region code must not be blank");
         }
         UserId userId = currentUserProvider.currentUserId();
-        RegionLevel level = AtlasViewMapper.toRegionLevel(scope);
         RegionSummary summary =
                 statsRepository
                         .findRegionSummary(userId, level, normalizedCode)
@@ -79,32 +69,30 @@ public class QueryAtlasRegions {
                                 new NoSuchElementException(
                                         "Region not found: " + level + " " + normalizedCode));
 
-        List<RegionSummaryView> childRegions =
-                scope == RegionScope.COUNTRY
-                        ? statsRepository
-                                .findRegionSummaries(
-                                        userId,
-                                        RegionLevel.ADMIN1,
-                                        summary.countryCode(),
-                                        RegionSummaryFilter.empty())
-                                .stream()
-                                .map(AtlasViewMapper::toRegionSummaryView)
-                                .toList()
+        List<RegionSummary> childRegions =
+                level == RegionLevel.COUNTRY
+                        ? statsRepository.findRegionSummaries(
+                                userId,
+                                RegionLevel.ADMIN1,
+                                summary.countryCode(),
+                                RegionSummaryFilter.empty())
                         : List.of();
         PlaceQueryFilter placeFilter =
-                scope == RegionScope.COUNTRY
+                level == RegionLevel.COUNTRY
                         ? PlaceQueryFilter.forCountry(summary.countryCode())
                         : PlaceQueryFilter.forAdmin1(summary.id());
         List<AtlasPlaceView> places =
                 placeRepository.findPlaces(userId, placeFilter).stream()
                         .map(AtlasViewMapper::toPlaceView)
                         .toList();
-        return new RegionDossierView(
-                AtlasViewMapper.toRegionSummaryView(summary), childRegions, places);
+        return new RegionDossier(summary, childRegions, places);
     }
 
-    public byte[] mvtTile(RegionScope scope, int z, int x, int y, @Nullable String countryCode) {
-        Objects.requireNonNull(scope, "scope must not be null");
+    public byte[] mvtTile(RegionLevel level, int z, int x, int y, @Nullable String countryCode) {
+        Objects.requireNonNull(level, "level must not be null");
+        if (level == RegionLevel.CITY) {
+            throw new IllegalArgumentException("CITY level is not supported for MVT tiles");
+        }
         if (z < MIN_ZOOM || z > MAX_ZOOM) {
             throw new IllegalArgumentException("Tile zoom z must be between 0 and 14");
         }
@@ -114,11 +102,15 @@ public class QueryAtlasRegions {
                     "Tile x/y out of bounds for zoom " + z + ": " + x + "," + y);
         }
         String normalizedCountryCode = RegionCodeNormalizer.normalizeCountryCode(countryCode);
-        RegionLevel level =
-                switch (scope) {
-                    case COUNTRY -> RegionLevel.COUNTRY;
-                    case ADMIN1 -> RegionLevel.ADMIN1;
-                };
         return regionBoundaryRepository.fetchRegionMvtTile(level, z, x, y, normalizedCountryCode);
+    }
+
+    public record RegionDossier(
+            RegionSummary region, List<RegionSummary> childRegions, List<AtlasPlaceView> places) {
+
+        public RegionDossier {
+            childRegions = List.copyOf(childRegions);
+            places = List.copyOf(places);
+        }
     }
 }

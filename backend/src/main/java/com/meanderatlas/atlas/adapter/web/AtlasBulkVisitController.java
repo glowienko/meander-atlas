@@ -1,9 +1,5 @@
 package com.meanderatlas.atlas.adapter.web;
 
-import com.meanderatlas.atlas.BulkVisitStatusRequest;
-import com.meanderatlas.atlas.BulkVisitStatusResultView;
-import com.meanderatlas.atlas.RestoreVisitStatesRequest;
-import com.meanderatlas.atlas.RestoreVisitStatesResultView;
 import com.meanderatlas.atlas.application.ManagePlaceVisitStates;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -29,7 +25,9 @@ class AtlasBulkVisitController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     BulkVisitStatusResultView bulkUpdateVisitStatus(
             @Valid @RequestBody BulkVisitStatusRequest request) {
-        return managePlaceVisitStates.bulkUpdateStatus(request);
+        return AtlasWebMapper.toBulkVisitStatusResultView(
+                managePlaceVisitStates.bulkUpdateStatus(
+                        request.placeIds(), request.targetStatus()));
     }
 
     @PostMapping(
@@ -38,6 +36,8 @@ class AtlasBulkVisitController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     RestoreVisitStatesResultView restoreVisitStates(
             @Valid @RequestBody RestoreVisitStatesRequest request) {
-        return managePlaceVisitStates.restore(request);
+        int restoredCount =
+                managePlaceVisitStates.restore(AtlasWebMapper.toVisitSnapshots(request));
+        return new RestoreVisitStatesResultView(restoredCount);
     }
 }

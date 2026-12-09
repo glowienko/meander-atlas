@@ -3,7 +3,6 @@ package com.meanderatlas.atlas.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.meanderatlas.atlas.RegionScope;
 import com.meanderatlas.atlas.domain.RegionLevel;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryFeature;
 import com.meanderatlas.atlas.domain.boundaries.RegionBoundaryRepository;
@@ -32,28 +31,30 @@ class QueryAtlasRegionsTileTest {
                         repo,
                         () -> USER_ID);
 
-        byte[] world = useCase.mvtTile(RegionScope.COUNTRY, 0, 0, 0, "   ");
+        byte[] world = useCase.mvtTile(RegionLevel.COUNTRY, 0, 0, 0, "   ");
         assertThat(world).containsExactly(1, 2);
         assertThat(repo.lastLevel).isEqualTo(RegionLevel.COUNTRY);
         assertThat(repo.lastCountryCode).isNull();
 
-        useCase.mvtTile(RegionScope.ADMIN1, 4, 8, 5, " fr ");
+        useCase.mvtTile(RegionLevel.ADMIN1, 4, 8, 5, " fr ");
         assertThat(repo.lastLevel).isEqualTo(RegionLevel.ADMIN1);
         assertThat(repo.lastCountryCode).isEqualTo("FR");
 
-        useCase.mvtTile(RegionScope.ADMIN1, 14, 16383, 16383, null);
+        useCase.mvtTile(RegionLevel.ADMIN1, 14, 16383, 16383, null);
         assertThat(repo.lastZ).isEqualTo(14);
         assertThat(repo.lastCountryCode).isNull();
 
-        assertThatThrownBy(() -> useCase.mvtTile(RegionScope.COUNTRY, -1, 0, 0, null))
+        assertThatThrownBy(() -> useCase.mvtTile(RegionLevel.COUNTRY, -1, 0, 0, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> useCase.mvtTile(RegionScope.COUNTRY, 15, 0, 0, null))
+        assertThatThrownBy(() -> useCase.mvtTile(RegionLevel.COUNTRY, 15, 0, 0, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> useCase.mvtTile(RegionScope.COUNTRY, 0, 1, 0, null))
+        assertThatThrownBy(() -> useCase.mvtTile(RegionLevel.COUNTRY, 0, 1, 0, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> useCase.mvtTile(RegionScope.COUNTRY, 1, -1, 0, null))
+        assertThatThrownBy(() -> useCase.mvtTile(RegionLevel.COUNTRY, 1, -1, 0, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> useCase.mvtTile(RegionScope.COUNTRY, 1, 0, 2, null))
+        assertThatThrownBy(() -> useCase.mvtTile(RegionLevel.COUNTRY, 1, 0, 2, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> useCase.mvtTile(RegionLevel.CITY, 0, 0, 0, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

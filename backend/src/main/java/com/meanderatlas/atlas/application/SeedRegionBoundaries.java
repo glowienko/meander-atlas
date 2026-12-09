@@ -1,6 +1,5 @@
 package com.meanderatlas.atlas.application;
 
-import com.meanderatlas.atlas.BoundarySeedResultView;
 import com.meanderatlas.atlas.domain.RegionLevel;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryFeature;
 import com.meanderatlas.atlas.domain.boundaries.NaturalEarthGeoJsonParser;
@@ -37,12 +36,12 @@ public class SeedRegionBoundaries {
         this.transactionOperations = transactionOperations;
     }
 
-    public BoundarySeedResultView execute(boolean force) {
+    public Result execute(boolean force) {
         long existingCountries = regionBoundaryRepository.countByLevel(RegionLevel.COUNTRY);
         long existingAdmin1 = regionBoundaryRepository.countByLevel(RegionLevel.ADMIN1);
         if (!force && existingCountries > 0 && existingAdmin1 > 0) {
             int tagged = assignRegionsInTransaction();
-            return new BoundarySeedResultView(0, 0, tagged, true);
+            return new Result(0, 0, tagged, true);
         }
 
         Path countriesPath = boundariesDir.resolve(COUNTRIES_FILE);
@@ -50,7 +49,7 @@ public class SeedRegionBoundaries {
         boolean hasCountriesFile = Files.isRegularFile(countriesPath);
         boolean hasAdmin1File = Files.isRegularFile(admin1Path);
         if (!hasCountriesFile && !hasAdmin1File) {
-            return new BoundarySeedResultView(0, 0, 0, true);
+            return new Result(0, 0, 0, true);
         }
 
         int countriesUpserted =
@@ -68,7 +67,7 @@ public class SeedRegionBoundaries {
                                 NaturalEarthGeoJsonParser::parseAdmin1)
                         : 0;
         int placesTagged = assignRegionsInTransaction();
-        return new BoundarySeedResultView(
+        return new Result(
                 countriesUpserted,
                 admin1Upserted,
                 placesTagged,
@@ -96,6 +95,9 @@ public class SeedRegionBoundaries {
                         _ -> regionBoundaryRepository.assignRegionsToUntaggedPlaces()),
                 0);
     }
+
+    public record Result(
+            int countriesUpserted, int admin1Upserted, int placesTagged, boolean skipped) {}
 
     @FunctionalInterface
     private interface BoundaryParser {

@@ -1,6 +1,5 @@
 package com.meanderatlas.atlas.adapter.web;
 
-import com.meanderatlas.atlas.UnifiedSearchResponse;
 import com.meanderatlas.atlas.application.SearchAtlas;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
@@ -23,6 +22,6 @@ class AtlasSearchController {
     UnifiedSearchResponse search(
             @RequestParam(required = false) @Nullable String q,
             @RequestParam(defaultValue = "20") int limit) {
-        return searchAtlas.execute(q, limit);
+        return AtlasWebMapper.toSearchResponse(searchAtlas.execute(q, limit));
     }
 }

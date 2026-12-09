@@ -3,13 +3,9 @@ package com.meanderatlas.atlas.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.meanderatlas.atlas.BulkVisitStatusRequest;
-import com.meanderatlas.atlas.BulkVisitStatusResultView;
-import com.meanderatlas.atlas.PlaceVisitStateView;
-import com.meanderatlas.atlas.RestoreVisitStatesRequest;
-import com.meanderatlas.atlas.RestoreVisitStatesResultView;
-import com.meanderatlas.atlas.UpdatePlaceVisitStatusRequest;
-import com.meanderatlas.atlas.VisitStateSnapshotView;
+import com.meanderatlas.atlas.application.ManagePlaceVisitStates.BulkUpdateResult;
+import com.meanderatlas.atlas.application.ManagePlaceVisitStates.SingleUpdateResult;
+import com.meanderatlas.atlas.application.ManagePlaceVisitStates.VisitSnapshot;
 import com.meanderatlas.atlas.domain.PlaceVisitState;
 import com.meanderatlas.atlas.domain.places.PlaceQueryFilter;
 import com.meanderatlas.atlas.domain.places.PlaceRepository;
@@ -65,10 +61,9 @@ class ManagePlaceVisitStatesTest {
         ManagePlaceVisitStates useCase =
                 new ManagePlaceVisitStates(repo, repo, userProvider, Clock.systemUTC());
 
-        BulkVisitStatusResultView updated =
+        BulkUpdateResult updated =
                 useCase.bulkUpdateStatus(
-                        new BulkVisitStatusRequest(
-                                List.of(unvisitedPlaceId, timelinePlaceId), VisitStatus.VISITED));
+                        List.of(unvisitedPlaceId, timelinePlaceId), VisitStatus.VISITED);
 
         assertThat(updated.updatedCount()).isEqualTo(2);
         assertThat(updated.previousStates()).hasSize(2);
@@ -77,10 +72,20 @@ class ManagePlaceVisitStatesTest {
         assertThat(repo.stateOf(timelinePlaceId).source()).isEqualTo(VisitSource.MANUAL_BULK);
         assertThat(repo.stateOf(timelinePlaceId).visitCount()).isEqualTo(2);
 
-        RestoreVisitStatesResultView restored =
-                useCase.restore(new RestoreVisitStatesRequest(updated.previousStates()));
+        List<VisitSnapshot> snapshots =
+                updated.previousStates().stream()
+                        .map(state ->
+                                new VisitSnapshot(
+                                        state.placeId().value(),
+                                        state.status(),
+                                        state.source(),
+                                        state.visitCount(),
+                                        state.firstVisitedAt(),
+                                        state.lastVisitedAt()))
+                        .toList();
+        int restoredCount = useCase.restore(snapshots);
 
-        assertThat(restored.restoredCount()).isEqualTo(2);
+        assertThat(restoredCount).isEqualTo(2);
         PlaceVisitState restoredUnvisited = repo.stateOf(unvisitedPlaceId);
         assertThat(restoredUnvisited.status()).isEqualTo(VisitStatus.UNVISITED);
         assertThat(restoredUnvisited.source()).isNull();
@@ -105,54 +110,40 @@ class ManagePlaceVisitStatesTest {
         ManagePlaceVisitStates useCase =
                 new ManagePlaceVisitStates(repo, repo, userProvider, Clock.systemUTC());
 
-        assertThatThrownBy(() ->
-                        useCase.updateStatus(
-                                missingId, new UpdatePlaceVisitStatusRequest(VisitStatus.VISITED)))
+        assertThatThrownBy(() -> useCase.updateStatus(missingId, VisitStatus.VISITED))
                 .isInstanceOf(NoSuchElementException.class);
 
         assertThatThrownBy(() ->
-                        useCase.bulkUpdateStatus(
-                                new BulkVisitStatusRequest(
-                                        List.of(ownedId, missingId), VisitStatus.VISITED)))
+                        useCase.bulkUpdateStatus(List.of(ownedId, missingId), VisitStatus.VISITED))
                 .isInstanceOf(NoSuchElementException.class);
 
-        VisitStateSnapshotView snapshotA =
-                new VisitStateSnapshotView(ownedId, VisitStatus.UNVISITED, null, 0, null, null);
-        VisitStateSnapshotView missingSnapshot =
-                new VisitStateSnapshotView(missingId, VisitStatus.UNVISITED, null, 0, null, null);
-        assertThatThrownBy(() ->
-                        useCase.restore(
-                                new RestoreVisitStatesRequest(List.of(snapshotA, snapshotA))))
+        VisitSnapshot snapshotA =
+                new VisitSnapshot(ownedId, VisitStatus.UNVISITED, null, 0, null, null);
+        VisitSnapshot missingSnapshot =
+                new VisitSnapshot(missingId, VisitStatus.UNVISITED, null, 0, null, null);
+        assertThatThrownBy(() -> useCase.restore(List.of(snapshotA, snapshotA)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() ->
-                        useCase.restore(new RestoreVisitStatesRequest(List.of(missingSnapshot))))
+        assertThatThrownBy(() -> useCase.restore(List.of(missingSnapshot)))
                 .isInstanceOf(NoSuchElementException.class);
 
-        PlaceVisitStateView view =
-                useCase.updateStatus(
-                        ownedId, new UpdatePlaceVisitStatusRequest(VisitStatus.VISITED));
-        assertThat(view.status()).isEqualTo(VisitStatus.VISITED);
-        assertThat(view.source()).isEqualTo(VisitSource.MANUAL_SINGLE);
-        assertThat(view.previousState().status()).isEqualTo(VisitStatus.UNVISITED);
+        SingleUpdateResult view = useCase.updateStatus(ownedId, VisitStatus.VISITED);
+        assertThat(view.current().status()).isEqualTo(VisitStatus.VISITED);
+        assertThat(view.current().source()).isEqualTo(VisitSource.MANUAL_SINGLE);
+        assertThat(view.previous().status()).isEqualTo(VisitStatus.UNVISITED);
 
         int upsertsBeforeNoOp = repo.upsertCallCount;
-        BulkVisitStatusResultView noOp =
-                useCase.bulkUpdateStatus(
-                        new BulkVisitStatusRequest(List.of(ownedId), VisitStatus.NEEDS_TRIAGE));
+        BulkUpdateResult noOp =
+                useCase.bulkUpdateStatus(List.of(ownedId), VisitStatus.NEEDS_TRIAGE);
         assertThat(noOp.updatedCount()).isZero();
         assertThat(noOp.previousStates()).isEmpty();
         assertThat(repo.upsertCallCount).isEqualTo(upsertsBeforeNoOp);
 
-        PlaceVisitStateView singleNoOp =
-                useCase.updateStatus(
-                        ownedId, new UpdatePlaceVisitStatusRequest(VisitStatus.NEEDS_TRIAGE));
-        assertThat(singleNoOp.status()).isEqualTo(VisitStatus.VISITED);
+        SingleUpdateResult singleNoOp = useCase.updateStatus(ownedId, VisitStatus.NEEDS_TRIAGE);
+        assertThat(singleNoOp.current().status()).isEqualTo(VisitStatus.VISITED);
         assertThat(repo.upsertCallCount).isEqualTo(upsertsBeforeNoOp);
 
-        BulkVisitStatusResultView duplicateIdsResult =
-                useCase.bulkUpdateStatus(
-                        new BulkVisitStatusRequest(
-                                List.of(ownedId, ownedId), VisitStatus.UNVISITED));
+        BulkUpdateResult duplicateIdsResult =
+                useCase.bulkUpdateStatus(List.of(ownedId, ownedId), VisitStatus.UNVISITED);
         assertThat(duplicateIdsResult.updatedCount()).isEqualTo(1);
         repo.requireAllOwned(USER_ID, List.of());
     }

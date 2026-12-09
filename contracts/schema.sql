@@ -12,17 +12,6 @@ lng double precision NOT NULL,
 population integer DEFAULT 0 NOT NULL,
 geom public.geometry(Point,4326) NOT NULL
 );
-CREATE TABLE public.event_publication (
-id uuid NOT NULL,
-listener_id text NOT NULL,
-event_type text NOT NULL,
-serialized_event text NOT NULL,
-publication_date timestamp with time zone NOT NULL,
-completion_date timestamp with time zone,
-status text,
-completion_attempts integer,
-last_resubmission_date timestamp with time zone
-);
 CREATE TABLE public.import_batches (
 id uuid NOT NULL,
 user_id uuid NOT NULL,
@@ -150,7 +139,6 @@ CONSTRAINT resolution_jobs_outcome_check CHECK (((outcome IS NULL) OR (outcome =
 CONSTRAINT resolution_jobs_status_check CHECK ((status = ANY (ARRAY['PENDING'::text, 'IN_PROGRESS'::text, 'COMPLETED'::text, 'FAILED'::text, 'SKIPPED'::text])))
 );
 ALTER TABLE ONLY public.cities ADD CONSTRAINT cities_pkey PRIMARY KEY (geoname_id);
-ALTER TABLE ONLY public.event_publication ADD CONSTRAINT event_publication_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.import_batches ADD CONSTRAINT import_batches_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.import_batches ADD CONSTRAINT import_batches_user_id_google_account_content_sha256_key UNIQUE (user_id, google_account, content_sha256);
 ALTER TABLE ONLY public.import_records ADD CONSTRAINT import_records_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES public.import_batches(id) ON DELETE CASCADE;
@@ -168,8 +156,6 @@ ALTER TABLE ONLY public.region_boundaries ADD CONSTRAINT region_boundaries_regio
 ALTER TABLE ONLY public.resolution_jobs ADD CONSTRAINT resolution_jobs_import_record_id_fkey FOREIGN KEY (import_record_id) REFERENCES public.import_records(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.resolution_jobs ADD CONSTRAINT resolution_jobs_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.resolution_jobs ADD CONSTRAINT resolution_jobs_place_id_fkey FOREIGN KEY (place_id) REFERENCES public.places(id) ON DELETE CASCADE;
-CREATE INDEX event_publication_by_completion_date_idx ON public.event_publication USING btree (completion_date);
-CREATE INDEX event_publication_serialized_event_hash_idx ON public.event_publication USING hash (serialized_event);
 CREATE INDEX idx_cities_asciiname_trgm ON public.cities USING gin (asciiname public.gin_trgm_ops);
 CREATE INDEX idx_cities_geom ON public.cities USING gist (geom);
 CREATE INDEX idx_cities_name_trgm ON public.cities USING gin (name public.gin_trgm_ops);

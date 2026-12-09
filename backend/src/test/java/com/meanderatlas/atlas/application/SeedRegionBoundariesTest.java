@@ -3,7 +3,7 @@ package com.meanderatlas.atlas.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.meanderatlas.atlas.BoundarySeedResultView;
+import com.meanderatlas.atlas.application.SeedRegionBoundaries.Result;
 import com.meanderatlas.atlas.domain.RegionLevel;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryFeature;
 import com.meanderatlas.atlas.domain.boundaries.BoundaryTestData;
@@ -26,7 +26,7 @@ class SeedRegionBoundariesTest {
                 new SeedRegionBoundaries(
                         fakeRepo, tempDir.toString(), TransactionOperations.withoutTransaction());
 
-        BoundarySeedResultView result = useCase.execute(false);
+        Result result = useCase.execute(false);
 
         assertThat(result.skipped()).isTrue();
         assertThat(result.countriesUpserted()).isZero();
@@ -43,18 +43,18 @@ class SeedRegionBoundariesTest {
                 new SeedRegionBoundaries(
                         fakeRepo, tempDir.toString(), TransactionOperations.withoutTransaction());
 
-        BoundarySeedResultView first = useCase.execute(false);
+        Result first = useCase.execute(false);
         assertThat(first.skipped()).isFalse();
         assertThat(first.countriesUpserted()).isEqualTo(1);
         assertThat(first.admin1Upserted()).isEqualTo(1);
         assertThat(first.placesTagged()).isEqualTo(3);
 
-        BoundarySeedResultView second = useCase.execute(false);
+        Result second = useCase.execute(false);
         assertThat(second.skipped()).isTrue();
         assertThat(second.countriesUpserted()).isZero();
         assertThat(second.admin1Upserted()).isZero();
 
-        BoundarySeedResultView forced = useCase.execute(true);
+        Result forced = useCase.execute(true);
         assertThat(forced.skipped()).isFalse();
         assertThat(forced.countriesUpserted()).isEqualTo(1);
         assertThat(forced.admin1Upserted()).isEqualTo(1);
@@ -76,7 +76,7 @@ class SeedRegionBoundariesTest {
                                 "{\"type\":\"Polygon\",\"coordinates\":[]}")),
                 0.02);
 
-        BoundarySeedResultView partial =
+        Result partial =
                 new SeedRegionBoundaries(
                                 fakeRepo,
                                 bothDir.toString(),
@@ -92,7 +92,7 @@ class SeedRegionBoundariesTest {
                 "ne_10m_admin_1_states_provinces.geojson",
                 BoundaryTestData.singleMalopolskieAdmin1GeoJson());
         FakeRegionBoundaryRepository admin1OnlyRepo = new FakeRegionBoundaryRepository();
-        BoundarySeedResultView admin1OnlyResult =
+        Result admin1OnlyResult =
                 new SeedRegionBoundaries(
                                 admin1OnlyRepo,
                                 admin1OnlyDir.toString(),

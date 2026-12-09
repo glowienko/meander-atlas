@@ -2,26 +2,11 @@ package com.meanderatlas.atlas.application;
 
 import com.meanderatlas.atlas.AtlasPlaceFilterQuery;
 import com.meanderatlas.atlas.AtlasPlaceView;
-import com.meanderatlas.atlas.AtlasStatsView;
-import com.meanderatlas.atlas.CategoryStatView;
-import com.meanderatlas.atlas.CountryStatView;
-import com.meanderatlas.atlas.EarthLandCoverageView;
-import com.meanderatlas.atlas.ListFacetView;
 import com.meanderatlas.atlas.PlaceMembershipView;
-import com.meanderatlas.atlas.RegionFilterQuery;
-import com.meanderatlas.atlas.RegionScope;
-import com.meanderatlas.atlas.RegionSummaryView;
-import com.meanderatlas.atlas.SubcategoryStatView;
-import com.meanderatlas.atlas.VisitStateSnapshotView;
-import com.meanderatlas.atlas.domain.PlaceVisitState;
-import com.meanderatlas.atlas.domain.RegionLevel;
 import com.meanderatlas.atlas.domain.places.BoundingBox;
 import com.meanderatlas.atlas.domain.places.PlaceQueryFilter;
 import com.meanderatlas.atlas.domain.places.StoredMembership;
 import com.meanderatlas.atlas.domain.places.StoredPlace;
-import com.meanderatlas.atlas.domain.stats.AtlasStats;
-import com.meanderatlas.atlas.domain.stats.RegionSummary;
-import com.meanderatlas.atlas.domain.stats.RegionSummaryFilter;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -41,28 +26,6 @@ final class AtlasViewMapper {
                 query.countryCode(),
                 query.admin1Id(),
                 bbox);
-    }
-
-    static RegionSummaryFilter toRegionSummaryFilter(RegionFilterQuery query) {
-        return new RegionSummaryFilter(
-                query.q(), query.derivedRole(), query.categories(), query.lists());
-    }
-
-    static RegionLevel toRegionLevel(RegionScope scope) {
-        return switch (scope) {
-            case COUNTRY -> RegionLevel.COUNTRY;
-            case ADMIN1 -> RegionLevel.ADMIN1;
-        };
-    }
-
-    static RegionScope toRegionScope(RegionLevel level) {
-        return switch (level) {
-            case COUNTRY -> RegionScope.COUNTRY;
-            case ADMIN1 -> RegionScope.ADMIN1;
-            case CITY ->
-                    throw new IllegalStateException(
-                            "CITY scope is not exposed in v0.1 regions API");
-        };
     }
 
     static AtlasPlaceView toPlaceView(StoredPlace place) {
@@ -91,82 +54,6 @@ final class AtlasViewMapper {
                 place.photoUrl(),
                 place.personalNote(),
                 memberships);
-    }
-
-    static RegionSummaryView toRegionSummaryView(RegionSummary summary) {
-        return new RegionSummaryView(
-                summary.id(),
-                toRegionScope(summary.level()),
-                summary.code(),
-                summary.countryCode(),
-                summary.name(),
-                summary.totalPlaces(),
-                summary.visitedPlaces(),
-                summary.unvisitedPlaces(),
-                summary.needsTriagePlaces(),
-                summary.completionRatio(),
-                summary.minLng(),
-                summary.minLat(),
-                summary.maxLng(),
-                summary.maxLat());
-    }
-
-    static AtlasStatsView toStatsView(AtlasStats stats) {
-        return new AtlasStatsView(
-                stats.totalMappedPlaces(),
-                stats.visitedPlaces(),
-                stats.unvisitedPlaces(),
-                stats.needsTriagePlaces(),
-                stats.visitedCountries(),
-                stats.totalSavedCountries(),
-                stats.visitedAdmin1Regions(),
-                stats.totalSavedAdmin1Regions(),
-                stats.countries().stream()
-                        .map(item ->
-                                new CountryStatView(
-                                        item.countryCode(),
-                                        item.countryName(),
-                                        item.totalPlaces(),
-                                        item.visitedPlaces()))
-                        .toList(),
-                new EarthLandCoverageView(
-                        stats.earthLandCoverage().countryVisitedAreaKm2(),
-                        stats.earthLandCoverage().admin1VisitedAreaKm2(),
-                        AtlasStats.EarthLandCoverage.EARTH_LAND_AREA_KM2_EXCLUDING_ANTARCTICA,
-                        stats.earthLandCoverage().countryVisitedRatio(),
-                        stats.earthLandCoverage().admin1VisitedRatio()),
-                stats.categories().stream()
-                        .map(item ->
-                                new CategoryStatView(
-                                        item.category(), item.totalCount(), item.visitedCount()))
-                        .toList(),
-                stats.topSubcategories().stream()
-                        .map(item ->
-                                new SubcategoryStatView(
-                                        item.subcategory(),
-                                        item.category(),
-                                        item.totalCount(),
-                                        item.visitedCount()))
-                        .toList(),
-                stats.lists().stream()
-                        .map(item ->
-                                new ListFacetView(
-                                        item.listName(),
-                                        item.listKind(),
-                                        item.placeCount(),
-                                        item.colorHex(),
-                                        item.hidden()))
-                        .toList());
-    }
-
-    static VisitStateSnapshotView toVisitStateSnapshot(PlaceVisitState state) {
-        return new VisitStateSnapshotView(
-                state.placeId().value(),
-                state.status(),
-                state.source(),
-                state.visitCount(),
-                state.firstVisitedAt(),
-                state.lastVisitedAt());
     }
 
     static PlaceMembershipView toMembershipView(StoredMembership membership) {
