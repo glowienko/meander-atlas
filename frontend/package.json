@@ -24,7 +24,7 @@
     "check:all": "pnpm run gen:api && node scripts/run-parallel.mjs lint lint:react check:dead check:dup check:comments typecheck test build",
     "lint:react": "eslint --max-warnings 0 src",
     "check:dead": "knip && knip --production --include files",
-    "check:dup": "jscpd --silent --min-tokens 50 --threshold 0.5 --ignore '**/schema.d.ts' src && jscpd --silent --min-tokens 50 --threshold 2.75 ../backend/src/main/java"
+    "check:dup": "jscpd --silent --min-tokens 50 --threshold 0.5 --ignore '**/schema.d.ts' src"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.4",

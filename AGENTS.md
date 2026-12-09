@@ -33,6 +33,7 @@
 - **Empty lists:** Include preference-only `place_count = 0` lists in list facets and the Lists panel so emptied/hidden lists stay restorable; omit `place_count = 0` from the filter dropdown.
 
 ## Code, Testing & Privacy
+- Zero code comments in `backend/src/`, `frontend/src/`, or `frontend/e2e/` (put design rationale in `docs/adr/`).
 - Extract `static final` constants for reused values, thresholds, and pinned versions (`libs.versions.toml` → `TestEnvironment`); inline single-use messages and field names.
 - Use a small private scanner for genuinely stateful lexers.
 - Record design rationale in `docs/adr/NNNN-title.md` (`Context`, `Decision`, `Consequences`).
