@@ -13,6 +13,8 @@ public final class TestEnvironment {
     public static final String ACTUATOR_LIVENESS_PATH = "/actuator/health/liveness";
     public static final String ACTUATOR_READINESS_PATH = "/actuator/health/readiness";
     public static final String CONTRACTS_OPENAPI_PATH = "../contracts/openapi.json";
+    public static final String CONTRACTS_ENDPOINTS_PATH = "../contracts/endpoints.md";
+    public static final String CONTRACTS_SCHEMA_PATH = "../contracts/schema.sql";
 
     private static final String PROPERTIES_RESOURCE = "/test-environment.properties";
     private static final String POSTGIS_IMAGE_KEY = "postgis.image";

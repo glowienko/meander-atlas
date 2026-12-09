@@ -214,3 +214,75 @@ if run_paths_check; then
   printf 'FAIL: unexpanded ~/ in application.yml must fail check-paths.sh\n' >&2
   exit 1
 fi
+
+DOCS_REPO="$(mktemp -d)"
+trap 'rm -rf "$TMP_REPO" "$FLYWAY_REPO" "$PATHS_REPO" "$DOCS_REPO"' EXIT
+mkdir -p "$DOCS_REPO/scripts" "$DOCS_REPO/docs"
+cp "$REPO_ROOT/scripts/check-docs-budget.sh" "$DOCS_REPO/scripts/check-docs-budget.sh"
+
+run_docs_check() {
+  (cd "$DOCS_REPO" && "$BASH_BIN" "$DOCS_REPO/scripts/check-docs-budget.sh") >/dev/null 2>&1
+}
+
+write_doc_lines() {
+  local path="$1"
+  local count="$2"
+  for ((line = 1; line <= count; line++)); do
+    printf 'line %d\n' "$line"
+  done > "$path"
+}
+
+write_doc_lines "$DOCS_REPO/AGENTS.md" 1
+write_doc_lines "$DOCS_REPO/CONTEXT.md" 90
+write_doc_lines "$DOCS_REPO/docs/guardrails-index.md" 70
+if ! run_docs_check; then
+  printf 'FAIL: document budgets must allow 90-line CONTEXT.md and 70-line guardrails index\n' >&2
+  exit 1
+fi
+
+write_doc_lines "$DOCS_REPO/CONTEXT.md" 91
+if run_docs_check; then
+  printf 'FAIL: document budgets must reject 91-line CONTEXT.md\n' >&2
+  exit 1
+fi
+write_doc_lines "$DOCS_REPO/CONTEXT.md" 90
+
+write_doc_lines "$DOCS_REPO/docs/guardrails-index.md" 71
+if run_docs_check; then
+  printf 'FAIL: document budgets must reject 71-line guardrails index\n' >&2
+  exit 1
+fi
+
+DOCS_LINKS_SCRIPT="$REPO_ROOT/scripts/check-docs-links.sh"
+"$BASH_BIN" -n "$DOCS_LINKS_SCRIPT"
+DOCS_LINKS_REPO="$(mktemp -d)"
+trap 'rm -rf "$TMP_REPO" "$FLYWAY_REPO" "$PATHS_REPO" "$DOCS_REPO" "$DOCS_LINKS_REPO"' EXIT
+mkdir -p "$DOCS_LINKS_REPO/scripts" "$DOCS_LINKS_REPO/docs" "$DOCS_LINKS_REPO/frontend"
+cp "$DOCS_LINKS_SCRIPT" "$DOCS_LINKS_REPO/scripts/check-docs-links.sh"
+printf '{"scripts":{"lint":"biome check ."}}\n' > "$DOCS_LINKS_REPO/frontend/package.json"
+printf 'existing\n' > "$DOCS_LINKS_REPO/docs/existing.md"
+
+run_docs_links_check() {
+  (cd "$DOCS_LINKS_REPO" && "$BASH_BIN" "$DOCS_LINKS_REPO/scripts/check-docs-links.sh") >/dev/null 2>&1
+}
+
+printf 'See `docs/existing.md` and `pnpm --dir frontend run lint`\n' > "$DOCS_LINKS_REPO/AGENTS.md"
+printf 'See `docs/existing.md`\n' > "$DOCS_LINKS_REPO/CONTEXT.md"
+printf 'See `docs/existing.md`\n' > "$DOCS_LINKS_REPO/docs/guardrails-index.md"
+if ! run_docs_links_check; then
+  printf 'FAIL: check-docs-links.sh must pass when all referenced paths and pnpm scripts exist\n' >&2
+  exit 1
+fi
+
+printf 'See `docs/missing.md` and `pnpm --dir frontend run lint`\n' > "$DOCS_LINKS_REPO/AGENTS.md"
+if run_docs_links_check; then
+  printf 'FAIL: check-docs-links.sh must fail on missing referenced path\n' >&2
+  exit 1
+fi
+printf 'See `docs/existing.md` and `pnpm --dir frontend run lint`\n' > "$DOCS_LINKS_REPO/AGENTS.md"
+
+printf 'See `pnpm --dir frontend run missing:script`\n' > "$DOCS_LINKS_REPO/docs/guardrails-index.md"
+if run_docs_links_check; then
+  printf 'FAIL: check-docs-links.sh must fail on missing frontend package.json script\n' >&2
+  exit 1
+fi

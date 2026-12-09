@@ -5,6 +5,7 @@
 data/
 pgdata/
 artifacts/
+.scratch/
 
 *.pem
 *.key

@@ -1,0 +1,4 @@
+contracts/openapi.json
+frontend/pnpm-lock.yaml
+.scratch/
+artifacts/

@@ -3,23 +3,29 @@ set -euo pipefail
 
 FAST=false
 BACKEND_ONLY=false
+FRONTEND_ONLY=false
 SKIP_E2E=false
 DOCKER_SMOKE=false
 for arg in "$@"; do
   case "$arg" in
     --fast) FAST=true ;;
     --backend-only) BACKEND_ONLY=true ;;
+    --frontend-only) FRONTEND_ONLY=true ;;
     --skip-e2e) SKIP_E2E=true ;;
     --docker) DOCKER_SMOKE=true ;;
     *)
-      printf 'Usage: %s [--fast] [--backend-only] [--skip-e2e] [--docker]\n' "$0" >&2
+      printf 'Usage: %s [--fast] [--backend-only] [--frontend-only] [--skip-e2e] [--docker]\n' "$0" >&2
       exit 2
       ;;
   esac
 done
 
-if [[ "$FAST" == true && ( "$BACKEND_ONLY" == true || "$DOCKER_SMOKE" == true ) ]]; then
-  printf 'FAIL: --fast cannot be combined with --backend-only or --docker\n' >&2
+if [[ "$FAST" == true && ( "$BACKEND_ONLY" == true || "$FRONTEND_ONLY" == true || "$DOCKER_SMOKE" == true ) ]]; then
+  printf 'FAIL: --fast cannot be combined with --backend-only, --frontend-only or --docker\n' >&2
+  exit 2
+fi
+if [[ "$FRONTEND_ONLY" == true && ( "$BACKEND_ONLY" == true || "$DOCKER_SMOKE" == true ) ]]; then
+  printf 'FAIL: --frontend-only cannot be combined with --backend-only or --docker\n' >&2
   exit 2
 fi
 
@@ -27,7 +33,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 source "$REPO_ROOT/scripts/lib/env.sh"
-resolve_docker_host
+if [[ "$FRONTEND_ONLY" != true ]]; then
+  resolve_docker_host
+fi
 if [[ -f frontend/package.json && "$BACKEND_ONLY" != true ]]; then
   resolve_node26
 fi
@@ -191,6 +199,7 @@ run_step "paths" ./scripts/check-paths.sh
 run_step "no-ignored-sources" check_no_ignored_sources
 run_step "flyway-immutability" ./scripts/check-flyway-immutability.sh
 run_step "docs-budget" ./scripts/check-docs-budget.sh
+run_step "docs-links" ./scripts/check-docs-links.sh
 run_step "guardrail-tests" ./scripts/test-guardrails.sh
 
 run_backend_fast() {
@@ -200,22 +209,6 @@ run_backend_fast() {
 run_frontend_fast() {
   pnpm --dir frontend run check:fast
 }
-
-if [[ "$FAST" == true ]]; then
-  if [[ -f frontend/package.json ]]; then
-    run_parallel_two "backend-fast" run_backend_fast "frontend-fast" run_frontend_fast
-  else
-    run_step "backend-fast" run_backend_fast
-  fi
-  ELAPSED="$(( $(date +%s) - START_TS ))"
-  printf 'PASS: verify --fast (%s) [%ss]\n' "$(format_checks)" "$ELAPSED"
-  exit 0
-fi
-
-if ! command -v gitleaks >/dev/null 2>&1; then
-  printf 'FAIL: gitleaks is required in PATH\n' >&2
-  exit 1
-fi
 
 run_gitleaks_git() {
   gitleaks detect --source . --config .gitleaks.toml --redact --no-banner
@@ -236,32 +229,86 @@ scan_working_tree_secrets() {
   )
 }
 
-run_parallel_two "gitleaks-git" run_gitleaks_git "gitleaks-tree" scan_working_tree_secrets
+run_gitleaks_checks() {
+  if ! command -v gitleaks >/dev/null 2>&1; then
+    printf 'FAIL: gitleaks is required in PATH\n' >&2
+    exit 1
+  fi
+  run_parallel_two "gitleaks-git" run_gitleaks_git "gitleaks-tree" scan_working_tree_secrets
+}
+
+run_frontend_full_gate() {
+  local fe_before_hash fe_after_hash fe_drift
+  fe_before_hash="$(hash_paths frontend/src/api/schema.d.ts)"
+  run_step "frontend-check" pnpm --dir frontend run check:all
+  fe_after_hash="$(hash_paths frontend/src/api/schema.d.ts)"
+  if [[ "$fe_before_hash" != "$fe_after_hash" ]]; then
+    printf 'FAIL: frontend/src/api/schema.d.ts drifted after gen:api; review and re-run ./scripts/verify.sh\n' >&2
+    exit 1
+  fi
+  if [[ "${CI:-}" == "true" ]]; then
+    fe_drift="$(git status --porcelain -- frontend/src/api/schema.d.ts)"
+    if [[ -n "$fe_drift" ]]; then
+      printf 'FAIL: frontend/src/api/schema.d.ts has uncommitted changes:\n%s\n' "$fe_drift" >&2
+      exit 1
+    fi
+  fi
+  CHECKS+=("frontend-api-sync")
+}
+
+if [[ "$FAST" == true ]]; then
+  if [[ -f frontend/package.json ]]; then
+    run_parallel_two "backend-fast" run_backend_fast "frontend-fast" run_frontend_fast
+  else
+    run_step "backend-fast" run_backend_fast
+  fi
+  ELAPSED="$(( $(date +%s) - START_TS ))"
+  printf 'PASS: verify --fast (%s) [%ss]\n' "$(format_checks)" "$ELAPSED"
+  exit 0
+fi
+
+if [[ "$FRONTEND_ONLY" == true ]]; then
+  if [[ ! -f frontend/package.json ]]; then
+    printf 'FAIL: --frontend-only requires frontend/package.json\n' >&2
+    exit 1
+  fi
+  run_gitleaks_checks
+  run_frontend_full_gate
+  ELAPSED="$(( $(date +%s) - START_TS ))"
+  printf 'PASS: verify --frontend-only (%s) [%ss]\n' "$(format_checks)" "$ELAPSED"
+  exit 0
+fi
+
+run_gitleaks_checks
 
 rm -rf backend/build/test-results/unitTest
-BEFORE_HASH="$(hash_paths contracts/openapi.json docs/modules)"
+GENERATED_CONTRACT_FILES=(contracts/openapi.json contracts/endpoints.md contracts/schema.sql)
+GENERATED_CONTRACT_PATHS=("${GENERATED_CONTRACT_FILES[@]}" docs/modules)
+BEFORE_HASH="$(hash_paths "${GENERATED_CONTRACT_PATHS[@]}")"
 if [[ "${CI:-}" == "true" ]]; then
   run_step "backend-full" ./backend/gradlew -p backend --console=plain spotlessCheck checkstyleMain checkstyleTest test jacocoTestReport jacocoTestCoverageVerification --rerun
 else
   run_step "backend-full" ./backend/gradlew -p backend --console=plain spotlessCheck checkstyleMain checkstyleTest test jacocoTestReport jacocoTestCoverageVerification
 fi
-AFTER_HASH="$(hash_paths contracts/openapi.json docs/modules)"
+AFTER_HASH="$(hash_paths "${GENERATED_CONTRACT_PATHS[@]}")"
 
-if [[ ! -f contracts/openapi.json ]]; then
-  printf 'FAIL: contracts/openapi.json was not generated\n' >&2
-  exit 1
-fi
+for generated_file in "${GENERATED_CONTRACT_FILES[@]}"; do
+  if [[ ! -f "$generated_file" ]]; then
+    printf 'FAIL: %s was not generated\n' "$generated_file" >&2
+    exit 1
+  fi
+done
 
 if [[ "$BEFORE_HASH" != "$AFTER_HASH" ]]; then
-  printf 'FAIL: contracts/openapi.json or docs/modules/ drifted during build; review and re-run ./scripts/verify.sh\n' >&2
-  git status --short -- contracts/openapi.json docs/modules >&2
+  printf 'FAIL: generated contracts or docs/modules/ drifted during build; review and re-run ./scripts/verify.sh\n' >&2
+  git status --short -- "${GENERATED_CONTRACT_PATHS[@]}" >&2
   exit 1
 fi
 
 if [[ "${CI:-}" == "true" ]]; then
-  DRIFT="$(git status --porcelain -- contracts/openapi.json docs/modules)"
+  DRIFT="$(git status --porcelain -- "${GENERATED_CONTRACT_PATHS[@]}")"
   if [[ -n "$DRIFT" ]]; then
-    printf 'FAIL: generated contracts/openapi.json or docs/modules/ have uncommitted changes:\n%s\n' "$DRIFT" >&2
+    printf 'FAIL: generated contracts or docs/modules/ have uncommitted changes:\n%s\n' "$DRIFT" >&2
     exit 1
   fi
 fi
@@ -274,21 +321,7 @@ if [[ "$BACKEND_ONLY" == true ]]; then
 fi
 
 if [[ -f frontend/package.json ]]; then
-  FE_BEFORE_HASH="$(hash_paths frontend/src/api/schema.d.ts)"
-  run_step "frontend-check" pnpm --dir frontend run check:all
-  FE_AFTER_HASH="$(hash_paths frontend/src/api/schema.d.ts)"
-  if [[ "$FE_BEFORE_HASH" != "$FE_AFTER_HASH" ]]; then
-    printf 'FAIL: frontend/src/api/schema.d.ts drifted after gen:api; review and re-run ./scripts/verify.sh\n' >&2
-    exit 1
-  fi
-  if [[ "${CI:-}" == "true" ]]; then
-    FE_DRIFT="$(git status --porcelain -- frontend/src/api/schema.d.ts)"
-    if [[ -n "$FE_DRIFT" ]]; then
-      printf 'FAIL: frontend/src/api/schema.d.ts has uncommitted changes:\n%s\n' "$FE_DRIFT" >&2
-      exit 1
-    fi
-  fi
-  CHECKS+=("frontend-api-sync")
+  run_frontend_full_gate
   if [[ "$SKIP_E2E" != true && -f scripts/run-e2e-proof.sh ]]; then
     run_step "playwright-proof" env SKIP_FRONTEND_BUILD=true ./scripts/run-e2e-proof.sh
   fi
