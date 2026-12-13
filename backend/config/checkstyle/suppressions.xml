@@ -6,7 +6,7 @@
   <suppress files="[\\/]src[\\/]test[\\/]" checks="MethodLength|FileLength|ParameterNumber|CyclomaticComplexity"/>
   <suppress files="[\\/]adapter[\\/]persistence[\\/]" checks="MethodLength"/>
   <suppress files="ingestion[\\/]application[\\/]RunEnrichmentBatch\.java" checks="ParameterNumber|IllegalCatch|FileLength"/>
-  <suppress files="ingestion[\\/]application[\\/]ImportLocalDirectory\.java" checks="FileLength|ParameterNumber"/>
+  <suppress files="ingestion[\\/]application[\\/]ImportLocalDirectory\.java" checks="ParameterNumber"/>
   <suppress files="ingestion[\\/]application[\\/]ImportedPlaceDraft\.java" checks="ParameterNumber"/>
   <suppress files="shared[\\/]CoordinateTextParser\.java" checks="ParameterNumber|CyclomaticComplexity"/>
   <suppress files="ingestion[\\/]domain[\\/]takeout[\\/]CsvRecordReader\.java" checks="CyclomaticComplexity"/>

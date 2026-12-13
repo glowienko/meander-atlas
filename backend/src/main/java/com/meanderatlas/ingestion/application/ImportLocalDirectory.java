@@ -7,31 +7,17 @@ import com.meanderatlas.atlas.UpsertedPlaceView;
 import com.meanderatlas.ingestion.AccountImportSummaryView;
 import com.meanderatlas.ingestion.LocalImportSummaryView;
 import com.meanderatlas.ingestion.application.ImportedPlaceResolver.Resolution;
-import com.meanderatlas.ingestion.domain.source.DiscoveredImportFile;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository;
 import com.meanderatlas.ingestion.domain.source.GoogleAccountImportSource;
 import com.meanderatlas.ingestion.domain.source.ImportRepository;
-import com.meanderatlas.ingestion.domain.source.NewImportRecord;
 import com.meanderatlas.ingestion.domain.source.NewResolutionJob;
 import com.meanderatlas.ingestion.domain.source.TripImportSourcePort;
-import com.meanderatlas.ingestion.domain.takeout.ParsedReview;
-import com.meanderatlas.ingestion.domain.takeout.ParsedSavedCsvRow;
-import com.meanderatlas.ingestion.domain.takeout.ParsedSavedPlace;
-import com.meanderatlas.ingestion.domain.takeout.TakeoutCsvParser;
-import com.meanderatlas.ingestion.domain.takeout.TakeoutGeoJsonParser;
 import com.meanderatlas.ingestion.domain.timeline.ParsedTimelineVisit;
-import com.meanderatlas.ingestion.domain.timeline.TimelineParser;
 import com.meanderatlas.shared.CoordSource;
 import com.meanderatlas.shared.CurrentUserProvider;
-import com.meanderatlas.shared.GeoPoint;
 import com.meanderatlas.shared.PlaceId;
-import com.meanderatlas.shared.TextValues;
 import com.meanderatlas.shared.UserId;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -45,17 +31,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
-import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class ImportLocalDirectory {
 
     private static final Logger LOG = LoggerFactory.getLogger(ImportLocalDirectory.class);
     private static final String SOURCE_TYPE_LOCAL = "LOCAL_DIRECTORY";
-    private static final String JSON_EXTENSION = ".json";
     private static final long MIN_TIMELINE_VISIT_MINUTES = 5;
     private static final double MIN_TIMELINE_VISIT_PROBABILITY = 0.5;
-    private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
     private final TripImportSourcePort importSourcePort;
     private final ImportRepository importRepository;
@@ -89,7 +72,7 @@ public class ImportLocalDirectory {
         UserId userId = currentUserProvider.currentUserId();
         List<GoogleAccountImportSource> accounts =
                 importSourcePort.discoverAccounts(googleAccountFilter);
-        List<ParsedAccount> activeAccounts =
+        List<LocalAccountFileParser.ParsedAccount> activeAccounts =
                 accounts.stream()
                         .filter(account ->
                                 force
@@ -97,7 +80,7 @@ public class ImportLocalDirectory {
                                                 userId,
                                                 account.googleAccount(),
                                                 account.contentSha256()))
-                        .map(ImportLocalDirectory::parseAccountFiles)
+                        .map(LocalAccountFileParser::parse)
                         .toList();
 
         Map<String, AccountImportSummaryView> importedByAccount =
@@ -137,7 +120,7 @@ public class ImportLocalDirectory {
     }
 
     private Map<String, AccountImportSummaryView> executeImport(
-            UserId userId, List<ParsedAccount> accounts) {
+            UserId userId, List<LocalAccountFileParser.ParsedAccount> accounts) {
         List<AccountImportState> upserted =
                 accounts.stream().map(account -> runUpsertPass(userId, account)).toList();
 
@@ -159,7 +142,8 @@ public class ImportLocalDirectory {
                                 AccountImportSummaryView::googleAccount, Function.identity()));
     }
 
-    private AccountImportState runUpsertPass(UserId userId, ParsedAccount account) {
+    private AccountImportState runUpsertPass(
+            UserId userId, LocalAccountFileParser.ParsedAccount account) {
         UUID batchId =
                 importRepository.startOrRestartBatch(
                         userId,
@@ -181,7 +165,7 @@ public class ImportLocalDirectory {
         return new AccountImportState(account, batchId, counts, touchedPlaceIds);
     }
 
-    private UpsertedPlaceView upsertExact(ParsedPlaceItem item) {
+    private UpsertedPlaceView upsertExact(LocalAccountFileParser.ParsedPlaceItem item) {
         return atlasFacade.upsertImportedPlace(
                 item.draft()
                         .toUpsertCommand(
@@ -192,10 +176,10 @@ public class ImportLocalDirectory {
     }
 
     private AccountImportState resolvePendingItems(UserId userId, AccountImportState state) {
-        List<ParsedPlaceItem> pendingItems =
+        List<LocalAccountFileParser.ParsedPlaceItem> pendingItems =
                 state.account().items().stream()
                         .filter(item -> item.exactCoordinates() == null)
-                        .sorted(Comparator.comparing(ParsedPlaceItem::isCsv))
+                        .sorted(Comparator.comparing(LocalAccountFileParser.ParsedPlaceItem::isCsv))
                         .toList();
         List<ResolvedPlaceItem> resolved =
                 pendingItems.stream()
@@ -237,7 +221,7 @@ public class ImportLocalDirectory {
     }
 
     private AccountImportSummaryView finalizeAccount(AccountImportState state) {
-        ParsedAccount account = state.account();
+        LocalAccountFileParser.ParsedAccount account = state.account();
         List<ParsedTimelineVisit> autoReconciledVisits =
                 account.timelineVisits().stream()
                         .filter(ImportLocalDirectory::shouldAutoReconcile)
@@ -285,187 +269,19 @@ public class ImportLocalDirectory {
         return hasDwellTime && hasConfidence;
     }
 
-    private static ImportedPlaceDraft savedDraft(String listName, ParsedSavedPlace place) {
-        return ImportedPlaceDraft.saved(
-                place.name(),
-                place.googleMapsUrl(),
-                ImportedPlaceDraft.cidBits(place.googleCid()),
-                listName,
-                place.listKind(),
-                place.comment(),
-                null,
-                place.savedAt());
-    }
-
-    private static ImportedPlaceDraft csvDraft(ParsedSavedCsvRow row) {
-        return ImportedPlaceDraft.saved(
-                row.title(),
-                row.url(),
-                ImportedPlaceDraft.cidBits(row.googleCid()),
-                row.listName(),
-                row.listKind(),
-                row.note(),
-                row.tags(),
-                null);
-    }
-
-    private static ImportedPlaceDraft reviewDraft(ParsedReview review) {
-        return ImportedPlaceDraft.review(
-                review.name(),
-                review.reviewText(),
-                review.googleMapsUrl(),
-                ImportedPlaceDraft.cidBits(review.googleCid()),
-                review.reviewedAt());
-    }
-
-    private static ParsedAccount parseAccountFiles(GoogleAccountImportSource account) {
-        List<NewImportRecord> records = new ArrayList<>();
-        List<ParsedPlaceItem> items = new ArrayList<>();
-        List<ParsedTimelineVisit> timelineVisits = new ArrayList<>();
-        account.files().forEach(file -> parseSingleFile(file, records, items, timelineVisits));
-        return new ParsedAccount(
-                account, List.copyOf(records), List.copyOf(items), List.copyOf(timelineVisits));
-    }
-
-    private static void parseSingleFile(
-            DiscoveredImportFile file,
-            List<NewImportRecord> records,
-            List<ParsedPlaceItem> items,
-            List<ParsedTimelineVisit> timelineVisits) {
-        try {
-            switch (file.kind()) {
-                case STARRED_GEOJSON -> {
-                    String listName = deriveListName(file.absolutePath());
-                    TakeoutGeoJsonParser.parseSavedPlaces(file.absolutePath())
-                            .forEach(place -> {
-                                NewImportRecord record =
-                                        toSavedPlaceRecord(file.relativePath(), place);
-                                records.add(record);
-                                items.add(
-                                        new ParsedPlaceItem(
-                                                record.id(),
-                                                savedDraft(listName, place),
-                                                place.coordinates(),
-                                                place.countryCode(),
-                                                false));
-                            });
-                }
-                case REVIEW_GEOJSON ->
-                        TakeoutGeoJsonParser.parseReviews(file.absolutePath())
-                                .forEach(review -> {
-                                    NewImportRecord record =
-                                            toReviewRecord(file.relativePath(), review);
-                                    records.add(record);
-                                    items.add(
-                                            new ParsedPlaceItem(
-                                                    record.id(),
-                                                    reviewDraft(review),
-                                                    review.coordinates(),
-                                                    review.countryCode(),
-                                                    false));
-                                });
-                case SAVED_CSV ->
-                        TakeoutCsvParser.parse(file.absolutePath())
-                                .forEach(row -> {
-                                    NewImportRecord record = toCsvRecord(file.relativePath(), row);
-                                    records.add(record);
-                                    items.add(
-                                            new ParsedPlaceItem(
-                                                    record.id(), csvDraft(row), null, null, true));
-                                });
-                case TIMELINE_JSON ->
-                        TimelineParser.parse(file.absolutePath())
-                                .forEach(visit -> {
-                                    records.add(toTimelineRecord(file.relativePath(), visit));
-                                    timelineVisits.add(visit);
-                                });
-            }
-        } catch (IOException ex) {
-            throw new UncheckedIOException(
-                    "Failed to parse import file: " + file.absolutePath(), ex);
-        }
-    }
-
-    private static NewImportRecord toSavedPlaceRecord(String sourceFile, ParsedSavedPlace place) {
-        return NewImportRecord.starredGeoJson(
-                sourceFile,
-                place.name(),
-                place.googleMapsUrl(),
-                ImportedPlaceDraft.cidBits(place.googleCid()),
-                place.coordinates(),
-                place.savedAt(),
-                toJson(place));
-    }
-
-    private static NewImportRecord toReviewRecord(String sourceFile, ParsedReview review) {
-        return NewImportRecord.reviewGeoJson(
-                sourceFile,
-                review.name(),
-                review.googleMapsUrl(),
-                ImportedPlaceDraft.cidBits(review.googleCid()),
-                review.coordinates(),
-                review.reviewedAt(),
-                toJson(review));
-    }
-
-    private static NewImportRecord toCsvRecord(String sourceFile, ParsedSavedCsvRow row) {
-        return NewImportRecord.savedCsv(
-                sourceFile,
-                row.title(),
-                row.url(),
-                ImportedPlaceDraft.cidBits(row.googleCid()),
-                toJson(row));
-    }
-
-    private static NewImportRecord toTimelineRecord(String sourceFile, ParsedTimelineVisit visit) {
-        return NewImportRecord.timelineVisit(
-                sourceFile,
-                visit.googlePlaceId(),
-                visit.coordinates(),
-                visit.startTime(),
-                toJson(visit));
-    }
-
-    private static String toJson(Object value) {
-        return JSON_MAPPER.writeValueAsString(value);
-    }
-
-    private static String deriveListName(Path path) {
-        Path fileName = path.getFileName();
-        if (fileName == null) {
-            return ImportedPlaceDraft.LIST_NAME_SAVED_DEFAULT;
-        }
-        String normalized =
-                TextValues.trimToNull(
-                        TextValues.stripSuffixIgnoreCase(fileName.toString(), JSON_EXTENSION));
-        return normalized != null ? normalized : ImportedPlaceDraft.LIST_NAME_SAVED_DEFAULT;
-    }
-
     private static int countOutcome(
             List<TimelineReconciliationOutcome> outcomes, TimelineReconciliationOutcome target) {
         return (int) outcomes.stream().filter(outcome -> outcome == target).count();
     }
 
-    private record ParsedAccount(
-            GoogleAccountImportSource source,
-            List<NewImportRecord> records,
-            List<ParsedPlaceItem> items,
-            List<ParsedTimelineVisit> timelineVisits) {}
-
-    private record ParsedPlaceItem(
-            UUID recordId,
-            ImportedPlaceDraft draft,
-            @Nullable GeoPoint exactCoordinates,
-            @Nullable String countryCode,
-            boolean isCsv) {}
-
     private record AccountImportState(
-            ParsedAccount account,
+            LocalAccountFileParser.ParsedAccount account,
             UUID batchId,
             ImportCounts counts,
             List<PlaceId> touchedPlaceIds) {}
 
-    private record ResolvedPlaceItem(ParsedPlaceItem item, @Nullable Resolution resolution) {}
+    private record ResolvedPlaceItem(
+            LocalAccountFileParser.ParsedPlaceItem item, @Nullable Resolution resolution) {}
 
     private record ImportCounts(
             int created,
