@@ -4,6 +4,7 @@ import static com.meanderatlas.ingestion.OpenCatalogTestData.OVERPASS_URL;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.properties;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.propertiesWithOverpass;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.meanderatlas.atlas.application.InMemoryAtlasStore;
 import com.meanderatlas.ingestion.EnrichmentBatchResultView;
@@ -147,10 +148,7 @@ class RunEnrichmentBatchOutageAndBackoffTest extends RunEnrichmentBatchTestSuppo
 
         EnrichmentBatchResultView started = runner.startDrain(2, false);
         assertThat(started.startedInBackground()).isTrue();
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (runner.isRunning() && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
+        await().atMost(Duration.ofSeconds(5)).until(() -> !runner.isRunning());
 
         assertThat(runner.isRunning()).isFalse();
         assertThat(jobIds.stream().filter(id -> jobRepo.lastErrorOf(id) != null).count())
@@ -249,10 +247,7 @@ class RunEnrichmentBatchOutageAndBackoffTest extends RunEnrichmentBatchTestSuppo
 
         EnrichmentBatchResultView started = runner.startDrain(2, false);
         assertThat(started.startedInBackground()).isTrue();
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (runner.isRunning() && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
+        await().atMost(Duration.ofSeconds(5)).until(() -> !runner.isRunning());
 
         assertThat(runner.isRunning()).isFalse();
         long deferredCount = jobIds.stream().filter(id -> jobRepo.lastErrorOf(id) != null).count();
@@ -291,10 +286,7 @@ class RunEnrichmentBatchOutageAndBackoffTest extends RunEnrichmentBatchTestSuppo
 
         EnrichmentBatchResultView started = runner.startDrain(2, false);
         assertThat(started.startedInBackground()).isTrue();
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (runner.isRunning() && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
+        await().atMost(Duration.ofSeconds(5)).until(() -> !runner.isRunning());
 
         assertThat(runner.isRunning()).isFalse();
         assertThat(jobIds.stream().filter(id -> jobRepo.lastErrorOf(id) != null).count())

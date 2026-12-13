@@ -3,6 +3,7 @@ package com.meanderatlas.ingestion.application;
 import static com.meanderatlas.ingestion.OpenCatalogTestData.properties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.meanderatlas.atlas.PlaceEnrichmentTargetView;
 import com.meanderatlas.atlas.application.InMemoryAtlasStore;
@@ -226,10 +227,7 @@ class RunEnrichmentBatchProcessingTest extends RunEnrichmentBatchTestSupport {
         assertThat(concurrent.startedInBackground()).isFalse();
 
         releasePort.countDown();
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (runner.isRunning() && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
+        await().atMost(Duration.ofSeconds(5)).until(() -> !runner.isRunning());
 
         assertThat(runner.isRunning()).isFalse();
         assertThat(jobRepo.statusOf(firstJob)).isEqualTo("SKIPPED");

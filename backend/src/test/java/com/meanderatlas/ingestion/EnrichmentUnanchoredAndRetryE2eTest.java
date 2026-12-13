@@ -1,12 +1,14 @@
 package com.meanderatlas.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.meanderatlas.PostgisContainer;
 import com.meanderatlas.TestEnvironment;
 import com.meanderatlas.ingestion.application.RunStartupIngestionSweep;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -69,24 +71,20 @@ class EnrichmentUnanchoredAndRetryE2eTest implements PostgisContainer {
 
         RestClient client =
                 RestClient.builder().baseUrl(TestEnvironment.localhostUrl(port)).build();
-        long deadlineNanos = System.nanoTime() + java.time.Duration.ofSeconds(10).toNanos();
-        ImportStatusView status = null;
-        while (System.nanoTime() < deadlineNanos) {
-            status =
-                    client.get()
-                            .uri("/api/v1/imports/status")
-                            .retrieve()
-                            .body(ImportStatusView.class);
-            if (status != null
-                    && !status.enrichmentRunning()
-                    && status.pendingEnrichmentCount() == 0
-                    && status.enrichedPlaceCount() >= 1) {
-                break;
-            }
-            Thread.sleep(50);
-        }
+        ImportStatusView status =
+                await().atMost(Duration.ofSeconds(10))
+                        .until(
+                                () ->
+                                        client.get()
+                                                .uri("/api/v1/imports/status")
+                                                .retrieve()
+                                                .body(ImportStatusView.class),
+                                current ->
+                                        current != null
+                                                && !current.enrichmentRunning()
+                                                && current.pendingEnrichmentCount() == 0
+                                                && current.enrichedPlaceCount() >= 1);
 
-        assertThat(status).isNotNull();
         assertThat(status.pendingCoordinateLookupCount()).isZero();
         assertThat(status.pendingEnrichmentCount()).isZero();
         assertThat(status.enrichedPlaceCount()).isEqualTo(1);

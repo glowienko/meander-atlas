@@ -51,6 +51,7 @@ dependencies {
     errorprone(libs.errorprone.core)
     errorprone(libs.nullaway)
 
+    testImplementation("org.awaitility:awaitility")
     testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-validation-test")
