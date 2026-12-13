@@ -3,3 +3,4 @@ frontend/pnpm-lock.yaml
 .scratch/
 .agentbridge/
 artifacts/
+frontend/src/api/schema.d.ts

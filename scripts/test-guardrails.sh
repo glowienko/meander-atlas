@@ -300,3 +300,23 @@ if run_docs_links_check; then
   printf 'FAIL: check-docs-links.sh must fail on missing frontend package.json script\n' >&2
   exit 1
 fi
+printf 'See `docs/existing.md`\n' > "$DOCS_LINKS_REPO/docs/guardrails-index.md"
+
+mkdir -p "$DOCS_LINKS_REPO/.agents/skills/example"
+printf 'See `docs/existing.md` and `pnpm --dir frontend run lint`\n' > "$DOCS_LINKS_REPO/.agents/skills/example/SKILL.md"
+if ! run_docs_links_check; then
+  printf 'FAIL: check-docs-links.sh must scan .agents/skills/*/SKILL.md and accept valid references\n' >&2
+  exit 1
+fi
+
+printf 'See `docs/missing.md`\n' > "$DOCS_LINKS_REPO/.agents/skills/example/SKILL.md"
+if run_docs_links_check; then
+  printf 'FAIL: check-docs-links.sh must fail on missing path referenced by a skill\n' >&2
+  exit 1
+fi
+
+printf 'See `pnpm --dir frontend run missing:script`\n' > "$DOCS_LINKS_REPO/.agents/skills/example/SKILL.md"
+if run_docs_links_check; then
+  printf 'FAIL: check-docs-links.sh must fail on missing frontend package.json script referenced by a skill\n' >&2
+  exit 1
+fi
