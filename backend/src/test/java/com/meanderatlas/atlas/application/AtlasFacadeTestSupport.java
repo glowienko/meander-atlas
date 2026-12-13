@@ -7,12 +7,21 @@ public final class AtlasFacadeTestSupport {
 
     private AtlasFacadeTestSupport() {}
 
-    public static AtlasFacade create(
-            FakeAtlasPlaceRepository placeRepo, CurrentUserProvider userProvider) {
+    public static AtlasFacade create(InMemoryAtlasStore store, CurrentUserProvider userProvider) {
         return new AtlasFacade(
-                new QueryAtlasPlaces(placeRepo, userProvider),
-                new ImportAtlasPlace(placeRepo, placeRepo, placeRepo, userProvider),
-                new ReconcileTimelineVisit(placeRepo, placeRepo, userProvider),
-                new ManagePlaceEnrichment(placeRepo, placeRepo, userProvider));
+                new QueryAtlasPlaces(new FakePlaceRepository(store), userProvider),
+                new ImportAtlasPlace(
+                        new FakePlaceImportRepository(store),
+                        new FakePlaceMembershipRepository(store),
+                        new FakePlaceVisitStateRepository(store),
+                        userProvider),
+                new ReconcileTimelineVisit(
+                        new FakeTimelineMatchRepository(store),
+                        new FakePlaceVisitStateRepository(store),
+                        userProvider),
+                new ManagePlaceEnrichment(
+                        new FakePlaceEnrichmentRepository(store),
+                        new FakePlaceMembershipRepository(store),
+                        userProvider));
     }
 }

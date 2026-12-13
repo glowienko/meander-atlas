@@ -28,8 +28,12 @@ class ImportAtlasPlaceCsvTest {
 
     @Test
     void returnsEmptyOnMissingCidAndAttachesCsvOrReviewWhenMatched() {
-        FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        ImportAtlasPlace useCase = new ImportAtlasPlace(repo, repo, repo, () -> USER_ID);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        FakePlaceMembershipRepository memberships = new FakePlaceMembershipRepository(store);
+        FakePlaceVisitStateRepository visitStates = new FakePlaceVisitStateRepository(store);
+        ImportAtlasPlace useCase =
+                new ImportAtlasPlace(imports, memberships, visitStates, () -> USER_ID);
 
         Optional<PlaceId> missing =
                 useCase.attachCsv(
@@ -52,7 +56,7 @@ class ImportAtlasPlaceCsvTest {
         assertThat(missing).isEmpty();
 
         PlaceId placeId =
-                repo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "Old Castle",
                         new GeoPoint(50.0, 19.9),
@@ -86,11 +90,11 @@ class ImportAtlasPlaceCsvTest {
                                 null));
 
         assertThat(attachedCsv).contains(placeId);
-        assertThat(repo.place(placeId).coordSource).isEqualTo(CoordSource.TAKEOUT);
-        assertThat(repo.place(placeId).coordinates).isEqualTo(new GeoPoint(50.0, 19.9));
-        assertThat(repo.place(placeId).category).isEqualTo(PlaceCategory.LANDMARK);
-        assertThat(repo.place(placeId).derivedRole).isEqualTo(DerivedRole.MUST_SEE);
-        assertThat(repo.membershipsOf(placeId)).hasSize(1);
+        assertThat(store.place(placeId).coordSource).isEqualTo(CoordSource.TAKEOUT);
+        assertThat(store.place(placeId).coordinates).isEqualTo(new GeoPoint(50.0, 19.9));
+        assertThat(store.place(placeId).category).isEqualTo(PlaceCategory.LANDMARK);
+        assertThat(store.place(placeId).derivedRole).isEqualTo(DerivedRole.MUST_SEE);
+        assertThat(store.membershipsOf(placeId)).hasSize(1);
 
         Instant reviewedAt = Instant.parse("2026-07-01T10:00:00Z");
         Optional<PlaceId> attachedReview =
@@ -113,18 +117,22 @@ class ImportAtlasPlaceCsvTest {
                                 reviewedAt));
 
         assertThat(attachedReview).contains(placeId);
-        assertThat(repo.visitState(placeId).status()).isEqualTo(VisitStatus.VISITED);
-        assertThat(repo.visitState(placeId).source()).isEqualTo(VisitSource.REVIEW);
-        assertThat(repo.visitState(placeId).visitCount()).isEqualTo(1);
+        assertThat(store.visitState(placeId).status()).isEqualTo(VisitStatus.VISITED);
+        assertThat(store.visitState(placeId).source()).isEqualTo(VisitSource.REVIEW);
+        assertThat(store.visitState(placeId).visitCount()).isEqualTo(1);
     }
 
     @Test
     void upgradesApproximateS2CoordinatesToExactTakeoutWhenExactCoordinatesProvided() {
-        FakeAtlasPlaceRepository repo = new FakeAtlasPlaceRepository();
-        ImportAtlasPlace useCase = new ImportAtlasPlace(repo, repo, repo, () -> USER_ID);
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
+        FakePlaceMembershipRepository memberships = new FakePlaceMembershipRepository(store);
+        FakePlaceVisitStateRepository visitStates = new FakePlaceVisitStateRepository(store);
+        ImportAtlasPlace useCase =
+                new ImportAtlasPlace(imports, memberships, visitStates, () -> USER_ID);
 
         PlaceId s2PlaceId =
-                repo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "Approx Spot",
                         new GeoPoint(47.90, 106.90),
@@ -159,9 +167,9 @@ class ImportAtlasPlaceCsvTest {
                                 null));
 
         assertThat(upgraded).contains(s2PlaceId);
-        assertThat(repo.place(s2PlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT);
-        assertThat(repo.place(s2PlaceId).coordinates).isEqualTo(exactCoords);
-        assertThat(repo.membershipsOf(s2PlaceId)).hasSize(1);
+        assertThat(store.place(s2PlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT);
+        assertThat(store.place(s2PlaceId).coordinates).isEqualTo(exactCoords);
+        assertThat(store.membershipsOf(s2PlaceId)).hasSize(1);
     }
 
     private static AttachCsvMembershipCommand attachCommand(

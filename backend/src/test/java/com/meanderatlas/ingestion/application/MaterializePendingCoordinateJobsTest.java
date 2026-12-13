@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meanderatlas.atlas.AtlasFacade;
 import com.meanderatlas.atlas.application.AtlasFacadeTestSupport;
-import com.meanderatlas.atlas.application.FakeAtlasPlaceRepository;
+import com.meanderatlas.atlas.application.FakePlaceImportRepository;
+import com.meanderatlas.atlas.application.InMemoryAtlasStore;
 import com.meanderatlas.ingestion.OfflineMaterializationSummaryView;
 import com.meanderatlas.ingestion.domain.source.EnrichmentJobRepository.PendingCoordinateJob;
 import com.meanderatlas.ingestion.domain.source.ImportRecordKind;
@@ -29,11 +30,12 @@ class MaterializePendingCoordinateJobsTest {
 
     @Test
     void materializesDmsS2CidAndPagesBeyondBatchSizeIdempotently() {
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
 
         PlaceId existingPlaceId =
-                placeRepo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "Existing Wawel",
                         new GeoPoint(50.0540, 19.9354),
@@ -120,7 +122,7 @@ class MaterializePendingCoordinateJobsTest {
                                         null,
                                         "{}")));
 
-        MaterializePendingCoordinateJobs useCase = createUseCase(placeRepo, jobRepo);
+        MaterializePendingCoordinateJobs useCase = createUseCase(store, jobRepo);
 
         OfflineMaterializationSummaryView first = useCase.execute();
 
@@ -142,9 +144,9 @@ class MaterializePendingCoordinateJobsTest {
         PlaceId s2PlaceId = jobRepo.completedPlaceId(s2JobId);
         assertThat(dmsPlaceId).isNotNull();
         assertThat(s2PlaceId).isNotNull();
-        assertThat(placeRepo.place(dmsPlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT);
-        assertThat(placeRepo.place(s2PlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT_S2_APPROX);
-        assertThat(placeRepo.place(s2PlaceId).category).isEqualTo(PlaceCategory.VIEWPOINT);
+        assertThat(store.place(dmsPlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT);
+        assertThat(store.place(s2PlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT_S2_APPROX);
+        assertThat(store.place(s2PlaceId).category).isEqualTo(PlaceCategory.VIEWPOINT);
         assertThat(jobRepo.enqueuedEnrichmentPlaceIds())
                 .containsExactlyInAnyOrder(existingPlaceId, dmsPlaceId, s2PlaceId);
 
@@ -156,11 +158,12 @@ class MaterializePendingCoordinateJobsTest {
 
     @Test
     void upgradesExistingS2ApproxCidPlaceWhenMatchingCsvJobHasDmsTitleCoordinates() {
-        FakeAtlasPlaceRepository placeRepo = new FakeAtlasPlaceRepository();
+        InMemoryAtlasStore store = new InMemoryAtlasStore();
+        FakePlaceImportRepository imports = new FakePlaceImportRepository(store);
         FakeEnrichmentJobRepository jobRepo = new FakeEnrichmentJobRepository();
 
         PlaceId s2CidPlaceId =
-                placeRepo.insertImportedPlace(
+                imports.insertImportedPlace(
                         USER_ID,
                         "Approx CID Spot",
                         new GeoPoint(47.90, 106.90),
@@ -186,24 +189,24 @@ class MaterializePendingCoordinateJobsTest {
                         null,
                         "{\"listName\":\"Want to go\",\"listKind\":\"WANT_TO_GO\"}"));
 
-        MaterializePendingCoordinateJobs useCase = createUseCase(placeRepo, jobRepo);
+        MaterializePendingCoordinateJobs useCase = createUseCase(store, jobRepo);
         OfflineMaterializationSummaryView summary = useCase.execute();
 
         assertThat(summary.materializedCount()).isEqualTo(1);
         assertThat(summary.mergedByCidCount()).isEqualTo(1);
         assertThat(jobRepo.isCompleted(cidDmsJobId)).isTrue();
         assertThat(jobRepo.completedPlaceId(cidDmsJobId)).isEqualTo(s2CidPlaceId);
-        assertThat(placeRepo.place(s2CidPlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT);
-        assertThat(placeRepo.place(s2CidPlaceId).coordinates.latitude())
+        assertThat(store.place(s2CidPlaceId).coordSource).isEqualTo(CoordSource.TAKEOUT);
+        assertThat(store.place(s2CidPlaceId).coordinates.latitude())
                 .isCloseTo(47.9200833, org.assertj.core.api.Assertions.within(1e-6));
-        assertThat(placeRepo.place(s2CidPlaceId).coordinates.longitude())
+        assertThat(store.place(s2CidPlaceId).coordinates.longitude())
                 .isCloseTo(106.9055, org.assertj.core.api.Assertions.within(1e-6));
     }
 
     private static MaterializePendingCoordinateJobs createUseCase(
-            FakeAtlasPlaceRepository placeRepo, FakeEnrichmentJobRepository jobRepo) {
+            InMemoryAtlasStore store, FakeEnrichmentJobRepository jobRepo) {
         CurrentUserProvider userProvider = () -> USER_ID;
-        AtlasFacade atlasFacade = AtlasFacadeTestSupport.create(placeRepo, userProvider);
+        AtlasFacade atlasFacade = AtlasFacadeTestSupport.create(store, userProvider);
         return new MaterializePendingCoordinateJobs(
                 jobRepo,
                 atlasFacade,
