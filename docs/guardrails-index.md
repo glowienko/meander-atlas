@@ -5,7 +5,7 @@ Start with the narrowest re-run that reproduces a failure; use `.agents/skills/m
 | Failure class | Enforcing configuration or test | Fastest targeted re-run |
 |---|---|---|
 | Checkstyle: comments, complexity, parameter/file length | `backend/config/checkstyle/checkstyle.xml`, `backend/config/checkstyle/suppressions.xml` | `./backend/gradlew -p backend checkstyleMain checkstyleTest` |
-| ArchUnit: module direction, facades, immutable collections, Mockito, dead code, null marking | `backend/src/test/java/com/meanderatlas/ModuleBoundariesArchitectureTest.java`, `backend/src/test/java/com/meanderatlas/RuntimeSafetyArchitectureTest.java`, `backend/src/test/java/com/meanderatlas/DeadCodeArchitectureTest.java` | `./backend/gradlew -p backend test --tests "*ArchitectureTest"` |
+| ArchUnit: module direction, facades, immutable collections, Mockito, dead code, null marking, no `Thread.sleep` in tests | `backend/src/test/java/com/meanderatlas/ModuleBoundariesArchitectureTest.java`, `backend/src/test/java/com/meanderatlas/RuntimeSafetyArchitectureTest.java`, `backend/src/test/java/com/meanderatlas/DeadCodeArchitectureTest.java` | `./backend/gradlew -p backend test --tests "*ArchitectureTest"` |
 | Error Prone and NullAway | `backend/build.gradle.kts` (`JavaCompile` options) | `./backend/gradlew -p backend compileJava compileTestJava` |
 | Java formatting | `backend/build.gradle.kts` (`spotless`) | `./backend/gradlew -p backend spotlessApply spotlessCheck` |
 | Biome formatting and lint | `frontend/biome.json`, `frontend/package.json` | `pnpm --dir frontend run lint` |

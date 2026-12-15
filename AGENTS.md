@@ -39,6 +39,7 @@
 - Use a small private scanner for genuinely stateful lexers.
 - Record design rationale in `docs/adr/NNNN-title.md` (`Context`, `Decision`, `Consequences`).
 - Testing Trophy: pure JUnit for domain/parsers, in-memory Fakes for external ports, and real HTTP + PostGIS Testcontainers `@SpringBootTest(RANDOM_PORT)` E2E tests; reuse `*TestData` helpers for CSV/JSON payloads.
+- Never `Thread.sleep`/`TimeUnit.sleep` in production or test code — `RuntimeSafetyArchitectureTest` fails the build; await async outcomes with Awaitility (`await().atMost(...).until(...)`).
 - Keep real Takeout/Timeline exports and DB backups outside the repo via `APP_IMPORTS_DIR` and `APP_BACKUPS_DIR` (see `.env.example`).
 - Never run `docker compose down -v` or `docker volume rm` against `meander-atlas-mvp` without first running `./scripts/backup-db.sh` and getting explicit user confirmation (`dev-up.sh` pins `meander_atlas_pgdata` as external via `compose.personal.yml`).
 - Repo skills (`.agents/skills/`): `meander-vertical-slice` (features), `meander-pr-preflight` (pre-PR gate), `meander-correct` (review findings/bugs).

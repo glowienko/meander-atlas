@@ -90,6 +90,25 @@ class RuntimeSafetyArchitectureTest {
                             + " factories, or Clock-less now()",
                     call -> isBlockingThreadingOrSystemClock(call.getTarget()));
     private static final int EXPECTED_BLOCKING_VIOLATIONS = 13;
+    private static final int EXPECTED_SLEEP_VIOLATIONS = 3;
+    private static final DescribedPredicate<JavaCall<?>> SLEEP_CALL =
+            DescribedPredicate.describe(
+                    "Thread.sleep or TimeUnit.sleep",
+                    call -> {
+                        CodeUnitCallTarget target = call.getTarget();
+                        String ownerName = target.getOwner().getName();
+                        return (ownerName.equals(Thread.class.getName())
+                                        || ownerName.equals(TimeUnit.class.getName()))
+                                && target.getName().equals("sleep");
+                    });
+    private static final DescribedPredicate<JavaClass> EXCLUDING_RULE_FIXTURES =
+            DescribedPredicate.describe(
+                    "types outside this rule's own fixtures",
+                    javaClass ->
+                            !javaClass
+                                    .getName()
+                                    .startsWith(
+                                            RuntimeSafetyArchitectureTest.class.getName() + "$"));
 
     @Test
     void productionCodeUsesPinnedBoot4StackOnly() {
@@ -208,6 +227,24 @@ class RuntimeSafetyArchitectureTest {
                 .dependOnClassesThat()
                 .resideInAnyPackage(MOCKITO_PACKAGE)
                 .check(TEST_CLASSES);
+    }
+
+    @Test
+    void testsNeverSleepInsteadOfAwaitingWithAwaitility() {
+        noClasses()
+                .that(EXCLUDING_RULE_FIXTURES)
+                .should()
+                .callCodeUnitWhere(SLEEP_CALL)
+                .check(TEST_CLASSES);
+    }
+
+    @Test
+    void sleepRuleRejectsThreadAndTimeUnitSleep() {
+        JavaClasses syntheticClasses =
+                new ClassFileImporter().importClasses(SyntheticBlockingHolder.class);
+        var result = noClasses().should().callCodeUnitWhere(SLEEP_CALL).evaluate(syntheticClasses);
+
+        assertThat(result.getFailureReport().getDetails()).hasSize(EXPECTED_SLEEP_VIOLATIONS);
     }
 
     private static ArchCondition<JavaField> notHaveMutableCollectionType() {
