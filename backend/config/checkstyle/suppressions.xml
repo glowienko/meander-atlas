@@ -17,7 +17,6 @@
   <suppress files="TestData\.java$" id="jsonTextBlock"/>
   <suppress files="TransactionRollbackE2eTest\.java" id="jsonTextBlock"/>
   <suppress files="RegionBoundariesE2eTest\.java" id="jsonTextBlock"/>
-  <suppress files="LocalImportE2eTest\.java" id="jsonTextBlock"/>
   <suppress files="WikimediaPhotoClientTest\.java" id="jsonTextBlock"/>
   <suppress files="ImportLocalDirectoryTest\.java" id="jsonTextBlock"/>
 </suppressions>
