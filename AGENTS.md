@@ -9,6 +9,7 @@
 - Format BE / FE: `./backend/gradlew -p backend spotlessApply` / `pnpm --dir frontend run format`
 - Sync contracts (OpenAPI, endpoints, schema), module docs, and TS schema: `./backend/gradlew -p backend spotlessApply test` then `pnpm --dir frontend run gen:api`
 - Local dev stack / PostGIS / hooks: `./scripts/dev-up.sh` / `docker compose up -d` / `./scripts/install-hooks.sh`
+- DB backup / restore / daily schedule: `./scripts/backup-db.sh` / `./scripts/restore-db.sh --latest` / `./scripts/install-backup-schedule.sh`
 
 ## Context Pointers
 - Read `CONTEXT.md` when changing domain rules, precedence ladders, or entity lifecycles.
@@ -38,5 +39,6 @@
 - Use a small private scanner for genuinely stateful lexers.
 - Record design rationale in `docs/adr/NNNN-title.md` (`Context`, `Decision`, `Consequences`).
 - Testing Trophy: pure JUnit for domain/parsers, in-memory Fakes for external ports, and real HTTP + PostGIS Testcontainers `@SpringBootTest(RANDOM_PORT)` E2E tests; reuse `*TestData` helpers for CSV/JSON payloads.
-- Keep real Takeout/Timeline exports outside the repo via `APP_IMPORTS_DIR` (see `.env.example`).
+- Keep real Takeout/Timeline exports and DB backups outside the repo via `APP_IMPORTS_DIR` and `APP_BACKUPS_DIR` (see `.env.example`).
+- Never run `docker compose down -v` or `docker volume rm` against `meander-atlas-mvp` without first running `./scripts/backup-db.sh` and getting explicit user confirmation (`dev-up.sh` pins `meander_atlas_pgdata` as external via `compose.personal.yml`).
 - Repo skills (`.agents/skills/`): `meander-vertical-slice` (features), `meander-pr-preflight` (pre-PR gate), `meander-correct` (review findings/bugs).

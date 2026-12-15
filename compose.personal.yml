@@ -1,0 +1,4 @@
+volumes:
+  meander_atlas_pgdata:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME:-meander-atlas-mvp}_meander_atlas_pgdata

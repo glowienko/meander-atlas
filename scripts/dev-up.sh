@@ -5,15 +5,46 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 source "$REPO_ROOT/scripts/lib/env.sh"
+load_dotenv "$REPO_ROOT/.env"
 resolve_docker_host
 
 PROJECT="${COMPOSE_PROJECT_NAME:-meander-atlas-mvp}"
 POSTGRES_CONTAINER="${PROJECT}-postgres-1"
 DB_USER="${POSTGRES_USER:-meander}"
 DB_NAME="${POSTGRES_DB:-meander_atlas}"
+BACKUPS_DIR="${APP_BACKUPS_DIR:-${HOME}/meander-atlas-data/backups}"
 MIGRATIONS_DIR="$REPO_ROOT/backend/src/main/resources/db/migration"
+PG_VOLUME="${PROJECT}_meander_atlas_pgdata"
 
 if docker ps --format '{{.Names}}' | grep -Fxq "$POSTGRES_CONTAINER"; then
+  PLACES_COUNT="$(docker exec "$POSTGRES_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -tAc \
+    "SELECT CASE WHEN to_regclass('public.places') IS NULL THEN 0 ELSE (SELECT count(*) FROM places) END;" \
+    2>/dev/null | tr -d '[:space:]')"
+  PLACES_COUNT="${PLACES_COUNT:-0}"
+
+  if [[ "$PLACES_COUNT" -gt 0 ]]; then
+    DB_MAX_VER="$(docker exec "$POSTGRES_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -tAc \
+      "SELECT CASE WHEN to_regclass('public.flyway_schema_history') IS NULL THEN 0 ELSE COALESCE((SELECT max(version::int) FROM flyway_schema_history WHERE success AND version ~ '^[0-9]+$'), 0) END;" \
+      2>/dev/null | tr -d '[:space:]')"
+    DB_MAX_VER="${DB_MAX_VER:-0}"
+    LOCAL_MAX_VER="$(python3 - "$MIGRATIONS_DIR" <<'PY'
+import glob, os, re, sys
+vers = [0]
+for path in glob.glob(os.path.join(sys.argv[1], "V*__*.sql")):
+    m = re.match(r"^V(\d+)__", os.path.basename(path))
+    if m:
+        vers.append(int(m.group(1)))
+print(max(vers))
+PY
+)"
+    if [[ "$LOCAL_MAX_VER" -gt "$DB_MAX_VER" ]]; then
+      printf '[dev-up] pending Flyway migrations detected (V%s -> V%s); taking pre-migration backup...\n' "$DB_MAX_VER" "$LOCAL_MAX_VER"
+      "$REPO_ROOT/scripts/backup-db.sh" --tag pre-migration
+    else
+      "$REPO_ROOT/scripts/backup-db.sh" --if-stale 24 --quiet || true
+    fi
+  fi
+
   python3 - "$MIGRATIONS_DIR" "$POSTGRES_CONTAINER" "$DB_USER" "$DB_NAME" <<'PY'
 import glob, os, re, struct, subprocess, sys, zlib
 
@@ -63,4 +94,26 @@ for ver, expected in updates:
 PY
 fi
 
-docker compose -p "$PROJECT" --profile app up -d --build --remove-orphans
+docker volume create "$PG_VOLUME" >/dev/null
+docker compose -p "$PROJECT" -f compose.yml -f compose.personal.yml --profile app up -d --build --remove-orphans
+
+if [[ -d "$BACKUPS_DIR" ]]; then
+  LATEST_BACKUP="$(find "$BACKUPS_DIR" -maxdepth 1 -type f -name 'meander_atlas_*.dump' -size +0c -print0 \
+    | xargs -0 ls -t 2>/dev/null | head -n 1 || true)"
+  if [[ -n "$LATEST_BACKUP" ]]; then
+    for _ in $(seq 1 15); do
+      if docker exec "$POSTGRES_CONTAINER" pg_isready -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1; then
+        break
+      fi
+      sleep 1
+    done
+    POST_PLACES="$(docker exec "$POSTGRES_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -tAc \
+      "SELECT CASE WHEN to_regclass('public.places') IS NULL THEN 0 ELSE (SELECT count(*) FROM places) END;" \
+      2>/dev/null | tr -d '[:space:]')"
+    if [[ "${POST_PLACES:-0}" -eq 0 ]]; then
+      printf '\n[dev-up] WARNING: %s has 0 places, but a backup exists:\n' "$DB_NAME" >&2
+      printf '[dev-up]   %s\n' "$LATEST_BACKUP" >&2
+      printf '[dev-up] To restore your data, run: ./scripts/restore-db.sh --latest\n\n' >&2
+    fi
+  fi
+fi
