@@ -107,7 +107,8 @@ class RuntimeSafetyArchitectureTest {
                     javaClass ->
                             !javaClass
                                     .getName()
-                                    .startsWith(RuntimeSafetyArchitectureTest.class.getName()));
+                                    .startsWith(
+                                            RuntimeSafetyArchitectureTest.class.getName() + "$"));
 
     @Test
     void productionCodeUsesPinnedBoot4StackOnly() {
