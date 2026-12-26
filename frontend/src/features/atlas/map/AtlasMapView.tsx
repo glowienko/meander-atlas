@@ -112,6 +112,7 @@ function clearMapDataset(container: HTMLElement): void {
   delete container.dataset.colorBy;
   delete container.dataset.iconVisibility;
   delete container.dataset.countryFill;
+  delete container.dataset.admin1Loaded;
 }
 
 function styledMap(
@@ -320,6 +321,7 @@ function useAtlasMapInstance(props: AtlasMapViewProps) {
     }
     styleLoadedRef.current = false;
     delete map.getContainer().dataset.styleLoaded;
+    delete map.getContainer().dataset.admin1Loaded;
     map.getContainer().dataset.basemap = props.basemap;
     map.setStyle(STYLE_BY_BASEMAP[props.basemap], { diff: false });
   }, [props.basemap]);

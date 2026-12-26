@@ -208,6 +208,7 @@ function AtlasTopBar({
   mutations,
 }: AtlasTopBarProps) {
   const { viewState, setViewState } = workspace;
+  const demoMode = import.meta.env.VITE_DEMO_MODE === "true";
   return (
     <header
       ref={headerRef}
@@ -217,6 +218,7 @@ function AtlasTopBar({
         health={health.data}
         isLoading={health.isLoading}
         isError={health.isError}
+        demoMode={demoMode}
         projection={viewState.projection}
         onProjectionChange={(projection) =>
           setViewState((previous) => ({ ...previous, projection }))
@@ -241,10 +243,12 @@ function AtlasTopBar({
               <SquareDashed className="h-3.5 w-3.5" aria-hidden="true" />
               Select area
             </button>
-            <SyncImportsButton
-              isPending={imports.localImport.isPending}
-              onClick={() => imports.localImport.mutate()}
-            />
+            {!demoMode && (
+              <SyncImportsButton
+                isPending={imports.localImport.isPending}
+                onClick={() => imports.localImport.mutate()}
+              />
+            )}
           </>
         }
       />
@@ -316,10 +320,12 @@ function AtlasSidePanels({
           }
           onSelectCountry={(countryCode) => workspace.selectRegion("COUNTRY", countryCode)}
           importSlot={
-            <ImportStatusBadge
-              mappedCount={statsQuery.data?.totalMappedPlaces ?? 0}
-              status={importStatus}
-            />
+            import.meta.env.VITE_DEMO_MODE === "true" ? undefined : (
+              <ImportStatusBadge
+                mappedCount={statsQuery.data?.totalMappedPlaces ?? 0}
+                status={importStatus}
+              />
+            )
           }
         />
       )}
