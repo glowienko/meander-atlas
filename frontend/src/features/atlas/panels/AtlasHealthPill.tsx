@@ -1,6 +1,7 @@
 import { BarChart3, Globe, Home, Map as MapIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AtlasHealthView } from "../../../api/client";
+import { publicAssetUrl } from "../../../demo/demoMode";
 import type { AtlasBasemap, AtlasProjection } from "../state/viewState";
 import { SegmentedToggle, type SegmentedToggleOption } from "./SegmentedToggle";
 
@@ -8,6 +9,7 @@ interface AtlasHealthPillProps {
   health: AtlasHealthView | undefined;
   isLoading: boolean;
   isError: boolean;
+  demoMode?: boolean;
   projection: AtlasProjection;
   onProjectionChange: (projection: AtlasProjection) => void;
   basemap: AtlasBasemap;
@@ -38,6 +40,7 @@ export function AtlasHealthPill({
   health,
   isLoading,
   isError,
+  demoMode = false,
   projection,
   onProjectionChange,
   basemap,
@@ -71,7 +74,7 @@ export function AtlasHealthPill({
           className="font-editorial inline-flex cursor-pointer items-center gap-1.5 text-base font-semibold tracking-tight transition-opacity hover:opacity-75"
         >
           <img
-            src="/logo-mark.png"
+            src={publicAssetUrl("logo-mark.png")}
             alt=""
             aria-hidden="true"
             width={20}
@@ -81,17 +84,35 @@ export function AtlasHealthPill({
           MeanderAtlas
         </button>
         <span className="h-3.5 w-px bg-atlas-border" aria-hidden="true" />
-        <span
-          data-testid="atlas-health-status"
-          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-atlas-muted"
-        >
+        {demoMode ? (
           <span
-            data-testid="atlas-health-dot"
-            className={`h-2 w-2 rounded-full ${statusDotColor}`}
-            aria-hidden="true"
-          />
-          {statusLabel}
-        </span>
+            data-testid="demo-mode-pill"
+            className="inline-flex flex-wrap items-center justify-center gap-1 rounded-full bg-atlas-accent-soft/70 px-2 py-0.5 text-[12px] font-medium text-atlas-muted"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-atlas-accent" aria-hidden="true" />
+            <span>Interactive Demo · Changes stay in browser ·</span>
+            <a
+              href="https://github.com/glowienko/meander-atlas"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-atlas-accent underline-offset-2 hover:underline"
+            >
+              GitHub
+            </a>
+          </span>
+        ) : (
+          <span
+            data-testid="atlas-health-status"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-atlas-muted"
+          >
+            <span
+              data-testid="atlas-health-dot"
+              className={`h-2 w-2 rounded-full ${statusDotColor}`}
+              aria-hidden="true"
+            />
+            {statusLabel}
+          </span>
+        )}
       </div>
 
       <SegmentedToggle

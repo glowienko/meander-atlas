@@ -8,6 +8,7 @@ import type {
   RegionDossierView,
   RegionSummaryView,
 } from "./api/client";
+import { isDemoMode } from "./demo/demoMode";
 import { ListAssignActionBar } from "./features/atlas/lists/ListAssignActionBar";
 import { filterableListFacets } from "./features/atlas/lists/listFilters";
 import {
@@ -208,6 +209,7 @@ function AtlasTopBar({
   mutations,
 }: AtlasTopBarProps) {
   const { viewState, setViewState } = workspace;
+  const demoMode = isDemoMode();
   return (
     <header
       ref={headerRef}
@@ -217,6 +219,7 @@ function AtlasTopBar({
         health={health.data}
         isLoading={health.isLoading}
         isError={health.isError}
+        demoMode={demoMode}
         projection={viewState.projection}
         onProjectionChange={(projection) =>
           setViewState((previous) => ({ ...previous, projection }))
@@ -241,10 +244,12 @@ function AtlasTopBar({
               <SquareDashed className="h-3.5 w-3.5" aria-hidden="true" />
               Select area
             </button>
-            <SyncImportsButton
-              isPending={imports.localImport.isPending}
-              onClick={() => imports.localImport.mutate()}
-            />
+            {!demoMode && (
+              <SyncImportsButton
+                isPending={imports.localImport.isPending}
+                onClick={() => imports.localImport.mutate()}
+              />
+            )}
           </>
         }
       />
@@ -316,10 +321,12 @@ function AtlasSidePanels({
           }
           onSelectCountry={(countryCode) => workspace.selectRegion("COUNTRY", countryCode)}
           importSlot={
-            <ImportStatusBadge
-              mappedCount={statsQuery.data?.totalMappedPlaces ?? 0}
-              status={importStatus}
-            />
+            isDemoMode() ? undefined : (
+              <ImportStatusBadge
+                mappedCount={statsQuery.data?.totalMappedPlaces ?? 0}
+                status={importStatus}
+              />
+            )
           }
         />
       )}

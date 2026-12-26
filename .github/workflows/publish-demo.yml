@@ -1,0 +1,148 @@
+name: Publish Static Demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_path:
+        description: Subpath prefix for hosting (for example "/" or "/meander-atlas/")
+        required: false
+        default: "/"
+        type: string
+      release_tag:
+        description: Optional demo release tag (for example "demo-v1")
+        required: false
+        default: ""
+        type: string
+  push:
+    tags:
+      - "demo-v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish-demo:
+    name: Build, verify, and package static demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate workflow inputs
+        id: inputs
+        shell: bash
+        env:
+          INPUT_BASE_PATH: ${{ inputs.base_path }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          BASE_PATH="${INPUT_BASE_PATH:-/}"
+          if [[ ! "$BASE_PATH" =~ ^/([A-Za-z0-9._-]+/)*$ ]]; then
+            echo "Invalid base_path: must match ^/([A-Za-z0-9._-]+/)*$" >&2
+            exit 1
+          fi
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            RELEASE_TAG="$REF_NAME"
+          else
+            RELEASE_TAG="${INPUT_RELEASE_TAG:-}"
+          fi
+          if [[ -n "$RELEASE_TAG" && ! "$RELEASE_TAG" =~ ^demo-v[0-9A-Za-z._-]+$ ]]; then
+            echo "Invalid release_tag: must match ^demo-v[0-9A-Za-z._-]+$" >&2
+            exit 1
+          fi
+          {
+            echo "base_path=$BASE_PATH"
+            echo "release_tag=$RELEASE_TAG"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: "12.15.0"
+
+      - name: Set up Node 26
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        run: pnpm --dir frontend install --frozen-lockfile
+
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --dir frontend exec playwright install --with-deps chromium
+
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm --dir frontend exec playwright install-deps chromium
+
+      - name: Build static demo
+        env:
+          VITE_BASE_PATH: ${{ steps.inputs.outputs.base_path }}
+        run: pnpm --dir frontend run build:demo
+
+      - name: Verify static demo with Playwright
+        env:
+          VITE_BASE_PATH: ${{ steps.inputs.outputs.base_path }}
+        run: pnpm --dir frontend run test:e2e:demo
+
+      - name: Package static demo archive and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/demo
+          tar -czf artifacts/demo/meander-atlas-demo.tar.gz -C frontend/dist-demo .
+          (cd artifacts/demo && sha256sum meander-atlas-demo.tar.gz > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+
+      - name: Upload static demo artifact and visual proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meander-atlas-static-demo
+          path: |
+            artifacts/demo/meander-atlas-demo.tar.gz
+            artifacts/demo/SHA256SUMS.txt
+            artifacts/proof/wave0-static-demo.png
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.inputs.outputs.release_tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.inputs.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              artifacts/demo/meander-atlas-demo.tar.gz \
+              artifacts/demo/SHA256SUMS.txt \
+              --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              artifacts/demo/meander-atlas-demo.tar.gz \
+              artifacts/demo/SHA256SUMS.txt \
+              --title "MeanderAtlas Static Demo ($RELEASE_TAG)" \
+              --notes "Zero-backend static demo bundle built from GitHub Actions. Verify integrity with SHA256SUMS.txt." \
+              --latest=false
+          fi

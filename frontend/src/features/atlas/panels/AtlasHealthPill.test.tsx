@@ -80,6 +80,18 @@ describe("AtlasHealthPill", () => {
     fireEvent.click(screen.getByTestId("toggle-stats-button"));
     expect(onToggleStats).toHaveBeenCalledTimes(1);
   });
+
+  it("replaces PostGIS health with the demo mode pill when demoMode is enabled", () => {
+    renderPill({ demoMode: true });
+
+    const pill = screen.getByTestId("demo-mode-pill");
+    expect(pill).toHaveTextContent("Interactive Demo");
+    expect(pill).toHaveTextContent("Changes stay in browser");
+    const link = screen.getByRole("link", { name: "GitHub" });
+    expect(link).toHaveAttribute("href", "https://github.com/glowienko/meander-atlas");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(screen.queryByTestId("atlas-health-status")).not.toBeInTheDocument();
+  });
 });
 
 describe("viewState URL serialization", () => {
