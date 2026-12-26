@@ -94,9 +94,11 @@ test("runs the static demo showcase end to end with zero backend requests", asyn
   await page.getByRole("button", { name: "Street", exact: true }).click();
   await expect(mapContainer).toHaveAttribute("data-style-loaded", "true", { timeout: 15_000 });
   await expect(mapContainer).toHaveAttribute("data-country-fill", "hidden");
+  await expect(mapContainer).toHaveAttribute("data-admin1-loaded", "true", { timeout: 15_000 });
   await page.getByRole("button", { name: "Atlas", exact: true }).click();
   await expect(mapContainer).toHaveAttribute("data-style-loaded", "true", { timeout: 15_000 });
   await expect(mapContainer).toHaveAttribute("data-country-fill", "hidden");
+  await expect(mapContainer).toHaveAttribute("data-admin1-loaded", "true", { timeout: 15_000 });
 
   const romaButton = dossier.getByRole("button", { name: /Roma \(/ });
   await expect(romaButton).toBeVisible();

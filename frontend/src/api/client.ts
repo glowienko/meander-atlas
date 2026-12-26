@@ -6,7 +6,12 @@ let demoClientPromise: Promise<DemoAtlasClient> | undefined;
 
 function loadDemoClient(): Promise<DemoAtlasClient> {
   if (!demoClientPromise) {
-    demoClientPromise = import("./demoClient").then((module) => module.getDemoAtlasClient());
+    demoClientPromise = import("./demoClient")
+      .then((module) => module.getDemoAtlasClient())
+      .catch((error: unknown) => {
+        demoClientPromise = undefined;
+        throw error;
+      });
   }
   return demoClientPromise;
 }

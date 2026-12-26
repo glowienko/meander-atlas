@@ -2,7 +2,7 @@ import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import type { Plugin } from "vite";
+import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 function normalizeBasePath(raw?: string): string {
@@ -30,33 +30,37 @@ function excludeDemoAssetsPlugin(): Plugin {
   };
 }
 
-const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
-const isDemoBuild = process.env.VITE_DEMO_MODE === "true";
-const apiProxy = {
-  "/api": {
-    target: process.env.VITE_API_PROXY_TARGET ?? "http://localhost:8080",
-    changeOrigin: true,
-  },
-};
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  const basePath = normalizeBasePath(env.VITE_BASE_PATH ?? process.env.VITE_BASE_PATH);
+  const isDemoBuild = (env.VITE_DEMO_MODE ?? process.env.VITE_DEMO_MODE) === "true";
+  const apiProxy = {
+    "/api": {
+      target:
+        env.VITE_API_PROXY_TARGET ?? process.env.VITE_API_PROXY_TARGET ?? "http://localhost:8080",
+      changeOrigin: true,
+    },
+  };
 
-export default defineConfig({
-  base: basePath,
-  plugins: [react(), tailwindcss(), ...(isDemoBuild ? [] : [excludeDemoAssetsPlugin()])],
-  build: {
-    assetsInlineLimit: (filePath) => (filePath.includes("flag-icons") ? false : undefined),
-  },
-  server: {
-    port: 5173,
-    proxy: apiProxy,
-  },
-  preview: {
-    port: 4173,
-    ...(isDemoBuild ? {} : { proxy: apiProxy }),
-  },
-  test: {
-    environment: "jsdom",
-    globals: true,
-    setupFiles: "./src/test/setup.ts",
-    include: ["src/**/*.test.{ts,tsx}"],
-  },
+  return {
+    base: basePath,
+    plugins: [react(), tailwindcss(), ...(isDemoBuild ? [] : [excludeDemoAssetsPlugin()])],
+    build: {
+      assetsInlineLimit: (filePath) => (filePath.includes("flag-icons") ? false : undefined),
+    },
+    server: {
+      port: 5173,
+      proxy: apiProxy,
+    },
+    preview: {
+      port: 4173,
+      ...(isDemoBuild ? {} : { proxy: apiProxy }),
+    },
+    test: {
+      environment: "jsdom",
+      globals: true,
+      setupFiles: "./src/test/setup.ts",
+      include: ["src/**/*.test.{ts,tsx}"],
+    },
+  };
 });

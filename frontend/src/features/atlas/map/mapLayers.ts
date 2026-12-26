@@ -108,6 +108,7 @@ interface DemoRegionCollections {
 
 let cachedDemoRegions: DemoRegionCollections | null = null;
 let demoRegionsPromise: Promise<DemoRegionCollections | null> | null = null;
+const loadedDemoCountries = new WeakSet<MapLibreMap>();
 const activeDemoAdmin1Country = new WeakMap<MapLibreMap, string>();
 const loadedDemoAdmin1Country = new WeakMap<MapLibreMap, string>();
 const lastRegionSelection = new WeakMap<MapLibreMap, RegionSelection>();
@@ -459,6 +460,7 @@ function applyDemoAdmin1Data(
     source.setData(data.admin1ByCountry.get(countryCode) ?? EMPTY_FEATURE_COLLECTION);
     loadedDemoAdmin1Country.set(map, countryCode);
   }
+  map.getContainer().dataset.admin1Loaded = "true";
   const selection = lastRegionSelection.get(map);
   if (selection) {
     syncRegionFeatureStates(
@@ -470,6 +472,32 @@ function applyDemoAdmin1Data(
   }
 }
 
+function applyDemoRegions(
+  map: MapLibreMap,
+  data: DemoRegionCollections,
+  admin1CountryCode?: string,
+): void {
+  if (!loadedDemoCountries.has(map)) {
+    const countriesSource = map.getSource<GeoJSONSource>(COUNTRIES_SOURCE_ID);
+    if (countriesSource) {
+      countriesSource.setData(data.countries);
+      loadedDemoCountries.add(map);
+      const selection = lastRegionSelection.get(map);
+      if (selection) {
+        syncRegionFeatureStates(
+          map,
+          COUNTRIES_SOURCE_ID,
+          selection.countrySummaries,
+          selection.selectedCountryCode,
+        );
+      }
+    }
+  }
+  if (admin1CountryCode) {
+    applyDemoAdmin1Data(map, admin1CountryCode, data);
+  }
+}
+
 function addAtlasLayers(map: MapLibreMap): void {
   if (map.getSource(PLACES_SOURCE_ID)) {
     return;
@@ -478,12 +506,17 @@ function addAtlasLayers(map: MapLibreMap): void {
   const style = map.getStyle();
   const firstSymbolId = style.layers.find((layer) => layer.type === "symbol")?.id;
   if (demoMode) {
+    loadedDemoCountries.delete(map);
     loadedDemoAdmin1Country.delete(map);
+    delete map.getContainer().dataset.admin1Loaded;
     map.addSource(COUNTRIES_SOURCE_ID, {
       type: "geojson",
       data: cachedDemoRegions?.countries ?? EMPTY_FEATURE_COLLECTION,
       promoteId: "code",
     });
+    if (cachedDemoRegions) {
+      loadedDemoCountries.add(map);
+    }
     map.addSource(ADMIN1_SOURCE_ID, {
       type: "geojson",
       data: EMPTY_FEATURE_COLLECTION,
@@ -516,26 +549,8 @@ function addAtlasLayers(map: MapLibreMap): void {
   }
   if (demoMode && !cachedDemoRegions) {
     void loadDemoRegions().then((data) => {
-      if (!data) {
-        return;
-      }
-      const countriesSource = map.getSource<GeoJSONSource>(COUNTRIES_SOURCE_ID);
-      if (!countriesSource) {
-        return;
-      }
-      countriesSource.setData(data.countries);
-      const selection = lastRegionSelection.get(map);
-      if (selection) {
-        syncRegionFeatureStates(
-          map,
-          COUNTRIES_SOURCE_ID,
-          selection.countrySummaries,
-          selection.selectedCountryCode,
-        );
-      }
-      const activeCountry = activeDemoAdmin1Country.get(map);
-      if (activeCountry) {
-        applyDemoAdmin1Data(map, activeCountry, data);
+      if (data) {
+        applyDemoRegions(map, data, activeDemoAdmin1Country.get(map));
       }
     });
   }
@@ -587,14 +602,15 @@ function updateDemoAdmin1Source(
 ): void {
   activeDemoAdmin1Country.set(map, admin1Active ? countryCode : "");
   if (!admin1Active) {
+    delete map.getContainer().dataset.admin1Loaded;
     return;
   }
   if (cachedDemoRegions) {
-    applyDemoAdmin1Data(map, countryCode, cachedDemoRegions);
+    applyDemoRegions(map, cachedDemoRegions, countryCode);
   } else {
     void loadDemoRegions().then((data) => {
       if (data) {
-        applyDemoAdmin1Data(map, countryCode, data);
+        applyDemoRegions(map, data, countryCode);
       }
     });
   }

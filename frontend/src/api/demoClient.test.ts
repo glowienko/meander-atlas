@@ -309,7 +309,103 @@ describe("demoClient", () => {
     await client.deletePlace(place.id);
     const statsAfterDelete = await client.fetchAtlasStats();
     const emptiedThree = statsAfterDelete.lists.find((list) => list.listName === "Ephemeral Three");
-    expect(emptiedThree?.placeCount).toBe(0);
+    expect(emptiedThree).toBeUndefined();
+  });
+
+  it("enforces explicit bulk assign semantics, deduplicates ids, and preserves REVIEW and metadata", async () => {
+    const sample = (await client.fetchAtlasPlaces({})).places[0];
+    if (!sample) {
+      throw new Error("Expected demo place");
+    }
+
+    const seededClient = createDemoAtlasClient([
+      {
+        ...sample,
+        id: "seed-l1",
+        canonicalName: "Seed L1",
+        category: "LANDMARK",
+        derivedRole: "MUST_SEE",
+        memberships: [
+          {
+            listName: "Starred Places",
+            listKind: "STARRED",
+            note: "Keep this note",
+            tags: "architecture",
+            savedAt: "2026-01-01T00:00:00Z",
+            sourceUrl: "https://example.com/place",
+          },
+          { listName: "Review Bucket", listKind: "REVIEW" },
+        ],
+      },
+    ]);
+
+    const bulkOverwrite = await seededClient.postBulkAssignList({
+      placeIds: ["seed-l1", "seed-l1"],
+      targetListName: "Starred Places",
+      mode: "ADD",
+    });
+    expect(bulkOverwrite.assignedCount).toBe(1);
+    expect(bulkOverwrite.listKind).toBe("CUSTOM");
+
+    const afterOverwrite = (await seededClient.fetchAtlasPlaces({ q: "Seed L1" })).places[0];
+    expect(afterOverwrite?.derivedRole).toBe("BACKLOG");
+    expect(afterOverwrite?.memberships.find((m) => m.listName === "Starred Places")).toMatchObject({
+      listKind: "CUSTOM",
+      note: "Keep this note",
+    });
+
+    const moveWithReviewSource = await seededClient.postBulkAssignList({
+      placeIds: ["seed-l1"],
+      targetListName: "Custom Target",
+      sourceListName: "Review Bucket",
+      mode: "MOVE",
+    });
+    expect(moveWithReviewSource.removedCount).toBe(0);
+
+    const updatedPut = await seededClient.putPlaceLists("seed-l1", [
+      { listName: "Starred Places", listKind: "FAVORITE" },
+    ]);
+    expect(updatedPut.derivedRole).toBe("FAVORITE");
+    expect(updatedPut.memberships.find((m) => m.listName === "Starred Places")).toEqual({
+      listName: "Starred Places",
+      listKind: "FAVORITE",
+      note: "Keep this note",
+      tags: "architecture",
+      savedAt: "2026-01-01T00:00:00Z",
+      sourceUrl: "https://example.com/place",
+    });
+    expect(updatedPut.memberships.find((m) => m.listName === "Review Bucket")).toEqual({
+      listName: "Review Bucket",
+      listKind: "REVIEW",
+    });
+  });
+
+  it("ignores VISITED to NEEDS_TRIAGE and repeated no-ops in visit mutations", async () => {
+    const visited = (await client.fetchAtlasPlaces({ visitStatus: "VISITED" })).places[0];
+    const unvisited = (await client.fetchAtlasPlaces({ visitStatus: "UNVISITED" })).places[0];
+    if (!visited || !unvisited) {
+      throw new Error("Expected visited and unvisited demo places");
+    }
+
+    const ignoredSingle = await client.patchPlaceVisitStatus(visited.id, "NEEDS_TRIAGE");
+    expect(ignoredSingle.status).toBe("VISITED");
+    expect(ignoredSingle.previousState.status).toBe("VISITED");
+    expect(ignoredSingle.visitCount).toBe(visited.visitCount);
+
+    const ignoredBulk = await client.patchBulkVisitStatus([visited.id], "NEEDS_TRIAGE");
+    expect(ignoredBulk).toEqual({ updatedCount: 0, previousStates: [] });
+
+    const firstBulk = await client.patchBulkVisitStatus([unvisited.id], "VISITED");
+    expect(firstBulk.updatedCount).toBe(1);
+    const repeatBulk = await client.patchBulkVisitStatus([unvisited.id], "VISITED");
+    expect(repeatBulk).toEqual({ updatedCount: 0, previousStates: [] });
+  });
+
+  it("ranks city search results by prefix match then population", async () => {
+    const saResults = (await client.fetchUnifiedSearch("sa")).results
+      .filter((item) => item.kind === "CITY")
+      .map((item) => item.label);
+    expect(saResults).toEqual(["Santiago", "Sapporo", "Samarkand", "Santorini", "Osaka", "Warsaw"]);
   });
 
   it("merges STARRED into CUSTOM using target list kind and preserves source notes", async () => {

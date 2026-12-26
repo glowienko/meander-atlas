@@ -10,6 +10,7 @@ import {
   setFocusedCity,
   shouldShowCategoryIcons,
   showAdmin1Country,
+  syncAtlasMap,
 } from "./mapLayers";
 
 function fakeMap() {
@@ -275,6 +276,7 @@ function fakeDemoMap() {
     getAddedSources: () => addedSources,
     getAddedLayers: () => addedLayers,
     getSetData: (id: string) => setDataBySource.get(id),
+    getDataset: () => dataset,
   };
 }
 
@@ -398,6 +400,43 @@ describe("demo GeoJSON seam", () => {
         expect.objectContaining({ message: "Failed to load demo regions: 404" }),
       );
     });
+    errorSpy.mockRestore();
+  });
+
+  it("populates both countries and admin1 on retry after an initial failed fetch", async () => {
+    vi.stubEnv("VITE_DEMO_MODE", "true");
+    const geoJson = demoRegionsGeoJson();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: true, json: async () => geoJson });
+    vi.stubGlobal("fetch", fetchMock);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const harness = fakeDemoMap();
+
+    hydrateAtlasStyle(harness.map, emptyHydrateState(), vi.fn());
+    await vi.waitFor(() => {
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Failed to load demo regions:",
+        expect.objectContaining({ message: "Failed to load demo regions: 503" }),
+      );
+    });
+    expect(harness.getSetData("atlas-countries")).not.toHaveBeenCalled();
+    expect(harness.getDataset().admin1Loaded).toBeUndefined();
+
+    syncAtlasMap(harness.map, demoItalyState());
+    await vi.waitFor(() => {
+      expect(harness.getSetData("atlas-countries")).toHaveBeenCalledWith({
+        type: "FeatureCollection",
+        features: [geoJson.features[0]],
+      });
+      expect(harness.getSetData("atlas-admin1")).toHaveBeenCalledWith({
+        type: "FeatureCollection",
+        features: [geoJson.features[1]],
+      });
+    });
+    expect(harness.getDataset().admin1Loaded).toBe("true");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     errorSpy.mockRestore();
   });
 });

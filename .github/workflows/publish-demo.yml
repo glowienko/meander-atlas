@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-demo-${{ github.ref }}-${{ inputs.release_tag || github.run_id }}
+  group: publish-demo-${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -157,12 +157,21 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BASE_PATH: ${{ needs.build-and-verify.outputs.base_path }}
           RELEASE_TAG: ${{ needs.build-and-verify.outputs.release_tag }}
+          REF_TYPE: ${{ github.ref_type }}
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if gh api "repos/${GH_REPO}/git/ref/tags/${RELEASE_TAG}" >/tmp/tag-ref.json 2>/dev/null; then
-            OBJECT_TYPE="$(jq -r '.object.type' /tmp/tag-ref.json)"
-            OBJECT_SHA="$(jq -r '.object.sha' /tmp/tag-ref.json)"
+          TAG_REF_HEADERS="$(mktemp)"
+          TAG_REF_ERR="$(mktemp)"
+          trap 'rm -f "$TAG_REF_HEADERS" "$TAG_REF_ERR"' EXIT
+          set +e
+          gh api --include "repos/${GH_REPO}/git/ref/tags/${RELEASE_TAG}" >"$TAG_REF_HEADERS" 2>"$TAG_REF_ERR"
+          TAG_REF_EXIT=$?
+          set -e
+          if [[ "$TAG_REF_EXIT" -eq 0 ]]; then
+            TAG_REF_BODY="$(awk 'BEGIN{body=0} /^\r?$/{body=1; next} body{print}' "$TAG_REF_HEADERS")"
+            OBJECT_TYPE="$(jq -r '.object.type' <<< "$TAG_REF_BODY")"
+            OBJECT_SHA="$(jq -r '.object.sha' <<< "$TAG_REF_BODY")"
             if [[ "$OBJECT_TYPE" == "tag" ]]; then
               EXISTING_SHA="$(gh api "repos/${GH_REPO}/git/tags/${OBJECT_SHA}" --jq '.object.sha')"
             else
@@ -172,6 +181,10 @@ jobs:
               echo "Refusing to overwrite ${RELEASE_TAG}: tag points to ${EXISTING_SHA}, expected ${TARGET_SHA}" >&2
               exit 1
             fi
+          elif ! head -n 1 "$TAG_REF_HEADERS" | grep -qE '^HTTP/[0-9.]+ 404([^0-9]|$)'; then
+            echo "Failed to check existing tag ${RELEASE_TAG}:" >&2
+            cat "$TAG_REF_ERR" >&2
+            exit "$TAG_REF_EXIT"
           fi
           NOTES="Zero-backend static demo bundle built from GitHub Actions. Verify integrity with SHA256SUMS.txt."$'\n'"Base path: ${BASE_PATH}"$'\n'"Commit: ${TARGET_SHA}"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
@@ -179,12 +192,19 @@ jobs:
               artifacts/demo/meander-atlas-demo.tar.gz \
               artifacts/demo/SHA256SUMS.txt \
               --clobber
+            gh release edit "$RELEASE_TAG" --notes "$NOTES"
           else
-            gh release create "$RELEASE_TAG" \
-              artifacts/demo/meander-atlas-demo.tar.gz \
-              artifacts/demo/SHA256SUMS.txt \
-              --target "$TARGET_SHA" \
-              --title "MeanderAtlas Static Demo ($RELEASE_TAG)" \
-              --notes "$NOTES" \
+            CREATE_ARGS=(
+              "$RELEASE_TAG"
+              artifacts/demo/meander-atlas-demo.tar.gz
+              artifacts/demo/SHA256SUMS.txt
+              --target "$TARGET_SHA"
+              --title "MeanderAtlas Static Demo ($RELEASE_TAG)"
+              --notes "$NOTES"
               --latest=false
+            )
+            if [[ "$REF_TYPE" == "tag" ]]; then
+              CREATE_ARGS+=(--verify-tag)
+            fi
+            gh release create "${CREATE_ARGS[@]}"
           fi
