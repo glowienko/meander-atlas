@@ -1,7 +1,15 @@
 import createClient from "openapi-fetch";
-import { isDemoMode } from "../demo/demoMode";
-import { getDemoAtlasClient } from "./demoClient";
+import type { DemoAtlasClient } from "./demoClient";
 import type { components, paths } from "./schema";
+
+let demoClientPromise: Promise<DemoAtlasClient> | undefined;
+
+function loadDemoClient(): Promise<DemoAtlasClient> {
+  if (!demoClientPromise) {
+    demoClientPromise = import("./demoClient").then((module) => module.getDemoAtlasClient());
+  }
+  return demoClientPromise;
+}
 
 export type AtlasHealthView = components["schemas"]["AtlasHealthView"];
 export type AtlasPlaceView = components["schemas"]["AtlasPlaceView"];
@@ -71,15 +79,15 @@ function unwrapResponse<T>(
 }
 
 export async function fetchAtlasHealth(): Promise<AtlasHealthView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().fetchAtlasHealth();
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).fetchAtlasHealth();
   }
   return unwrapResponse(await apiClient.GET("/api/v1/atlas/health"), "Atlas health request");
 }
 
 export async function fetchAtlasPlaces(filters: AtlasFilterParams): Promise<AtlasPlacesResponse> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().fetchAtlasPlaces(filters);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).fetchAtlasPlaces(filters);
   }
   return unwrapResponse(
     await apiClient.GET("/api/v1/atlas/places", {
@@ -103,8 +111,8 @@ export async function fetchRegionSummaries(
   countryCode: string | undefined,
   filters: AtlasFilterParams,
 ): Promise<RegionSummaryView[]> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().fetchRegionSummaries(level, countryCode, filters);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).fetchRegionSummaries(level, countryCode, filters);
   }
   return unwrapResponse(
     await apiClient.GET("/api/v1/atlas/regions", {
@@ -127,8 +135,8 @@ export async function fetchRegionDossier(
   level: RegionLevel,
   code: string,
 ): Promise<RegionDossierView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().fetchRegionDossier(level, code);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).fetchRegionDossier(level, code);
   }
   return unwrapResponse(
     await apiClient.GET("/api/v1/atlas/regions/{level}/{code}", {
@@ -143,8 +151,8 @@ export async function fetchRegionDossier(
 export async function putListPreference(
   request: ListPreferenceRequest,
 ): Promise<ListPreferenceView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().putListPreference(request);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).putListPreference(request);
   }
   return unwrapResponse(
     await apiClient.PUT("/api/v1/atlas/lists/preferences", { body: request }),
@@ -153,15 +161,15 @@ export async function putListPreference(
 }
 
 export async function fetchAtlasStats(): Promise<AtlasStatsView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().fetchAtlasStats();
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).fetchAtlasStats();
   }
   return unwrapResponse(await apiClient.GET("/api/v1/atlas/stats"), "Atlas stats request");
 }
 
 export async function fetchUnifiedSearch(query: string): Promise<UnifiedSearchResponse> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().fetchUnifiedSearch(query);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).fetchUnifiedSearch(query);
   }
   return unwrapResponse(
     await apiClient.GET("/api/v1/atlas/search", {
@@ -175,8 +183,8 @@ export async function patchPlaceVisitStatus(
   placeId: string,
   status: VisitStatus,
 ): Promise<PlaceVisitStateView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().patchPlaceVisitStatus(placeId, status);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).patchPlaceVisitStatus(placeId, status);
   }
   return unwrapResponse(
     await apiClient.PATCH("/api/v1/atlas/places/{id}/visit-status", {
@@ -192,8 +200,8 @@ export async function patchPlaceCategory(
   category: PlaceCategory,
   subcategory?: string,
 ): Promise<PlaceCategoryStateView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().patchPlaceCategory(placeId, category, subcategory);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).patchPlaceCategory(placeId, category, subcategory);
   }
   return unwrapResponse(
     await apiClient.PATCH("/api/v1/atlas/places/{id}/category", {
@@ -208,8 +216,8 @@ export async function patchPlaceNote(
   placeId: string,
   personalNote: string,
 ): Promise<PlaceNoteStateView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().patchPlaceNote(placeId, personalNote);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).patchPlaceNote(placeId, personalNote);
   }
   return unwrapResponse(
     await apiClient.PATCH("/api/v1/atlas/places/{id}/note", {
@@ -224,8 +232,8 @@ export async function putPlaceLists(
   placeId: string,
   lists: readonly PlaceListEntryRequest[],
 ): Promise<PlaceListsStateView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().putPlaceLists(placeId, lists);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).putPlaceLists(placeId, lists);
   }
   return unwrapResponse(
     await apiClient.PUT("/api/v1/atlas/places/{id}/lists", {
@@ -237,8 +245,8 @@ export async function putPlaceLists(
 }
 
 export async function deletePlace(placeId: string): Promise<void> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().deletePlace(placeId);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).deletePlace(placeId);
   }
   unwrapResponse<void>(
     await apiClient.DELETE("/api/v1/atlas/places/{id}", {
@@ -249,8 +257,8 @@ export async function deletePlace(placeId: string): Promise<void> {
 }
 
 export async function postMergeList(request: MergeListRequest): Promise<MergeListResultView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().postMergeList(request);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).postMergeList(request);
   }
   return unwrapResponse(
     await apiClient.POST("/api/v1/atlas/lists/merge", { body: request }),
@@ -259,8 +267,8 @@ export async function postMergeList(request: MergeListRequest): Promise<MergeLis
 }
 
 export async function postDeleteList(request: DeleteListRequest): Promise<DeleteListResultView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().postDeleteList(request);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).postDeleteList(request);
   }
   return unwrapResponse(
     await apiClient.POST("/api/v1/atlas/lists/delete", { body: request }),
@@ -271,8 +279,8 @@ export async function postDeleteList(request: DeleteListRequest): Promise<Delete
 export async function postBulkAssignList(
   request: BulkAssignListRequest,
 ): Promise<BulkAssignListResultView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().postBulkAssignList(request);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).postBulkAssignList(request);
   }
   const results = await sendInChunks(request.placeIds, async (batch) =>
     unwrapResponse(
@@ -325,8 +333,8 @@ export async function patchBulkVisitStatus(
   placeIds: string[],
   targetStatus: VisitStatus,
 ): Promise<BulkVisitStatusResultView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().patchBulkVisitStatus(placeIds, targetStatus);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).patchBulkVisitStatus(placeIds, targetStatus);
   }
   const results = await sendInChunks(
     placeIds,
@@ -348,8 +356,8 @@ export async function patchBulkVisitStatus(
 export async function postRestoreVisitStates(
   snapshots: readonly VisitStateSnapshotView[],
 ): Promise<RestoreVisitStatesResultView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().postRestoreVisitStates(snapshots);
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).postRestoreVisitStates(snapshots);
   }
   const results = await sendInChunks(snapshots, async (batch) =>
     unwrapResponse(
@@ -363,15 +371,15 @@ export async function postRestoreVisitStates(
 }
 
 export async function fetchImportStatus(): Promise<ImportStatusView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().fetchImportStatus();
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).fetchImportStatus();
   }
   return unwrapResponse(await apiClient.GET("/api/v1/imports/status"), "Import status request");
 }
 
 export async function postLocalImport(): Promise<LocalImportSummaryView> {
-  if (isDemoMode()) {
-    return getDemoAtlasClient().postLocalImport();
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    return (await loadDemoClient()).postLocalImport();
   }
   return unwrapResponse(await apiClient.POST("/api/v1/imports/local"), "Local import request");
 }

@@ -67,7 +67,7 @@ interface ListCounter {
 
 const ANTARCTICA_CODES = new Set(["AQ", "ATA"]);
 const MAX_SEARCH_RESULTS = 20;
-const MAX_TOP_SUBCATEGORIES = 8;
+const MAX_TOP_SUBCATEGORIES = 15;
 
 const LIST_KIND_RANK: Readonly<Record<ListKind, number>> = {
   STARRED: 5,
@@ -102,6 +102,11 @@ function normalizeText(value: string): string {
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
+    .replace(/ł/g, "l")
+    .replace(/ı/g, "i")
+    .replace(/ø/g, "o")
+    .replace(/đ/g, "d")
+    .replace(/ß/g, "ss")
     .trim();
 }
 
@@ -158,10 +163,7 @@ function matchesQuery(place: AtlasPlaceView, normalizedQuery: string): boolean {
   const fields: Array<string | undefined> = [
     place.canonicalName,
     place.cityName,
-    place.personalNote,
-    place.subcategory,
-    place.admin1Name,
-    ...place.memberships.flatMap((membership) => [membership.listName, membership.note]),
+    ...place.memberships.map((membership) => membership.note),
   ];
   return fields.some((field) => field && normalizeText(field).includes(normalizedQuery));
 }
@@ -428,6 +430,17 @@ function buildAtlasStats(store: DemoStore): AtlasStatsView {
   };
 }
 
+const SEARCH_KIND_RANK: Readonly<Record<SearchResultView["kind"], number>> = {
+  PLACE: 0,
+  CITY: 1,
+  ADMIN1: 2,
+  COUNTRY: 3,
+};
+
+function sortSearchBucket(bucket: SearchResultView[]): SearchResultView[] {
+  return bucket.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label));
+}
+
 function searchPlaces(places: Iterable<AtlasPlaceView>, normalized: string): SearchResultView[] {
   const results: SearchResultView[] = [];
   for (const place of places) {
@@ -442,7 +455,7 @@ function searchPlaces(places: Iterable<AtlasPlaceView>, normalized: string): Sea
         sublabel: sublabel.length > 0 ? sublabel : undefined,
         lat: place.lat,
         lng: place.lng,
-        zoom: 15,
+        zoom: 14,
         score: score + 2,
       });
     }
@@ -458,15 +471,14 @@ function searchCities(normalized: string): SearchResultView[] {
       scoreMatch(city.asciiName, normalized),
     );
     if (score > 0) {
-      const countryName = COUNTRY_META_BY_CODE.get(city.countryCode)?.name;
       results.push({
         kind: "CITY",
         id: city.id,
         label: city.name,
-        sublabel: countryName ? `${countryName} (${city.countryCode})` : city.countryCode,
+        sublabel: city.countryCode,
         lat: city.lat,
         lng: city.lng,
-        zoom: 12,
+        zoom: 10,
         score: score + 1,
       });
     }
@@ -512,40 +524,95 @@ function searchDemoAtlas(store: DemoStore, query: string): UnifiedSearchResponse
   if (normalized.length === 0) {
     return { results: [] };
   }
-  const combined = [
-    ...searchPlaces(store.placesById.values(), normalized),
-    ...searchCities(normalized),
-    ...searchRegions(normalized),
+  const regions = searchRegions(normalized);
+  const buckets = [
+    sortSearchBucket(searchPlaces(store.placesById.values(), normalized)),
+    sortSearchBucket(searchCities(normalized)),
+    sortSearchBucket(regions.filter((item) => item.kind === "ADMIN1")),
+    sortSearchBucket(regions.filter((item) => item.kind === "COUNTRY")),
   ];
-  combined.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label));
-  return { results: combined.slice(0, MAX_SEARCH_RESULTS) };
+  const maxLen = Math.max(...buckets.map((bucket) => bucket.length));
+  const interleaved: SearchResultView[] = [];
+  for (let round = 0; round < maxLen && interleaved.length < MAX_SEARCH_RESULTS; round += 1) {
+    for (const bucket of buckets) {
+      const item = bucket[round];
+      if (item && interleaved.length < MAX_SEARCH_RESULTS) {
+        interleaved.push(item);
+      }
+    }
+  }
+  interleaved.sort(
+    (a, b) =>
+      SEARCH_KIND_RANK[a.kind] - SEARCH_KIND_RANK[b.kind] ||
+      b.score - a.score ||
+      a.label.localeCompare(b.label),
+  );
+  return { results: interleaved };
+}
+
+function preserveEmptiedLists(store: DemoStore, candidateNames: Iterable<string>): void {
+  const candidates = new Set<string>();
+  for (const name of candidateNames) {
+    if (name.length > 0 && !store.preferencesByName.has(name)) {
+      candidates.add(name);
+    }
+  }
+  if (candidates.size === 0) {
+    return;
+  }
+  for (const place of store.placesById.values()) {
+    for (const membership of place.memberships) {
+      candidates.delete(membership.listName);
+    }
+    if (candidates.size === 0) {
+      return;
+    }
+  }
+  for (const listName of candidates) {
+    store.preferencesByName.set(listName, { listName, hidden: false });
+  }
 }
 
 function mergeMemberships(
   existing: readonly PlaceMembershipView[],
   targetListName: string,
   targetKind: ListKind,
+  fallbackNote?: string,
 ): PlaceMembershipView[] {
+  const noteToUse = fallbackNote && fallbackNote.trim().length > 0 ? fallbackNote : undefined;
   if (existing.some((item) => item.listName === targetListName)) {
-    return existing.map((item) =>
-      item.listName === targetListName
-        ? { ...item, listKind: strongestListKind(item.listKind, targetKind) }
-        : item,
-    );
+    return existing.map((item) => {
+      if (item.listName !== targetListName) {
+        return item;
+      }
+      const next: PlaceMembershipView = {
+        ...item,
+        listKind: strongestListKind(item.listKind, targetKind),
+      };
+      const existingNote = item.note && item.note.trim().length > 0 ? item.note : undefined;
+      if (existingNote) {
+        next.note = existingNote;
+      } else if (noteToUse) {
+        next.note = noteToUse;
+      }
+      return next;
+    });
   }
-  return [...existing, { listName: targetListName, listKind: targetKind }];
+  const added: PlaceMembershipView = { listName: targetListName, listKind: targetKind };
+  if (noteToUse) {
+    added.note = noteToUse;
+  }
+  return [...existing, added];
 }
 
 function deduplicateListEntries(entries: readonly PlaceListEntryRequest[]): PlaceMembershipView[] {
   const byName = new Map<string, ListKind>();
   for (const entry of entries) {
     const trimmed = entry.listName.trim();
-    if (trimmed.length === 0) {
+    if (trimmed.length === 0 || byName.has(trimmed)) {
       continue;
     }
-    const kind: ListKind = entry.listKind ?? "CUSTOM";
-    const previous = byName.get(trimmed);
-    byName.set(trimmed, previous ? strongestListKind(previous, kind) : kind);
+    byName.set(trimmed, entry.listKind ?? "CUSTOM");
   }
   return Array.from(byName.entries()).map(([listName, listKind]) => ({ listName, listKind }));
 }
@@ -630,16 +697,16 @@ function queryRegionSummaries(
     }
   }
   if (level === "COUNTRY") {
-    return DEMO_REGIONS.filter((region) => region.level === "COUNTRY").map((region) =>
-      summarizeRegion(region, grouped.get(region.code) ?? []),
-    );
+    return DEMO_REGIONS.filter((region) => region.level === "COUNTRY")
+      .map((region) => summarizeRegion(region, grouped.get(region.code) ?? []))
+      .filter((summary) => summary.totalPlaces > 0);
   }
   const trimmedCountry = countryCode?.trim() ?? "";
   return trimmedCountry.length === 0
     ? []
-    : (ADMIN1_BY_COUNTRY.get(trimmedCountry) ?? []).map((region) =>
-        summarizeRegion(region, grouped.get(region.code) ?? []),
-      );
+    : (ADMIN1_BY_COUNTRY.get(trimmedCountry) ?? [])
+        .map((region) => summarizeRegion(region, grouped.get(region.code) ?? []))
+        .filter((summary) => summary.totalPlaces > 0);
 }
 
 function queryRegionDossier(store: DemoStore, level: RegionLevel, code: string): RegionDossierView {
@@ -697,11 +764,7 @@ function mergeList(store: DemoStore, request: MergeListRequest): MergeListResult
         continue;
       }
       const withoutSource = place.memberships.filter((item) => item.listName !== sourceName);
-      place.memberships = mergeMemberships(
-        withoutSource,
-        targetName,
-        strongestListKind(source.listKind, targetKind),
-      );
+      place.memberships = mergeMemberships(withoutSource, targetName, targetKind, source.note);
       place.derivedRole = resolveDerivedRole(place.category, place.memberships);
       movedPlaceCount += 1;
     }
@@ -741,21 +804,35 @@ function assignPlaceToList(
   place: AtlasPlaceView,
   targetName: string,
   targetKind: ListKind,
+  moveMode: boolean,
   sourceToRemove: string,
-): { assigned: number; removed: number } {
+): { assigned: number; removed: number; removedListNames: string[] } {
   let next = place.memberships;
-  let removed = 0;
-  if (sourceToRemove.length > 0 && sourceToRemove !== targetName) {
-    const withoutSource = next.filter((item) => item.listName !== sourceToRemove);
-    if (withoutSource.length < next.length) {
-      removed = 1;
-      next = withoutSource;
+  const removedListNames: string[] = [];
+  if (moveMode) {
+    if (sourceToRemove.length > 0) {
+      if (sourceToRemove !== targetName) {
+        next = next.filter((item) => {
+          if (item.listName === sourceToRemove) {
+            removedListNames.push(item.listName);
+            return false;
+          }
+          return true;
+        });
+      }
+    } else {
+      next = next.filter((item) => {
+        if (item.listName !== targetName && item.listKind !== "REVIEW") {
+          removedListNames.push(item.listName);
+          return false;
+        }
+        return true;
+      });
     }
   }
-  const assigned = next.some((item) => item.listName === targetName) ? 0 : 1;
   place.memberships = mergeMemberships(next, targetName, targetKind);
   place.derivedRole = resolveDerivedRole(place.category, place.memberships);
-  return { assigned, removed };
+  return { assigned: 1, removed: removedListNames.length, removedListNames };
 }
 
 function bulkAssignList(
@@ -764,7 +841,9 @@ function bulkAssignList(
 ): BulkAssignListResultView {
   const targetName = request.targetListName.trim();
   const targetKind = request.listKind ?? inferListKind(store, targetName);
-  const sourceToRemove = request.mode === "MOVE" ? (request.sourceListName?.trim() ?? "") : "";
+  const moveMode = request.mode === "MOVE";
+  const sourceToRemove = moveMode ? (request.sourceListName?.trim() ?? "") : "";
+  const removedListNames: string[] = [];
   let assignedCount = 0;
   let removedCount = 0;
   for (const placeId of request.placeIds) {
@@ -772,9 +851,13 @@ function bulkAssignList(
     if (!place) {
       continue;
     }
-    const delta = assignPlaceToList(place, targetName, targetKind, sourceToRemove);
+    const delta = assignPlaceToList(place, targetName, targetKind, moveMode, sourceToRemove);
     assignedCount += delta.assigned;
     removedCount += delta.removed;
+    removedListNames.push(...delta.removedListNames);
+  }
+  if (moveMode) {
+    preserveEmptiedLists(store, removedListNames);
   }
   return { assignedCount, removedCount, targetListName: targetName, listKind: targetKind };
 }
@@ -817,9 +900,11 @@ export interface DemoAtlasClient {
   postLocalImport: () => Promise<LocalImportSummaryView>;
 }
 
-export function createDemoAtlasClient(): DemoAtlasClient {
+export function createDemoAtlasClient(
+  initialPlaces: readonly AtlasPlaceView[] = createInitialDemoPlaces(),
+): DemoAtlasClient {
   const store: DemoStore = {
-    placesById: new Map(createInitialDemoPlaces().map((place) => [place.id, place])),
+    placesById: new Map(initialPlaces.map((place) => [place.id, clonePlace(place)])),
     preferencesByName: new Map(DEMO_LIST_PREFERENCES.map((pref) => [pref.listName, { ...pref }])),
   };
 
@@ -894,9 +979,11 @@ export function createDemoAtlasClient(): DemoAtlasClient {
     },
     async putPlaceLists(placeId, lists) {
       const place = requirePlace(store, placeId);
+      const previousListNames = place.memberships.map((item) => item.listName);
       const nextMemberships = deduplicateListEntries(lists);
       place.memberships = nextMemberships;
       place.derivedRole = resolveDerivedRole(place.category, nextMemberships);
+      preserveEmptiedLists(store, previousListNames);
       return {
         placeId: place.id,
         derivedRole: place.derivedRole,
@@ -904,7 +991,10 @@ export function createDemoAtlasClient(): DemoAtlasClient {
       };
     },
     async deletePlace(placeId) {
+      const place = store.placesById.get(placeId);
+      const removedListNames = place ? place.memberships.map((item) => item.listName) : [];
       store.placesById.delete(placeId);
+      preserveEmptiedLists(store, removedListNames);
     },
     async putListPreference(request) {
       return updatePreference(store, request);
@@ -920,7 +1010,7 @@ export function createDemoAtlasClient(): DemoAtlasClient {
     },
     async patchBulkVisitStatus(placeIds, targetStatus) {
       const previousStates: VisitStateSnapshotView[] = [];
-      for (const placeId of placeIds) {
+      for (const placeId of new Set(placeIds)) {
         const place = store.placesById.get(placeId);
         if (place) {
           previousStates.push(applyVisitTransition(place, targetStatus, "MANUAL_BULK"));

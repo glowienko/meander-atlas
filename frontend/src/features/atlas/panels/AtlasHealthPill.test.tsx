@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isPlaceInViewport } from "../map/mapGeometry";
 import { defaultAtlasViewState, readAtlasViewState, writeAtlasViewState } from "../state/viewState";
 import { AtlasHealthPill } from "./AtlasHealthPill";
@@ -26,6 +26,10 @@ function renderPill(overrides: Partial<ComponentProps<typeof AtlasHealthPill>> =
 }
 
 describe("AtlasHealthPill", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("renders live PostGIS health status and toggles projection controls", () => {
     const onProjectionChange = vi.fn();
 
@@ -82,6 +86,7 @@ describe("AtlasHealthPill", () => {
   });
 
   it("replaces PostGIS health with the demo mode pill when demoMode is enabled", () => {
+    vi.stubEnv("VITE_DEMO_MODE", "true");
     renderPill({ demoMode: true });
 
     const pill = screen.getByTestId("demo-mode-pill");

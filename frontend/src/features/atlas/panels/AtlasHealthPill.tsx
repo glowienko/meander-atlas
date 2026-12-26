@@ -84,7 +84,7 @@ export function AtlasHealthPill({
           MeanderAtlas
         </button>
         <span className="h-3.5 w-px bg-atlas-border" aria-hidden="true" />
-        {demoMode ? (
+        {import.meta.env.VITE_DEMO_MODE === "true" && demoMode ? (
           <span
             data-testid="demo-mode-pill"
             className="inline-flex flex-wrap items-center justify-center gap-1 rounded-full bg-atlas-accent-soft/70 px-2 py-0.5 text-[12px] font-medium text-atlas-muted"

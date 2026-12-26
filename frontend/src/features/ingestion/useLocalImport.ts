@@ -5,7 +5,6 @@ import {
   type LocalImportSummaryView,
   postLocalImport,
 } from "../../api/client";
-import { isDemoMode } from "../../demo/demoMode";
 
 type Notify = (message: string) => void;
 
@@ -23,7 +22,7 @@ export function useImportStatus() {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: IMPORT_STATUS_KEY,
-    enabled: !isDemoMode(),
+    enabled: import.meta.env.VITE_DEMO_MODE !== "true",
     queryFn: async () => {
       const previous = queryClient.getQueryData<ImportStatusView>(IMPORT_STATUS_KEY);
       const status = await fetchImportStatus();

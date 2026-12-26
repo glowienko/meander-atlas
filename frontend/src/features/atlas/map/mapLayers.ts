@@ -9,7 +9,7 @@ import type {
   VectorTileSource,
 } from "maplibre-gl";
 import type { AtlasPlaceView, RegionLevel, RegionSummaryView } from "../../../api/client";
-import { isDemoMode, publicAssetUrl } from "../../../demo/demoMode";
+import { publicAssetUrl } from "../../../demo/demoMode";
 import type { AtlasColorBy, AtlasProjection, RegionScope } from "../state/viewState";
 import { ACCENT, INK, PAPER, SLATE_TEAL, STATUS_COLORS, withAlpha } from "./atlasPalette";
 import { type ListPreferences, pinPaint } from "./pinColors";
@@ -107,7 +107,7 @@ interface DemoRegionCollections {
 }
 
 let cachedDemoRegions: DemoRegionCollections | null = null;
-let demoRegionsPromise: Promise<DemoRegionCollections> | null = null;
+let demoRegionsPromise: Promise<DemoRegionCollections | null> | null = null;
 const activeDemoAdmin1Country = new WeakMap<MapLibreMap, string>();
 const loadedDemoAdmin1Country = new WeakMap<MapLibreMap, string>();
 const lastRegionSelection = new WeakMap<MapLibreMap, RegionSelection>();
@@ -136,7 +136,7 @@ function splitDemoRegions(collection: GeoJsonFeatureCollection): DemoRegionColle
   };
 }
 
-function loadDemoRegions(): Promise<DemoRegionCollections> {
+function loadDemoRegions(): Promise<DemoRegionCollections | null> {
   if (!demoRegionsPromise) {
     demoRegionsPromise = fetch(publicAssetUrl("demo/regions-demo.geojson"))
       .then((response) => {
@@ -150,9 +150,10 @@ function loadDemoRegions(): Promise<DemoRegionCollections> {
         cachedDemoRegions = split;
         return split;
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         demoRegionsPromise = null;
-        throw error;
+        console.error("Failed to load demo regions:", error);
+        return null;
       });
   }
   return demoRegionsPromise;
@@ -473,10 +474,11 @@ function addAtlasLayers(map: MapLibreMap): void {
   if (map.getSource(PLACES_SOURCE_ID)) {
     return;
   }
-  const demoMode = isDemoMode();
+  const demoMode = import.meta.env.VITE_DEMO_MODE === "true";
   const style = map.getStyle();
   const firstSymbolId = style.layers.find((layer) => layer.type === "symbol")?.id;
   if (demoMode) {
+    loadedDemoAdmin1Country.delete(map);
     map.addSource(COUNTRIES_SOURCE_ID, {
       type: "geojson",
       data: cachedDemoRegions?.countries ?? EMPTY_FEATURE_COLLECTION,
@@ -513,28 +515,29 @@ function addAtlasLayers(map: MapLibreMap): void {
     map.addLayer(layer);
   }
   if (demoMode && !cachedDemoRegions) {
-    void loadDemoRegions()
-      .then((data) => {
-        const countriesSource = map.getSource<GeoJSONSource>(COUNTRIES_SOURCE_ID);
-        if (!countriesSource) {
-          return;
-        }
-        countriesSource.setData(data.countries);
-        const selection = lastRegionSelection.get(map);
-        if (selection) {
-          syncRegionFeatureStates(
-            map,
-            COUNTRIES_SOURCE_ID,
-            selection.countrySummaries,
-            selection.selectedCountryCode,
-          );
-        }
-        const activeCountry = activeDemoAdmin1Country.get(map);
-        if (activeCountry) {
-          applyDemoAdmin1Data(map, activeCountry, data);
-        }
-      })
-      .catch(() => undefined);
+    void loadDemoRegions().then((data) => {
+      if (!data) {
+        return;
+      }
+      const countriesSource = map.getSource<GeoJSONSource>(COUNTRIES_SOURCE_ID);
+      if (!countriesSource) {
+        return;
+      }
+      countriesSource.setData(data.countries);
+      const selection = lastRegionSelection.get(map);
+      if (selection) {
+        syncRegionFeatureStates(
+          map,
+          COUNTRIES_SOURCE_ID,
+          selection.countrySummaries,
+          selection.selectedCountryCode,
+        );
+      }
+      const activeCountry = activeDemoAdmin1Country.get(map);
+      if (activeCountry) {
+        applyDemoAdmin1Data(map, activeCountry, data);
+      }
+    });
   }
 }
 
@@ -589,9 +592,11 @@ function updateDemoAdmin1Source(
   if (cachedDemoRegions) {
     applyDemoAdmin1Data(map, countryCode, cachedDemoRegions);
   } else {
-    void loadDemoRegions()
-      .then((data) => applyDemoAdmin1Data(map, countryCode, data))
-      .catch(() => undefined);
+    void loadDemoRegions().then((data) => {
+      if (data) {
+        applyDemoAdmin1Data(map, countryCode, data);
+      }
+    });
   }
 }
 
@@ -609,7 +614,7 @@ export function showAdmin1Country(
   hasAdmin1Regions: boolean,
 ): void {
   const admin1Active = countryCode.length > 0 && hasAdmin1Regions;
-  if (isDemoMode()) {
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
     updateDemoAdmin1Source(map, countryCode, admin1Active);
   } else if (admin1Active) {
     updateVectorAdmin1Source(map, countryCode);
@@ -631,7 +636,8 @@ function syncRegionFeatureStates(
   if (!map.getSource(source)) {
     return;
   }
-  const sourceLayer = isDemoMode() ? undefined : { sourceLayer: SOURCE_LAYER_REGIONS };
+  const sourceLayer =
+    import.meta.env.VITE_DEMO_MODE === "true" ? undefined : { sourceLayer: SOURCE_LAYER_REGIONS };
   map.removeFeatureState({ source, ...sourceLayer });
   const states = summaries.some((summary) => summary.code === selectedCode)
     ? summaries

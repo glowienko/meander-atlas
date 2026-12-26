@@ -8,7 +8,6 @@ import type {
   RegionDossierView,
   RegionSummaryView,
 } from "./api/client";
-import { isDemoMode } from "./demo/demoMode";
 import { ListAssignActionBar } from "./features/atlas/lists/ListAssignActionBar";
 import { filterableListFacets } from "./features/atlas/lists/listFilters";
 import {
@@ -209,7 +208,7 @@ function AtlasTopBar({
   mutations,
 }: AtlasTopBarProps) {
   const { viewState, setViewState } = workspace;
-  const demoMode = isDemoMode();
+  const demoMode = import.meta.env.VITE_DEMO_MODE === "true";
   return (
     <header
       ref={headerRef}
@@ -321,7 +320,7 @@ function AtlasSidePanels({
           }
           onSelectCountry={(countryCode) => workspace.selectRegion("COUNTRY", countryCode)}
           importSlot={
-            isDemoMode() ? undefined : (
+            import.meta.env.VITE_DEMO_MODE === "true" ? undefined : (
               <ImportStatusBadge
                 mappedCount={statsQuery.data?.totalMappedPlaces ?? 0}
                 status={importStatus}

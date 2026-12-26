@@ -15,16 +15,35 @@ function normalizedBasePath(): string {
 test("runs the static demo showcase end to end with zero backend requests", async ({ page }) => {
   const monitor = attachErrorMonitor(page);
   const apiRequests: string[] = [];
+  let regionsResponseStatus = 0;
+  let regionsResponseValid = false;
   page.on("request", (req) => {
     const pathname = new URL(req.url()).pathname;
     if (pathname.startsWith("/api/") || pathname.includes("/api/v1/")) {
       apiRequests.push(`${req.method()} ${req.url()}`);
     }
   });
+  page.on("response", async (res) => {
+    const pathname = new URL(res.url()).pathname;
+    if (pathname.endsWith("/demo/regions-demo.geojson")) {
+      regionsResponseStatus = res.status();
+      if (res.ok()) {
+        try {
+          const payload = (await res.json()) as { type?: unknown; features?: unknown };
+          regionsResponseValid =
+            payload.type === "FeatureCollection" && Array.isArray(payload.features);
+        } catch {
+          regionsResponseValid = false;
+        }
+      }
+    }
+  });
 
   await page.goto(normalizedBasePath(), { waitUntil: "domcontentloaded" });
   const mapContainer = await waitForMapReady(page);
   await expect(mapContainer).toHaveAttribute("data-projection", "globe");
+  await expect.poll(() => regionsResponseStatus, { timeout: 15_000 }).toBe(200);
+  await expect.poll(() => regionsResponseValid, { timeout: 15_000 }).toBe(true);
 
   const demoPill = page.getByTestId("demo-mode-pill");
   await expect(demoPill).toBeVisible();
@@ -46,26 +65,38 @@ test("runs the static demo showcase end to end with zero backend requests", asyn
   await omnibox.fill("Krakow");
   await expect(page.getByTestId("omnibox-results")).toBeVisible({ timeout: 10_000 });
   const krakowCity = page
-    .getByTestId(/^omnibox-option-\d+$/)
-    .filter({ hasText: "Kraków" })
-    .first();
+    .getByTestId("omnibox-results")
+    .getByRole("option", { name: "Kraków PL", exact: true });
   await krakowCity.click();
   await expect(page.getByTestId("city-focus-pill")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId("city-focus-pill")).toContainText("Kraków");
 
+  await page.getByTestId("city-open-country-button").click();
+  const dossier = page.getByTestId("region-dossier-drawer");
+  await expect(dossier).toBeVisible({ timeout: 15_000 });
+  await expect(dossier).toContainText("Poland");
+  await expect(dossier.getByTestId("dossier-country-flag")).toBeVisible();
+
+  await omnibox.click();
   await omnibox.fill("Italy");
   await expect(page.getByTestId("omnibox-results")).toBeVisible({ timeout: 10_000 });
   const italyOption = page
-    .getByTestId(/^omnibox-option-\d+$/)
-    .filter({ hasText: "Italy" })
-    .first();
+    .getByTestId("omnibox-results")
+    .getByRole("option", { name: "Italy IT", exact: true });
   await italyOption.click();
 
-  const dossier = page.getByTestId("region-dossier-drawer");
   await expect(dossier).toBeVisible({ timeout: 15_000 });
   await expect(dossier).toContainText("Italy");
   await expect(dossier.getByTestId("dossier-country-flag")).toBeVisible();
   await expect(dossier.getByTestId("region-completion-ring")).toBeVisible();
+  await expect(mapContainer).toHaveAttribute("data-country-fill", "hidden");
+
+  await page.getByRole("button", { name: "Street", exact: true }).click();
+  await expect(mapContainer).toHaveAttribute("data-style-loaded", "true", { timeout: 15_000 });
+  await expect(mapContainer).toHaveAttribute("data-country-fill", "hidden");
+  await page.getByRole("button", { name: "Atlas", exact: true }).click();
+  await expect(mapContainer).toHaveAttribute("data-style-loaded", "true", { timeout: 15_000 });
+  await expect(mapContainer).toHaveAttribute("data-country-fill", "hidden");
 
   const romaButton = dossier.getByRole("button", { name: /Roma \(/ });
   await expect(romaButton).toBeVisible();
@@ -76,6 +107,9 @@ test("runs the static demo showcase end to end with zero backend requests", asyn
   await expect(dossier).toContainText("Italy", { timeout: 10_000 });
 
   const initialSummaryText = await dossier.textContent();
+  const initialMarkVisitedCount = await dossier
+    .getByRole("button", { name: "Mark visited" })
+    .count();
   const markVisitedButton = dossier.getByRole("button", { name: "Mark visited" }).first();
   await expect(markVisitedButton).toBeVisible();
   await markVisitedButton.click();
@@ -86,6 +120,10 @@ test("runs the static demo showcase end to end with zero backend requests", asyn
 
   await page.getByTestId("atlas-undo-button").click();
   await expect(undoToast).not.toBeVisible({ timeout: 10_000 });
+  await expect
+    .poll(async () => dossier.getByRole("button", { name: "Mark visited" }).count())
+    .toBe(initialMarkVisitedCount);
+  await expect.poll(async () => dossier.textContent()).toBe(initialSummaryText);
 
   await page.getByTestId("filter-category").click();
   await page.getByTestId("filter-category-option-LANDMARK").click();
