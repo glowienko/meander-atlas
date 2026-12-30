@@ -6,6 +6,7 @@ RUN pnpm install --frozen-lockfile
 COPY index.html tsconfig.app.json vite.config.ts ./
 COPY public ./public
 COPY src ./src
+COPY scripts ./scripts
 RUN pnpm run build
 
 FROM caddy:2-alpine
