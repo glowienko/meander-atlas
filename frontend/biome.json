@@ -70,6 +70,21 @@
           }
         }
       }
+    },
+    {
+      "includes": ["src/features/atlas/map/mapLayers.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": {
+              "level": "error",
+              "options": {
+                "allow": ["error"]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

@@ -22,6 +22,7 @@ export function useImportStatus() {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: IMPORT_STATUS_KEY,
+    enabled: import.meta.env.VITE_DEMO_MODE !== "true",
     queryFn: async () => {
       const previous = queryClient.getQueryData<ImportStatusView>(IMPORT_STATUS_KEY);
       const status = await fetchImportStatus();

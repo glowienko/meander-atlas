@@ -268,6 +268,14 @@ run_frontend_full_gate() {
   CHECKS+=("frontend-api-sync")
 }
 
+run_demo_gate() {
+  local base
+  for base in "/" "/meander-atlas/"; do
+    VITE_BASE_PATH="$base" pnpm --dir frontend run build:demo
+    VITE_BASE_PATH="$base" pnpm --dir frontend run test:e2e:demo
+  done
+}
+
 if [[ "$FAST" == true ]]; then
   if [[ -f frontend/package.json ]]; then
     run_parallel_two "backend-fast" run_backend_fast "frontend-fast" run_frontend_fast
@@ -286,6 +294,9 @@ if [[ "$FRONTEND_ONLY" == true ]]; then
   fi
   run_gitleaks_checks
   run_frontend_full_gate
+  if [[ "$SKIP_E2E" != true && -f frontend/playwright.demo.config.ts ]]; then
+    run_step "demo-showcase" run_demo_gate
+  fi
   ELAPSED="$(( $(date +%s) - START_TS ))"
   printf 'PASS: verify --frontend-only (%s) [%ss]\n' "$(format_checks)" "$ELAPSED"
   exit 0
@@ -337,6 +348,9 @@ if [[ -f frontend/package.json ]]; then
   run_frontend_full_gate
   if [[ "$SKIP_E2E" != true && -f scripts/run-e2e-proof.sh ]]; then
     run_step "playwright-proof" env SKIP_FRONTEND_BUILD=true ./scripts/run-e2e-proof.sh
+  fi
+  if [[ "$SKIP_E2E" != true && -f frontend/playwright.demo.config.ts ]]; then
+    run_step "demo-showcase" run_demo_gate
   fi
 fi
 

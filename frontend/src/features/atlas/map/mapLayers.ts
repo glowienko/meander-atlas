@@ -9,6 +9,7 @@ import type {
   VectorTileSource,
 } from "maplibre-gl";
 import type { AtlasPlaceView, RegionLevel, RegionSummaryView } from "../../../api/client";
+import { publicAssetUrl } from "../../../demo/demoMode";
 import type { AtlasColorBy, AtlasProjection, RegionScope } from "../state/viewState";
 import { ACCENT, INK, PAPER, SLATE_TEAL, STATUS_COLORS, withAlpha } from "./atlasPalette";
 import { type ListPreferences, pinPaint } from "./pinColors";
@@ -92,16 +93,89 @@ function regionSource(tiles: string[]): VectorSourceSpecification {
   return { type: "vector", tiles, promoteId: "code", minzoom: 0, maxzoom: 14 };
 }
 
+type GeoJsonData = Parameters<GeoJSONSource["setData"]>[0];
+type GeoJsonFeatureCollection = Extract<GeoJsonData, { type: "FeatureCollection" }>;
+
+const EMPTY_FEATURE_COLLECTION: GeoJsonFeatureCollection = {
+  type: "FeatureCollection",
+  features: [],
+};
+
+interface DemoRegionCollections {
+  countries: GeoJsonFeatureCollection;
+  admin1ByCountry: Map<string, GeoJsonFeatureCollection>;
+}
+
+let cachedDemoRegions: DemoRegionCollections | null = null;
+let demoRegionsPromise: Promise<DemoRegionCollections | null> | null = null;
+const loadedDemoCountries = new WeakSet<MapLibreMap>();
+const activeDemoAdmin1Country = new WeakMap<MapLibreMap, string>();
+const loadedDemoAdmin1Country = new WeakMap<MapLibreMap, string>();
+const lastRegionSelection = new WeakMap<MapLibreMap, RegionSelection>();
+
+function splitDemoRegions(collection: GeoJsonFeatureCollection): DemoRegionCollections {
+  const countries: GeoJsonFeatureCollection["features"] = [];
+  const admin1Buckets = new Map<string, GeoJsonFeatureCollection["features"]>();
+  for (const feature of collection.features) {
+    const level = feature.properties?.level;
+    const countryCode = feature.properties?.countryCode;
+    if (level === "COUNTRY") {
+      countries.push(feature);
+    } else if (level === "ADMIN1" && typeof countryCode === "string" && countryCode.length > 0) {
+      const bucket = admin1Buckets.get(countryCode) ?? [];
+      bucket.push(feature);
+      admin1Buckets.set(countryCode, bucket);
+    }
+  }
+  const admin1ByCountry = new Map<string, GeoJsonFeatureCollection>();
+  for (const [countryCode, features] of admin1Buckets.entries()) {
+    admin1ByCountry.set(countryCode, { type: "FeatureCollection", features });
+  }
+  return {
+    countries: { type: "FeatureCollection", features: countries },
+    admin1ByCountry,
+  };
+}
+
+function loadDemoRegions(): Promise<DemoRegionCollections | null> {
+  if (!demoRegionsPromise) {
+    demoRegionsPromise = fetch(publicAssetUrl("demo/regions-demo.geojson"))
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Failed to load demo regions: ${response.status}`);
+        }
+        return response.json() as Promise<GeoJsonFeatureCollection>;
+      })
+      .then((collection) => {
+        const split = splitDemoRegions(collection);
+        cachedDemoRegions = split;
+        return split;
+      })
+      .catch((error: unknown) => {
+        demoRegionsPromise = null;
+        console.error("Failed to load demo regions:", error);
+        return null;
+      });
+  }
+  return demoRegionsPromise;
+}
+
+export function resetDemoRegionsCacheForTests(): void {
+  cachedDemoRegions = null;
+  demoRegionsPromise = null;
+}
+
 function regionFillLayer(
   id: string,
   source: string,
   opacity: { visited: number; completionBoost: number; bucketList: number },
+  includeSourceLayer: boolean,
 ): LayerSpecification {
   return {
     id,
     type: "fill",
     source,
-    "source-layer": SOURCE_LAYER_REGIONS,
+    ...(includeSourceLayer ? { "source-layer": SOURCE_LAYER_REGIONS } : {}),
     paint: {
       "fill-color": [
         "case",
@@ -140,12 +214,13 @@ function regionOutlineLayer(
   source: string,
   lineColor: ExpressionSpecification,
   baseWidth: number,
+  includeSourceLayer: boolean,
 ): LayerSpecification {
   return {
     id,
     type: "line",
     source,
-    "source-layer": SOURCE_LAYER_REGIONS,
+    ...(includeSourceLayer ? { "source-layer": SOURCE_LAYER_REGIONS } : {}),
     paint: {
       "line-color": lineColor,
       "line-width": ["case", IS_SELECTED, 2, baseWidth],
@@ -176,45 +251,59 @@ function placeRing(id: string, filter: FilterSpecification, radius: number, fill
   } satisfies LayerSpecification;
 }
 
-const REGION_LAYERS: readonly LayerSpecification[] = [
-  regionFillLayer(LAYER.countriesFill, COUNTRIES_SOURCE_ID, {
-    visited: 0.16,
-    completionBoost: 0.28,
-    bucketList: 0.12,
-  }),
-  regionOutlineLayer(
-    LAYER.countriesOutline,
-    COUNTRIES_SOURCE_ID,
-    [
-      "case",
-      IS_SELECTED,
-      ACCENT,
-      HAS_VISITED,
-      withAlpha(ACCENT, 0.5),
-      HAS_PLACES,
-      withAlpha(STATUS_COLORS.UNVISITED, 0.55),
-      withAlpha(INK, 0.08),
-    ],
-    0.8,
-  ),
-  {
-    ...regionFillLayer(LAYER.admin1Fill, ADMIN1_SOURCE_ID, {
-      visited: 0.18,
-      completionBoost: 0.3,
-      bucketList: 0.14,
-    }),
-    layout: { visibility: "none" },
-  },
-  {
-    ...regionOutlineLayer(
-      LAYER.admin1Outline,
-      ADMIN1_SOURCE_ID,
-      ["case", IS_SELECTED, ACCENT, withAlpha(INK, 0.25)],
-      0.9,
+function buildRegionLayers(includeSourceLayer: boolean): readonly LayerSpecification[] {
+  return [
+    regionFillLayer(
+      LAYER.countriesFill,
+      COUNTRIES_SOURCE_ID,
+      {
+        visited: 0.16,
+        completionBoost: 0.28,
+        bucketList: 0.12,
+      },
+      includeSourceLayer,
     ),
-    layout: { visibility: "none" },
-  },
-];
+    regionOutlineLayer(
+      LAYER.countriesOutline,
+      COUNTRIES_SOURCE_ID,
+      [
+        "case",
+        IS_SELECTED,
+        ACCENT,
+        HAS_VISITED,
+        withAlpha(ACCENT, 0.5),
+        HAS_PLACES,
+        withAlpha(STATUS_COLORS.UNVISITED, 0.55),
+        withAlpha(INK, 0.08),
+      ],
+      0.8,
+      includeSourceLayer,
+    ),
+    {
+      ...regionFillLayer(
+        LAYER.admin1Fill,
+        ADMIN1_SOURCE_ID,
+        {
+          visited: 0.18,
+          completionBoost: 0.3,
+          bucketList: 0.14,
+        },
+        includeSourceLayer,
+      ),
+      layout: { visibility: "none" },
+    },
+    {
+      ...regionOutlineLayer(
+        LAYER.admin1Outline,
+        ADMIN1_SOURCE_ID,
+        ["case", IS_SELECTED, ACCENT, withAlpha(INK, 0.25)],
+        0.9,
+        includeSourceLayer,
+      ),
+      layout: { visibility: "none" },
+    },
+  ];
+}
 
 const FOCUSED_CITY_LAYERS: readonly LayerSpecification[] = [
   {
@@ -313,8 +402,6 @@ const TEXT_LAYERS: readonly LayerSpecification[] = [
   },
 ];
 
-type GeoJsonData = Parameters<GeoJSONSource["setData"]>[0];
-
 function buildPlacesGeoJson(
   places: readonly AtlasPlaceView[],
   colorBy: AtlasColorBy,
@@ -357,14 +444,88 @@ function buildFocusedCityGeoJson(city: { lng: number; lat: number } | null): Geo
   };
 }
 
+function applyDemoAdmin1Data(
+  map: MapLibreMap,
+  countryCode: string,
+  data: DemoRegionCollections,
+): void {
+  if (activeDemoAdmin1Country.get(map) !== countryCode) {
+    return;
+  }
+  const source = map.getSource<GeoJSONSource>(ADMIN1_SOURCE_ID);
+  if (!source) {
+    return;
+  }
+  if (loadedDemoAdmin1Country.get(map) !== countryCode) {
+    source.setData(data.admin1ByCountry.get(countryCode) ?? EMPTY_FEATURE_COLLECTION);
+    loadedDemoAdmin1Country.set(map, countryCode);
+  }
+  map.getContainer().dataset.admin1Loaded = "true";
+  const selection = lastRegionSelection.get(map);
+  if (selection) {
+    syncRegionFeatureStates(
+      map,
+      ADMIN1_SOURCE_ID,
+      selection.admin1Summaries,
+      selection.selectedRegionLevel === "ADMIN1" ? selection.selectedRegionCode : "",
+    );
+  }
+}
+
+function applyDemoRegions(
+  map: MapLibreMap,
+  data: DemoRegionCollections,
+  admin1CountryCode?: string,
+): void {
+  if (!loadedDemoCountries.has(map)) {
+    const countriesSource = map.getSource<GeoJSONSource>(COUNTRIES_SOURCE_ID);
+    if (countriesSource) {
+      countriesSource.setData(data.countries);
+      loadedDemoCountries.add(map);
+      const selection = lastRegionSelection.get(map);
+      if (selection) {
+        syncRegionFeatureStates(
+          map,
+          COUNTRIES_SOURCE_ID,
+          selection.countrySummaries,
+          selection.selectedCountryCode,
+        );
+      }
+    }
+  }
+  if (admin1CountryCode) {
+    applyDemoAdmin1Data(map, admin1CountryCode, data);
+  }
+}
+
 function addAtlasLayers(map: MapLibreMap): void {
   if (map.getSource(PLACES_SOURCE_ID)) {
     return;
   }
+  const demoMode = import.meta.env.VITE_DEMO_MODE === "true";
   const style = map.getStyle();
   const firstSymbolId = style.layers.find((layer) => layer.type === "symbol")?.id;
-  map.addSource(COUNTRIES_SOURCE_ID, regionSource([regionTileUrl("COUNTRY")]));
-  map.addSource(ADMIN1_SOURCE_ID, regionSource([]));
+  if (demoMode) {
+    loadedDemoCountries.delete(map);
+    loadedDemoAdmin1Country.delete(map);
+    delete map.getContainer().dataset.admin1Loaded;
+    map.addSource(COUNTRIES_SOURCE_ID, {
+      type: "geojson",
+      data: cachedDemoRegions?.countries ?? EMPTY_FEATURE_COLLECTION,
+      promoteId: "code",
+    });
+    if (cachedDemoRegions) {
+      loadedDemoCountries.add(map);
+    }
+    map.addSource(ADMIN1_SOURCE_ID, {
+      type: "geojson",
+      data: EMPTY_FEATURE_COLLECTION,
+      promoteId: "code",
+    });
+  } else {
+    map.addSource(COUNTRIES_SOURCE_ID, regionSource([regionTileUrl("COUNTRY")]));
+    map.addSource(ADMIN1_SOURCE_ID, regionSource([]));
+  }
   map.addSource(FOCUSED_CITY_SOURCE_ID, {
     type: "geojson",
     data: buildFocusedCityGeoJson(null),
@@ -376,7 +537,7 @@ function addAtlasLayers(map: MapLibreMap): void {
     clusterMaxZoom: PLACE_DETAIL_ZOOM,
     clusterRadius: CLUSTER_RADIUS_PX,
   });
-  for (const layer of REGION_LAYERS) {
+  for (const layer of buildRegionLayers(!demoMode)) {
     map.addLayer(layer, firstSymbolId);
   }
   for (const layer of [
@@ -385,6 +546,13 @@ function addAtlasLayers(map: MapLibreMap): void {
     ...(style.glyphs ? TEXT_LAYERS : []),
   ]) {
     map.addLayer(layer);
+  }
+  if (demoMode && !cachedDemoRegions) {
+    void loadDemoRegions().then((data) => {
+      if (data) {
+        applyDemoRegions(map, data, activeDemoAdmin1Country.get(map));
+      }
+    });
   }
 }
 
@@ -427,18 +595,45 @@ function setPlaceHighlights(
   }
 }
 
+function updateDemoAdmin1Source(
+  map: MapLibreMap,
+  countryCode: string,
+  admin1Active: boolean,
+): void {
+  activeDemoAdmin1Country.set(map, admin1Active ? countryCode : "");
+  if (!admin1Active) {
+    delete map.getContainer().dataset.admin1Loaded;
+    return;
+  }
+  if (cachedDemoRegions) {
+    applyDemoRegions(map, cachedDemoRegions, countryCode);
+  } else {
+    void loadDemoRegions().then((data) => {
+      if (data) {
+        applyDemoRegions(map, data, countryCode);
+      }
+    });
+  }
+}
+
+function updateVectorAdmin1Source(map: MapLibreMap, countryCode: string): void {
+  const source = map.getSource<VectorTileSource>(ADMIN1_SOURCE_ID);
+  const nextTileUrl = regionTileUrl("ADMIN1", countryCode);
+  if (source && source.tiles?.[0] !== nextTileUrl) {
+    source.setTiles([nextTileUrl]);
+  }
+}
+
 export function showAdmin1Country(
   map: MapLibreMap,
   countryCode: string,
   hasAdmin1Regions: boolean,
 ): void {
   const admin1Active = countryCode.length > 0 && hasAdmin1Regions;
-  if (admin1Active) {
-    const source = map.getSource<VectorTileSource>(ADMIN1_SOURCE_ID);
-    const nextTileUrl = regionTileUrl("ADMIN1", countryCode);
-    if (source && source.tiles?.[0] !== nextTileUrl) {
-      source.setTiles([nextTileUrl]);
-    }
+  if (import.meta.env.VITE_DEMO_MODE === "true") {
+    updateDemoAdmin1Source(map, countryCode, admin1Active);
+  } else if (admin1Active) {
+    updateVectorAdmin1Source(map, countryCode);
   }
   for (const layerId of ADMIN1_LAYERS.filter((id) => map.getLayer(id))) {
     map.setLayoutProperty(layerId, "visibility", admin1Active ? "visible" : "none");
@@ -457,13 +652,15 @@ function syncRegionFeatureStates(
   if (!map.getSource(source)) {
     return;
   }
-  map.removeFeatureState({ source, sourceLayer: SOURCE_LAYER_REGIONS });
+  const sourceLayer =
+    import.meta.env.VITE_DEMO_MODE === "true" ? undefined : { sourceLayer: SOURCE_LAYER_REGIONS };
+  map.removeFeatureState({ source, ...sourceLayer });
   const states = summaries.some((summary) => summary.code === selectedCode)
     ? summaries
     : [...summaries, { code: selectedCode, totalPlaces: 0, visitedPlaces: 0, completionRatio: 0 }];
   for (const state of states.filter((summary) => summary.code.length > 0)) {
     map.setFeatureState(
-      { source, sourceLayer: SOURCE_LAYER_REGIONS, id: state.code },
+      { source, ...sourceLayer, id: state.code },
       {
         totalPlaces: state.totalPlaces,
         visitedPlaces: state.visitedPlaces,
@@ -475,6 +672,7 @@ function syncRegionFeatureStates(
 }
 
 function syncRegionStates(map: MapLibreMap, selection: RegionSelection): void {
+  lastRegionSelection.set(map, selection);
   syncRegionFeatureStates(
     map,
     COUNTRIES_SOURCE_ID,
