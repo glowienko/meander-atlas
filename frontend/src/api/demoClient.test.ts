@@ -2,6 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { DEMO_REGIONS, EARTH_LAND_AREA_KM2 } from "../demo/demoRegions";
 import { createDemoAtlasClient, type DemoAtlasClient } from "./demoClient";
 
+async function firstDemoPlace(target: DemoAtlasClient) {
+  const place = (await target.fetchAtlasPlaces({})).places[0];
+  if (!place) {
+    throw new Error("Expected demo place");
+  }
+  return place;
+}
+
 describe("demoClient", () => {
   let client: DemoAtlasClient;
 
@@ -49,7 +57,7 @@ describe("demoClient", () => {
       colorHex: "",
     });
     expect(clearedPref.colorHex).toBeUndefined();
-    expect(clearedPref.hidden).toBe(true);
+    expect(clearedPref.hidden).toBe(false);
 
     const multiCategory = await client.fetchAtlasPlaces({
       categories: ["MUSEUM", "SACRAL"],
@@ -104,6 +112,10 @@ describe("demoClient", () => {
     expect(countryRegions.length).toBeGreaterThan(0);
     expect(countryRegions.every((region) => region.totalPlaces > 0)).toBe(true);
     expect(countryRegions.every((region) => expectedCountries.has(region.code))).toBe(true);
+    const countryOrder = countryRegions.map((region) => [region.visitedPlaces, region.totalPlaces]);
+    expect(countryOrder).toEqual(
+      [...countryOrder].sort((a, b) => (b[0] ?? 0) - (a[0] ?? 0) || (b[1] ?? 0) - (a[1] ?? 0)),
+    );
 
     const italy = countryRegions.find((region) => region.code === "IT");
     expect(italy).toBeDefined();
@@ -270,10 +282,13 @@ describe("demoClient", () => {
       throw new Error("Expected demo place");
     }
 
-    await client.putPlaceLists(place.id, [
+    const stored = await client.putPlaceLists(place.id, [
       { listName: "Ephemeral One", listKind: "CUSTOM" },
       { listName: "Saved Review", listKind: "REVIEW" },
     ]);
+    expect(stored.memberships.find((item) => item.listName === "Saved Review")?.listKind).toBe(
+      "CUSTOM",
+    );
 
     const moveResult = await client.postBulkAssignList({
       placeIds: [place.id],
@@ -282,15 +297,12 @@ describe("demoClient", () => {
       mode: "MOVE",
     });
     expect(moveResult.assignedCount).toBe(1);
-    expect(moveResult.removedCount).toBe(1);
+    expect(moveResult.removedCount).toBe(2);
 
     const afterMove = (await client.fetchAtlasPlaces({ q: place.canonicalName })).places.find(
       (item) => item.id === place.id,
     );
-    expect(afterMove?.memberships.map((item) => item.listName).sort()).toEqual([
-      "Ephemeral Two",
-      "Saved Review",
-    ]);
+    expect(afterMove?.memberships.map((item) => item.listName).sort()).toEqual(["Ephemeral Two"]);
 
     const statsAfterMove = await client.fetchAtlasStats();
     const emptiedOne = statsAfterMove.lists.find((list) => list.listName === "Ephemeral One");
@@ -380,7 +392,7 @@ describe("demoClient", () => {
     });
   });
 
-  it("ignores VISITED to NEEDS_TRIAGE and repeated no-ops in visit mutations", async () => {
+  it("ignores VISITED to NEEDS_TRIAGE and re-applies repeated bulk transitions like the backend", async () => {
     const visited = (await client.fetchAtlasPlaces({ visitStatus: "VISITED" })).places[0];
     const unvisited = (await client.fetchAtlasPlaces({ visitStatus: "UNVISITED" })).places[0];
     if (!visited || !unvisited) {
@@ -398,7 +410,101 @@ describe("demoClient", () => {
     const firstBulk = await client.patchBulkVisitStatus([unvisited.id], "VISITED");
     expect(firstBulk.updatedCount).toBe(1);
     const repeatBulk = await client.patchBulkVisitStatus([unvisited.id], "VISITED");
-    expect(repeatBulk).toEqual({ updatedCount: 0, previousStates: [] });
+    expect(repeatBulk.updatedCount).toBe(1);
+    expect(repeatBulk.previousStates[0]?.status).toBe("VISITED");
+  });
+
+  it("coerces REVIEW list kinds to CUSTOM on explicit list edits, bulk assign, and merge", async () => {
+    const sample = await firstDemoPlace(client);
+
+    const bulk = await client.postBulkAssignList({
+      placeIds: [sample.id],
+      targetListName: "Explicit Review Bulk",
+      listKind: "REVIEW",
+      mode: "ADD",
+    });
+    expect(bulk.listKind).toBe("CUSTOM");
+
+    const merged = await client.postMergeList({
+      sourceListName: "Explicit Review Bulk",
+      targetListName: "Explicit Review Merge",
+      targetListKind: "REVIEW",
+    });
+    expect(merged.targetListKind).toBe("CUSTOM");
+
+    const moved = await client.fetchAtlasPlaces({ lists: ["Explicit Review Merge"] });
+    expect(
+      moved.places[0]?.memberships.find((item) => item.listName === "Explicit Review Merge")
+        ?.listKind,
+    ).toBe("CUSTOM");
+  });
+
+  it("rejects blank names, invalid colors, same-name merges, oversized notes, and unknown places", async () => {
+    const sample = await firstDemoPlace(client);
+
+    await expect(client.putListPreference({ listName: "  " })).rejects.toThrow();
+    await expect(
+      client.putListPreference({ listName: "Bad Color", colorHex: "red" }),
+    ).rejects.toThrow();
+    await expect(
+      client.putListPreference({ listName: "Trimmed Color", colorHex: " #A1B2C3 " }),
+    ).resolves.toEqual({ listName: "Trimmed Color", hidden: false, colorHex: "#A1B2C3" });
+
+    await expect(client.putPlaceLists(sample.id, [{ listName: " " }])).rejects.toThrow();
+    await expect(
+      client.postMergeList({ sourceListName: "Same", targetListName: "Same" }),
+    ).rejects.toThrow();
+    await expect(client.patchPlaceNote(sample.id, "x".repeat(2001))).rejects.toThrow();
+    await expect(client.deletePlace("missing-demo-place")).rejects.toThrow();
+  });
+
+  it("reports deleted places as removed memberships for DELETE_PLACES", async () => {
+    const sample = await firstDemoPlace(client);
+    const seededClient = createDemoAtlasClient([
+      {
+        ...sample,
+        id: "del-1",
+        memberships: [{ listName: "Scratch List", listKind: "CUSTOM" }],
+      },
+      {
+        ...sample,
+        id: "del-2",
+        canonicalName: "Del Two",
+        memberships: [{ listName: "Scratch List", listKind: "CUSTOM" }],
+      },
+    ]);
+
+    const deleted = await seededClient.postDeleteList({
+      listName: "Scratch List",
+      mode: "DELETE_PLACES",
+    });
+    expect(deleted).toEqual({
+      listName: "Scratch List",
+      mode: "DELETE_PLACES",
+      deletedPlaceCount: 2,
+      removedMembershipCount: 2,
+    });
+    expect((await seededClient.fetchAtlasPlaces({})).totalCount).toBe(0);
+  });
+
+  it("excludes Antarctic and unmapped countries from visited land area", async () => {
+    const sample = await firstDemoPlace(client);
+    const seededClient = createDemoAtlasClient([
+      {
+        ...sample,
+        id: "aq-1",
+        countryCode: "AQ",
+        admin1Code: "AQ-00",
+        visitStatus: "VISITED",
+        memberships: [],
+      },
+    ]);
+
+    const stats = await seededClient.fetchAtlasStats();
+    expect(stats.visitedCountries).toBe(1);
+    expect(stats.earthLandCoverage.countryVisitedAreaKm2).toBe(0);
+    expect(stats.earthLandCoverage.admin1VisitedAreaKm2).toBe(0);
+    expect(stats.earthLandCoverage.countryVisitedRatio).toBe(0);
   });
 
   it("ranks city search results by prefix match then population", async () => {

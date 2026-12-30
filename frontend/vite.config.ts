@@ -1,18 +1,11 @@
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
-
-function normalizeBasePath(raw?: string): string {
-  const trimmed = raw?.trim() ?? "";
-  if (trimmed.length === 0 || trimmed === "/") {
-    return "/";
-  }
-  const inner = trimmed.replace(/^\/+|\/+$/g, "");
-  return inner.length === 0 ? "/" : `/${inner}/`;
-}
+import { normalizeBasePath } from "./scripts/basePath.ts";
 
 function excludeDemoAssetsPlugin(): Plugin {
   let outDir = "";
@@ -31,7 +24,7 @@ function excludeDemoAssetsPlugin(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "");
+  const env = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_");
   const basePath = normalizeBasePath(env.VITE_BASE_PATH ?? process.env.VITE_BASE_PATH);
   const isDemoBuild = (env.VITE_DEMO_MODE ?? process.env.VITE_DEMO_MODE) === "true";
   const apiProxy = {

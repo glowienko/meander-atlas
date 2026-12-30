@@ -68,6 +68,10 @@ interface ListCounter {
 const ANTARCTICA_CODES = new Set(["AQ", "ATA"]);
 const MAX_SEARCH_RESULTS = 20;
 const MAX_TOP_SUBCATEGORIES = 15;
+const MAX_PERSONAL_NOTE_LENGTH = 2000;
+const LIST_NAME_MAX_LENGTH = 160;
+const DEFAULT_LIST_KIND: ListKind = "CUSTOM";
+const COLOR_HEX_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 
 const LIST_KIND_RANK: Readonly<Record<ListKind, number>> = {
   STARRED: 5,
@@ -112,6 +116,18 @@ function normalizeText(value: string): string {
 
 function strongestListKind(current: ListKind, candidate: ListKind): ListKind {
   return LIST_KIND_RANK[candidate] > LIST_KIND_RANK[current] ? candidate : current;
+}
+
+function resolveEditableListKind(rawKind: ListKind | undefined): ListKind {
+  return rawKind === undefined || rawKind === "REVIEW" ? DEFAULT_LIST_KIND : rawKind;
+}
+
+function requireListName(rawName: string): string {
+  const trimmed = rawName.trim();
+  if (trimmed.length === 0) {
+    throw new Error("listName must not be blank");
+  }
+  return trimmed;
 }
 
 function resolveDerivedRole(
@@ -278,7 +294,7 @@ function computeCountryStats(countryCounts: Map<string, Counter>) {
       (a, b) =>
         b.visitedPlaces - a.visitedPlaces ||
         b.totalPlaces - a.totalPlaces ||
-        a.countryName.localeCompare(b.countryName),
+        a.countryCode.localeCompare(b.countryCode),
     );
   return { countries, visitedCountries, countryVisitedAreaKm2 };
 }
@@ -309,7 +325,7 @@ function buildListFacets(
       const pref = preferencesByName.get(listName);
       const facet: ListFacetView = {
         listName,
-        listKind: countEntry?.kind ?? "CUSTOM",
+        listKind: countEntry?.kind ?? DEFAULT_LIST_KIND,
         placeCount: countEntry?.count ?? 0,
         hidden: pref?.hidden ?? false,
       };
@@ -645,11 +661,11 @@ function mergeMemberships(
 function deduplicateListEntries(entries: readonly PlaceListEntryRequest[]): PlaceMembershipView[] {
   const byName = new Map<string, ListKind>();
   for (const entry of entries) {
-    const trimmed = entry.listName.trim();
-    if (trimmed.length === 0 || byName.has(trimmed)) {
+    const trimmed = requireListName(entry.listName);
+    if (byName.has(trimmed)) {
       continue;
     }
-    byName.set(trimmed, entry.listKind ?? "CUSTOM");
+    byName.set(trimmed, resolveEditableListKind(entry.listKind));
   }
   return Array.from(byName.entries()).map(([listName, listKind]) => ({ listName, listKind }));
 }
@@ -712,7 +728,15 @@ function inferListKind(store: DemoStore, listName: string): ListKind {
       }
     }
   }
-  return best ?? "CUSTOM";
+  return best ?? DEFAULT_LIST_KIND;
+}
+
+function compareRegionSummaries(a: RegionSummaryView, b: RegionSummaryView): number {
+  return (
+    b.visitedPlaces - a.visitedPlaces ||
+    b.totalPlaces - a.totalPlaces ||
+    a.name.localeCompare(b.name)
+  );
 }
 
 function queryRegionSummaries(
@@ -736,14 +760,16 @@ function queryRegionSummaries(
   if (level === "COUNTRY") {
     return DEMO_REGIONS.filter((region) => region.level === "COUNTRY")
       .map((region) => summarizeRegion(region, grouped.get(region.code) ?? []))
-      .filter((summary) => summary.totalPlaces > 0);
+      .filter((summary) => summary.totalPlaces > 0)
+      .sort(compareRegionSummaries);
   }
   const trimmedCountry = countryCode?.trim() ?? "";
   return trimmedCountry.length === 0
     ? []
     : (ADMIN1_BY_COUNTRY.get(trimmedCountry) ?? [])
         .map((region) => summarizeRegion(region, grouped.get(region.code) ?? []))
-        .filter((summary) => summary.totalPlaces > 0);
+        .filter((summary) => summary.totalPlaces > 0)
+        .sort(compareRegionSummaries);
 }
 
 function queryRegionDossier(store: DemoStore, level: RegionLevel, code: string): RegionDossierView {
@@ -765,7 +791,7 @@ function queryRegionDossier(store: DemoStore, level: RegionLevel, code: string):
             ),
           )
           .filter((summary) => summary.totalPlaces > 0)
-          .sort((a, b) => b.totalPlaces - a.totalPlaces || a.name.localeCompare(b.name))
+          .sort(compareRegionSummaries)
       : [];
   return {
     region: summarizeRegion(region, placesInRegion),
@@ -775,14 +801,19 @@ function queryRegionDossier(store: DemoStore, level: RegionLevel, code: string):
 }
 
 function updatePreference(store: DemoStore, request: ListPreferenceRequest): ListPreferenceView {
-  const listName = request.listName.trim();
-  const existing = store.preferencesByName.get(listName);
+  const listName = requireListName(request.listName);
+  if (listName.length > LIST_NAME_MAX_LENGTH) {
+    throw new Error(`listName must be at most ${LIST_NAME_MAX_LENGTH} characters`);
+  }
+  const nextColor = request.colorHex?.trim() ?? "";
+  if (nextColor.length > 0 && !COLOR_HEX_PATTERN.test(nextColor)) {
+    throw new Error(`colorHex must match #RRGGBB: ${nextColor}`);
+  }
   const next: ListPreferenceView = {
     listName,
-    hidden: request.hidden ?? existing?.hidden ?? false,
+    hidden: request.hidden ?? false,
   };
-  const nextColor = request.colorHex !== undefined ? request.colorHex.trim() : existing?.colorHex;
-  if (nextColor && nextColor.length > 0) {
+  if (nextColor.length > 0) {
     next.colorHex = nextColor;
   }
   store.preferencesByName.set(listName, next);
@@ -790,23 +821,26 @@ function updatePreference(store: DemoStore, request: ListPreferenceRequest): Lis
 }
 
 function mergeList(store: DemoStore, request: MergeListRequest): MergeListResultView {
-  const sourceName = request.sourceListName.trim();
-  const targetName = request.targetListName.trim();
-  const targetKind = request.targetListKind ?? inferListKind(store, targetName);
-  let movedPlaceCount = 0;
-  if (sourceName !== targetName) {
-    for (const place of store.placesById.values()) {
-      const source = place.memberships.find((item) => item.listName === sourceName);
-      if (!source) {
-        continue;
-      }
-      const withoutSource = place.memberships.filter((item) => item.listName !== sourceName);
-      place.memberships = mergeMemberships(withoutSource, targetName, targetKind, source.note);
-      place.derivedRole = resolveDerivedRole(place.category, place.memberships);
-      movedPlaceCount += 1;
-    }
-    store.preferencesByName.delete(sourceName);
+  const sourceName = requireListName(request.sourceListName);
+  const targetName = requireListName(request.targetListName);
+  if (sourceName === targetName) {
+    throw new Error("sourceListName must differ from targetListName");
   }
+  const targetKind = resolveEditableListKind(
+    request.targetListKind ?? inferListKind(store, targetName),
+  );
+  let movedPlaceCount = 0;
+  for (const place of store.placesById.values()) {
+    const source = place.memberships.find((item) => item.listName === sourceName);
+    if (!source) {
+      continue;
+    }
+    const withoutSource = place.memberships.filter((item) => item.listName !== sourceName);
+    place.memberships = mergeMemberships(withoutSource, targetName, targetKind, source.note);
+    place.derivedRole = resolveDerivedRole(place.category, place.memberships);
+    movedPlaceCount += 1;
+  }
+  store.preferencesByName.delete(sourceName);
   return {
     sourceListName: sourceName,
     targetListName: targetName,
@@ -817,7 +851,7 @@ function mergeList(store: DemoStore, request: MergeListRequest): MergeListResult
 }
 
 function removeList(store: DemoStore, request: DeleteListRequest): DeleteListResultView {
-  const listName = request.listName.trim();
+  const listName = requireListName(request.listName);
   let deletedPlaceCount = 0;
   let removedMembershipCount = 0;
   for (const [id, place] of Array.from(store.placesById.entries())) {
@@ -827,6 +861,7 @@ function removeList(store: DemoStore, request: DeleteListRequest): DeleteListRes
     if (request.mode === "DELETE_PLACES") {
       store.placesById.delete(id);
       deletedPlaceCount += 1;
+      removedMembershipCount += 1;
     } else {
       place.memberships = place.memberships.filter((item) => item.listName !== listName);
       place.derivedRole = resolveDerivedRole(place.category, place.memberships);
@@ -876,8 +911,8 @@ function bulkAssignList(
   store: DemoStore,
   request: BulkAssignListRequest,
 ): BulkAssignListResultView {
-  const targetName = request.targetListName.trim();
-  const targetKind = request.listKind ?? "CUSTOM";
+  const targetName = requireListName(request.targetListName);
+  const targetKind = resolveEditableListKind(request.listKind);
   const moveMode = request.mode === "MOVE";
   const sourceToRemove = moveMode ? (request.sourceListName?.trim() ?? "") : "";
   const removedListNames: string[] = [];
@@ -996,11 +1031,7 @@ function updateBulkVisitStatus(
   const previousStates: VisitStateSnapshotView[] = [];
   for (const placeId of new Set(placeIds)) {
     const place = store.placesById.get(placeId);
-    if (
-      !place ||
-      place.visitStatus === targetStatus ||
-      (place.visitStatus === "VISITED" && targetStatus === "NEEDS_TRIAGE")
-    ) {
+    if (!place || (place.visitStatus === "VISITED" && targetStatus === "NEEDS_TRIAGE")) {
       continue;
     }
     previousStates.push(applyVisitTransition(place, targetStatus, "MANUAL_BULK"));
@@ -1065,6 +1096,9 @@ export function createDemoAtlasClient(
     async patchPlaceNote(placeId, personalNote) {
       const place = requirePlace(store, placeId);
       const trimmed = personalNote.trim();
+      if (trimmed.length > MAX_PERSONAL_NOTE_LENGTH) {
+        throw new Error(`personalNote must be at most ${MAX_PERSONAL_NOTE_LENGTH} characters`);
+      }
       if (trimmed.length > 0) {
         place.personalNote = trimmed;
       } else {
@@ -1078,6 +1112,7 @@ export function createDemoAtlasClient(
       return replacePlaceLists(store, placeId, lists);
     },
     async deletePlace(placeId) {
+      requirePlace(store, placeId);
       store.placesById.delete(placeId);
     },
     async putListPreference(request) {

@@ -1,16 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { normalizeBasePath } from "../scripts/basePath.ts";
 import {
   assertOverlaysFitViewport,
   attachErrorMonitor,
   captureProof,
   waitForMapReady,
 } from "./helpers";
-
-function normalizedBasePath(): string {
-  const raw = process.env.VITE_BASE_PATH?.trim() ?? "/";
-  const inner = raw.replace(/^\/+|\/+$/g, "");
-  return inner.length === 0 ? "/" : `/${inner}/`;
-}
 
 test("runs the static demo showcase end to end with zero backend requests", async ({ page }) => {
   const monitor = attachErrorMonitor(page);
@@ -19,7 +14,7 @@ test("runs the static demo showcase end to end with zero backend requests", asyn
   let regionsResponseValid = false;
   page.on("request", (req) => {
     const pathname = new URL(req.url()).pathname;
-    if (pathname.startsWith("/api/") || pathname.includes("/api/v1/")) {
+    if (/(^|\/)api\//.test(pathname)) {
       apiRequests.push(`${req.method()} ${req.url()}`);
     }
   });
@@ -39,7 +34,7 @@ test("runs the static demo showcase end to end with zero backend requests", asyn
     }
   });
 
-  await page.goto(normalizedBasePath(), { waitUntil: "domcontentloaded" });
+  await page.goto(normalizeBasePath(process.env.VITE_BASE_PATH), { waitUntil: "domcontentloaded" });
   const mapContainer = await waitForMapReady(page);
   await expect(mapContainer).toHaveAttribute("data-projection", "globe");
   await expect.poll(() => regionsResponseStatus, { timeout: 15_000 }).toBe(200);
