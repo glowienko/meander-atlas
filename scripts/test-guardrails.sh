@@ -320,3 +320,84 @@ if run_docs_links_check; then
   printf 'FAIL: check-docs-links.sh must fail on missing frontend package.json script referenced by a skill\n' >&2
   exit 1
 fi
+
+HOOK_ROOT="$(mktemp -d)"
+HOOK_REPO="$HOOK_ROOT/repo"
+trap 'git -C "$REPO_ROOT" worktree remove --force "$HOOK_REPO" >/dev/null 2>&1 || true; rm -rf "$TMP_REPO" "$FLYWAY_REPO" "$PATHS_REPO" "$DOCS_REPO" "$DOCS_LINKS_REPO" "$HOOK_ROOT"' EXIT
+git -C "$REPO_ROOT" worktree add --detach -q "$HOOK_REPO" HEAD
+cp -R "$REPO_ROOT/scripts/." "$HOOK_REPO/scripts/"
+cp -R "$REPO_ROOT/.githooks/." "$HOOK_REPO/.githooks/"
+cp -R "$REPO_ROOT/frontend/scripts/." "$HOOK_REPO/frontend/scripts/"
+if [[ ! -e "$HOOK_REPO/frontend/node_modules" && -d "$REPO_ROOT/frontend/node_modules" ]]; then
+  ln -s "$REPO_ROOT/frontend/node_modules" "$HOOK_REPO/frontend/node_modules"
+fi
+NODE_MODULES_LINK_BEFORE="$(readlink "$REPO_ROOT/frontend/node_modules/jscpd" 2>/dev/null || true)"
+
+run_pre_commit_hook() {
+  (cd "$HOOK_REPO" && "$BASH_BIN" .githooks/pre-commit) >/dev/null 2>&1
+}
+
+if ! command -v shellcheck >/dev/null 2>&1; then
+  printf 'FAIL: shellcheck is required in PATH to test the pre-commit hook\n' >&2
+  exit 1
+fi
+
+printf '#!/usr/bin/env bash\nset -euo pipefail\nprintf "%%s\\n" $(pwd)\n' > "$HOOK_REPO/scripts/hook-unquoted.sh"
+if shellcheck -S warning "$HOOK_REPO/scripts/hook-unquoted.sh" >/dev/null 2>&1; then
+  printf 'FAIL: shellcheck must reject an unquoted expansion (SC2046)\n' >&2
+  exit 1
+fi
+git -C "$HOOK_REPO" add scripts/hook-unquoted.sh
+if run_pre_commit_hook; then
+  printf 'FAIL: pre-commit hook must fail on a staged shell script with an unquoted expansion\n' >&2
+  exit 1
+fi
+git -C "$HOOK_REPO" reset -q -- scripts/hook-unquoted.sh
+rm -f "$HOOK_REPO/scripts/hook-unquoted.sh"
+
+printf 'export const stagedOnly = 1;\n' > "$HOOK_REPO/frontend/src/hook-drift.ts"
+git -C "$HOOK_REPO" add frontend/src/hook-drift.ts
+printf 'export const stagedOnly = 1;\nexport const unstagedEdit = 2;\n' > "$HOOK_REPO/frontend/src/hook-drift.ts"
+if run_pre_commit_hook; then
+  printf 'FAIL: pre-commit hook must refuse staged files that have unstaged edits\n' >&2
+  exit 1
+fi
+git -C "$HOOK_REPO" reset -q -- frontend/src/hook-drift.ts
+rm -f "$HOOK_REPO/frontend/src/hook-drift.ts"
+
+printf 'export const stagedThenDeleted = 1;\n' > "$HOOK_REPO/frontend/src/hook-deleted.ts"
+git -C "$HOOK_REPO" add frontend/src/hook-deleted.ts
+rm -f "$HOOK_REPO/frontend/src/hook-deleted.ts"
+if run_pre_commit_hook; then
+  printf 'FAIL: pre-commit hook must refuse a staged file that is missing from the working tree\n' >&2
+  exit 1
+fi
+git -C "$HOOK_REPO" reset -q -- frontend/src/hook-deleted.ts
+
+if [[ ! -x "$REPO_ROOT/frontend/node_modules/.bin/biome" ]]; then
+  printf 'SKIP: frontend dependencies missing; staged .ts hook cases need pnpm --dir frontend install\n' >&2
+else
+  printf 'export const cleanStaged = 1;\n' > "$HOOK_REPO/frontend/src/hook-clean.ts"
+  git -C "$HOOK_REPO" add frontend/src/hook-clean.ts
+  if ! run_pre_commit_hook; then
+    printf 'FAIL: pre-commit hook must pass for a staged comment-free .ts file\n' >&2
+    exit 1
+  fi
+  git -C "$HOOK_REPO" reset -q -- frontend/src/hook-clean.ts
+  rm -f "$HOOK_REPO/frontend/src/hook-clean.ts"
+
+  printf '// forbidden comment\nexport const commentedStaged = 1;\n' > "$HOOK_REPO/frontend/src/hook-commented.ts"
+  git -C "$HOOK_REPO" add frontend/src/hook-commented.ts
+  if run_pre_commit_hook; then
+    printf 'FAIL: pre-commit hook must fail when a staged .ts file contains a // comment\n' >&2
+    exit 1
+  fi
+  git -C "$HOOK_REPO" reset -q -- frontend/src/hook-commented.ts
+  rm -f "$HOOK_REPO/frontend/src/hook-commented.ts"
+fi
+
+NODE_MODULES_LINK_AFTER="$(readlink "$REPO_ROOT/frontend/node_modules/jscpd" 2>/dev/null || true)"
+if [[ "$NODE_MODULES_LINK_BEFORE" != "$NODE_MODULES_LINK_AFTER" ]]; then
+  printf 'FAIL: the pre-commit hook must not rewrite frontend/node_modules links\n' >&2
+  exit 1
+fi

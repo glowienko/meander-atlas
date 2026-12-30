@@ -194,6 +194,19 @@ check_no_ignored_sources() {
   fi
 }
 
+run_shellcheck() {
+  if ! command -v shellcheck >/dev/null 2>&1; then
+    printf 'FAIL: shellcheck is required in PATH (install it with: brew install shellcheck)\n' >&2
+    return 1
+  fi
+  local shell_files=()
+  while IFS= read -r shell_file; do
+    shell_files+=("$shell_file")
+  done < <(find scripts .githooks .agents/skills -type f \( -name '*.sh' -o -name 'pre-*' \) | LC_ALL=C sort)
+  shellcheck -S warning "${shell_files[@]}"
+}
+
+run_step "shellcheck" run_shellcheck
 run_step "privacy" ./scripts/check-privacy.sh
 run_step "paths" ./scripts/check-paths.sh
 run_step "no-ignored-sources" check_no_ignored_sources

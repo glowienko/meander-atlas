@@ -4,6 +4,11 @@ set -euo pipefail
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
+STAGED_FILES=()
+while IFS= read -r -d '' staged_file; do
+  STAGED_FILES+=("$staged_file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
 ./scripts/check-privacy.sh --staged
 
 if command -v gitleaks >/dev/null 2>&1; then
@@ -11,4 +16,65 @@ if command -v gitleaks >/dev/null 2>&1; then
 else
   printf 'ERROR: gitleaks is not installed; install it before committing.\n' >&2
   exit 1
+fi
+
+./scripts/check-paths.sh
+./scripts/check-flyway-immutability.sh
+./scripts/check-docs-budget.sh
+./scripts/check-docs-links.sh
+
+SHELL_FILES=()
+FRONTEND_FILES=()
+TARGET_FILES=()
+
+require_worktree_file() {
+  if [[ ! -e "$1" ]]; then
+    printf 'ERROR: staged file is missing from the working tree: %s\n' "$1" >&2
+    exit 1
+  fi
+}
+
+for staged_file in ${STAGED_FILES[@]+"${STAGED_FILES[@]}"}; do
+  case "$staged_file" in
+    *.sh | .githooks/pre-*)
+      require_worktree_file "$staged_file"
+      SHELL_FILES+=("$staged_file")
+      TARGET_FILES+=("$staged_file")
+      ;;
+  esac
+  case "$staged_file" in
+    frontend/src/api/schema.d.ts) ;;
+    frontend/src/*.ts | frontend/src/*.tsx | frontend/e2e/*.ts | frontend/e2e/*.tsx)
+      require_worktree_file "$staged_file"
+      FRONTEND_FILES+=("${staged_file#frontend/}")
+      TARGET_FILES+=("$staged_file")
+      ;;
+  esac
+done
+
+if [[ "${#TARGET_FILES[@]}" -gt 0 ]]; then
+  UNSTAGED_TARGETS="$(git diff --name-only -- "${TARGET_FILES[@]}")"
+  if [[ -n "$UNSTAGED_TARGETS" ]]; then
+    printf 'ERROR: staged files differ between the index and working tree; restage or unstage them so pre-commit checks exactly what you commit:\n%s\n' "$UNSTAGED_TARGETS" >&2
+    exit 1
+  fi
+fi
+
+if [[ "${#SHELL_FILES[@]}" -gt 0 ]]; then
+  if ! command -v shellcheck >/dev/null 2>&1; then
+    printf 'ERROR: shellcheck is not installed; install it before committing.\n' >&2
+    exit 1
+  fi
+  shellcheck -S warning "${SHELL_FILES[@]}"
+fi
+
+if [[ "${#FRONTEND_FILES[@]}" -gt 0 ]]; then
+  source "$REPO_ROOT/scripts/lib/env.sh"
+  resolve_node26
+  if [[ ! -x frontend/node_modules/.bin/biome ]]; then
+    printf 'ERROR: frontend dependencies are missing; run pnpm --dir frontend install before committing.\n' >&2
+    exit 1
+  fi
+  (cd frontend && ./node_modules/.bin/biome check "${FRONTEND_FILES[@]}")
+  node frontend/scripts/check-no-comments.mjs "${FRONTEND_FILES[@]}"
 fi

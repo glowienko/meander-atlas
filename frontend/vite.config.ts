@@ -23,6 +23,11 @@ function excludeDemoAssetsPlugin(): Plugin {
   };
 }
 
+function scriptSafeAssetFileNames(asset: { names: readonly string[] }): string {
+  const sourceName = asset.names[0] ?? "";
+  return sourceName.endsWith(".mjs") ? "assets/[name]-[hash].js" : "assets/[name]-[hash][extname]";
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_");
   const basePath = normalizeBasePath(env.VITE_BASE_PATH ?? process.env.VITE_BASE_PATH);
@@ -40,6 +45,11 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss(), ...(isDemoBuild ? [] : [excludeDemoAssetsPlugin()])],
     build: {
       assetsInlineLimit: (filePath) => (filePath.includes("flag-icons") ? false : undefined),
+      rolldownOptions: {
+        output: {
+          assetFileNames: scriptSafeAssetFileNames,
+        },
+      },
     },
     server: {
       port: 5173,

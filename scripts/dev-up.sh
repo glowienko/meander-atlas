@@ -8,6 +8,15 @@ source "$REPO_ROOT/scripts/lib/env.sh"
 load_dotenv "$REPO_ROOT/.env"
 resolve_docker_host
 
+HOOKS_PATH="$(git config --get core.hooksPath || true)"
+HOOKS_PATH="${HOOKS_PATH%/}"
+if [[ -n "$HOOKS_PATH" && "$HOOKS_PATH" != /* ]]; then
+  HOOKS_PATH="$REPO_ROOT/$HOOKS_PATH"
+fi
+if [[ "$HOOKS_PATH" != "$REPO_ROOT/.githooks" ]]; then
+  printf '[dev-up] WARNING: git core.hooksPath is "%s" (expected .githooks); run ./scripts/install-hooks.sh to enable the pre-commit guardrails\n' "${HOOKS_PATH:-unset}" >&2
+fi
+
 PROJECT="${COMPOSE_PROJECT_NAME:-meander-atlas-mvp}"
 POSTGRES_CONTAINER="${PROJECT}-postgres-1"
 DB_USER="${POSTGRES_USER:-meander}"
