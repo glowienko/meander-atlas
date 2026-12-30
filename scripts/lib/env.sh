@@ -30,11 +30,10 @@ load_dotenv() {
     fi
     val="${val//\$\{HOME\}/$HOME}"
     val="${val//\$HOME/$HOME}"
-    if [[ "$val" == "~/"* ]]; then
-      val="${HOME}/${val#\~/}"
-    elif [[ "$val" == "~" ]]; then
-      val="$HOME"
-    fi
+    case "$val" in
+      \~/*) val="${HOME}/${val#\~/}" ;;
+      \~) val="$HOME" ;;
+    esac
     export "${key}=${val}"
   done < "$env_file"
 }

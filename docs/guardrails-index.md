@@ -22,6 +22,7 @@ Start with the narrowest re-run that reproduces a failure; use `.agents/skills/m
 | Document line budgets | `scripts/check-docs-budget.sh` | `./scripts/check-docs-budget.sh` |
 | Document path and script references | `scripts/check-docs-links.sh` | `./scripts/check-docs-links.sh` |
 | Guardrail regressions | `scripts/test-guardrails.sh` | `./scripts/test-guardrails.sh` |
+| Shell script lint (shellcheck -S warning) | `scripts/verify.sh`, `.githooks/pre-commit` | `shellcheck -S warning scripts/*.sh scripts/lib/*.sh .githooks/pre-* .agents/skills/*/scripts/*.sh` |
 | Privacy and secret leaks | `scripts/check-privacy.sh`, `.gitleaks.toml` | `./scripts/check-privacy.sh --staged` |
 | Private or machine-specific paths | `scripts/check-paths.sh` | `./scripts/check-paths.sh` |
 | Silently ignored source files | `scripts/verify.sh`, `.gitignore` | `./scripts/verify.sh --fast` |
