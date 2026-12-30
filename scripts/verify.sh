@@ -281,12 +281,29 @@ run_frontend_full_gate() {
   CHECKS+=("frontend-api-sync")
 }
 
+allocate_free_port() {
+  node -e '
+    const net = require("node:net");
+    const server = net.createServer();
+    server.listen(0, "127.0.0.1", () => {
+      console.log(server.address().port);
+      server.close();
+    });
+  '
+}
+
 run_demo_gate() {
-  local base
+  local base demo_port
+  rm -f artifacts/proof/wave0-static-demo.png
   for base in "/" "/meander-atlas/"; do
+    demo_port="$(allocate_free_port)"
     VITE_BASE_PATH="$base" pnpm --dir frontend run build:demo
-    VITE_BASE_PATH="$base" pnpm --dir frontend run test:e2e:demo
+    DEMO_PREVIEW_PORT="$demo_port" VITE_BASE_PATH="$base" pnpm --dir frontend run test:e2e:demo
   done
+  if [[ ! -s artifacts/proof/wave0-static-demo.png ]]; then
+    printf 'FAIL: visual proof screenshot artifacts/proof/wave0-static-demo.png missing\n' >&2
+    return 1
+  fi
 }
 
 if [[ "$FAST" == true ]]; then

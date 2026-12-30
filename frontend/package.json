@@ -23,7 +23,7 @@
     "test:e2e": "playwright test",
     "test:e2e:demo": "playwright test --config playwright.demo.config.ts",
     "check:fast": "node scripts/run-parallel.mjs lint lint:react check:dead check:dup check:comments typecheck test",
-    "check:all": "pnpm run gen:api && node scripts/run-parallel.mjs lint lint:react check:dead check:dup check:comments typecheck test build",
+    "check:all": "pnpm run gen:api && node scripts/run-parallel.mjs lint lint:react check:dead check:dup check:comments typecheck test build build:demo",
     "lint:react": "eslint --max-warnings 0 src",
     "check:dead": "knip && knip --production --include files",
     "check:dup": "jscpd --silent --min-tokens 50 --threshold 0.5 --ignore '**/schema.d.ts' src"
