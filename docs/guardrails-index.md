@@ -26,7 +26,7 @@ Start with the narrowest re-run that reproduces a failure; use `.agents/skills/m
 | Privacy and secret leaks | `scripts/check-privacy.sh`, `.gitleaks.toml` | `./scripts/check-privacy.sh --staged` |
 | Private or machine-specific paths | `scripts/check-paths.sh` | `./scripts/check-paths.sh` |
 | Silently ignored source files | `scripts/verify.sh`, `.gitignore` | `./scripts/verify.sh --fast` |
-| Playwright behavior and visual proof (sequential shared-DB journey; retries disabled) | `frontend/e2e/`, `scripts/run-e2e-proof.sh`, `frontend/playwright.config.ts` | `./scripts/run-e2e-proof.sh` |
+| Playwright behavior and visual proof (sequential shared-DB journey plus zero-backend demo showcase; retries disabled) | `frontend/e2e/`, `scripts/run-e2e-proof.sh`, `scripts/verify.sh`, `frontend/playwright.config.ts`, `frontend/playwright.demo.config.ts` | `./scripts/run-e2e-proof.sh` or `pnpm --dir frontend run build:demo && pnpm --dir frontend run test:e2e:demo` |
 | Full frontend gate | `scripts/verify.sh`, `frontend/package.json` | `./scripts/verify.sh --frontend-only` |
 | Full backend gate | `scripts/verify.sh`, `backend/build.gradle.kts` | `./scripts/verify.sh --backend-only` |
 | Containerized stack smoke | `scripts/verify-docker.sh`, `compose.yml` | `./scripts/verify-docker.sh` |
